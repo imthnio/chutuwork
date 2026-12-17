@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Krea 2 LoRA 小白一键训练 WebUI 后端服务 (FastAPI, 零额外构建依赖)."""
 
 from __future__ import annotations
@@ -8,25 +7,40 @@ import atexit
 import base64
 import binascii
 import json
+import logging
+import math
 import os
 import re
 import signal
 import subprocess
 import threading
 import time
+import tomllib
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from functools import wraps
+from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
+import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from PIL import Image
 from pydantic import BaseModel
-import uvicorn
+
+if TYPE_CHECKING or __package__:
+    from .check_files import complete
+else:
+    from check_files import complete
 
 
+logger = logging.getLogger(__name__)
 UI_DIR = Path(__file__).resolve().parent
 ALLOWED_IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+LORA_EXTS = {".safetensors"}
+MAX_LORA_BYTES = 2 * 1024**3
 MAX_SINGLE_IMG_BYTES = 30 * 1024 * 1024  # 30 MB
 
 # 预设训练方案（为小白调好最佳参数）
@@ -66,33 +80,75 @@ def safe_filename(raw_name: str, fallback: str = "file") -> str:
     normalized = (raw_name or "").replace("\\", "/").split("/")[-1].strip()
     normalized = re.sub(r"[\x00-\x1f<>:\"|?*]+", "_", normalized)
     normalized = normalized.lstrip(".")
+    if len(normalized.encode("utf-8")) > 220:
+        raise HTTPException(status_code=400, detail="文件名过长，请缩短后重试")
     return normalized or fallback
 
 
 def safe_child_path(base_dir: Path, raw_name: str) -> Path:
     """确保目标路径严格位于 base_dir 之内."""
-    name = safe_filename(raw_name, fallback="")
-    if not name:
+    if not raw_name or safe_filename(raw_name, fallback="") != raw_name:
         raise HTTPException(status_code=400, detail="非法文件名")
-    base_resolved = base_dir.resolve()
-    target = (base_resolved / name).resolve()
-    try:
-        target.relative_to(base_resolved)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="非法文件路径") from exc
+    target = base_dir / raw_name
+    if target.is_symlink():
+        raise HTTPException(status_code=400, detail="请直接选择原文件")
     return target
+
+
+def existing_file(folder: Path, name: str, extensions: set[str]) -> Path:
+    path = safe_child_path(folder, name)
+    if path.suffix.lower() not in extensions or not path.is_file():
+        raise HTTPException(status_code=404, detail="文件不存在或格式不支持")
+    return path
+
+
+def atomic_write(path: Path, data: str | bytes) -> None:
+    tmp = path.with_name(f".{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def valid_image(data: bytes, ext: str) -> bool:
+    expected = {".png": "PNG", ".jpeg": "JPEG", ".jpg": "JPEG", ".webp": "WEBP", ".bmp": "BMP"}
+    try:
+        with Image.open(BytesIO(data), formats=[expected[ext]]) as image:
+            if image.width * image.height > 40_000_000 or min(image.size) < 16:
+                return False
+            image.load()
+        return True
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return False
+
+
+def listed_files(folder: Path, extensions: set[str]) -> list[tuple[Path, os.stat_result]]:
+    entries = []
+    for file in folder.iterdir():
+        if file.suffix.lower() not in extensions or file.is_symlink() or file.name.startswith("."):
+            continue
+        try:
+            if file.is_file() and (extensions != LORA_EXTS or complete(file)):
+                entries.append((file, file.stat()))
+        except FileNotFoundError:
+            continue
+    return sorted(entries, key=lambda pair: pair[1].st_mtime_ns, reverse=True)
 
 
 def _terminate_proc(proc: subprocess.Popen | None) -> None:
     if not proc or proc.poll() is not None:
         return
     try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-    except Exception:
+        os.killpg(proc.pid, signal.SIGTERM)
         try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        with suppress(OSError):
             proc.terminate()
-        except Exception:
-            pass
 
 
 class UploadPayload(BaseModel):
@@ -200,7 +256,9 @@ class AppState:
         self.saved_configs_file = self.config_dir / "krea2_easy_configs.json"
         self.history_file = self.config_dir / "krea2_easy_history.json"
 
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.closing = False
+        self.files_lock = threading.Lock()
         self.train_proc: subprocess.Popen | None = None
         self.download_proc: subprocess.Popen | None = None
         self.gen_proc: subprocess.Popen | None = None
@@ -229,8 +287,77 @@ class AppState:
             "logs": [],
         }
 
+    def idle_files(self, func):
+        @wraps(func)
+        def guarded(*args, **kwargs):
+            with self.files_lock:
+                if self.busy():
+                    raise HTTPException(409, "请等待训练或出图结束后再修改文件")
+                return func(*args, **kwargs)
+        return guarded
+
+    def busy(self) -> bool:
+        return self.closing or any(s["state"] in ("running", "stopping")
+                                   for s in (self.train_status, self.gen_status))
+
+    def runner(self, stage: str) -> list[str]:
+        return [str(UI_DIR / "musubi_runner.py"), str(self.models_dir / "qwen3-vl-tokenizer"), stage]
+
+    def missing_runtime(self, training: bool = True) -> list[str]:
+        files = [self.musubi_python, UI_DIR / "musubi_runner.py"]
+        src = self.musubi_dir / "src" / "musubi_tuner"
+        if training:
+            files.append(self.musubi_python.parent / "accelerate")
+            files.extend(src / f"krea2_{stage}.py" for stage in (
+                "cache_latents", "cache_text_encoder_outputs", "train_network"))
+        else:
+            files.append(src / "krea2_generate_image.py")
+        return [str(f) for f in files if not f.is_file()]
+
+    def launch(self, kind: str, cmd: list[str], env: dict[str, str]) -> subprocess.Popen | None:
+        with self.lock:
+            if self.closing or getattr(self, f"{kind}_status")["state"] != "running":
+                return None
+            proc = subprocess.Popen(
+                cmd, cwd=str(self.musubi_dir), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace", env=env, start_new_session=True,
+            )
+            setattr(self, f"{kind}_proc", proc)
+            return proc
+
+    def stop(self, kind: str) -> JSONResponse:
+        with self.lock:
+            status = getattr(self, f"{kind}_status")
+            if status["state"] != "running":
+                return JSONResponse({"ok": True})
+            status.update(state="stopping", message="正在停止，请稍候")
+            proc = getattr(self, f"{kind}_proc")
+        _terminate_proc(proc)
+        return JSONResponse({"ok": True})
+
+    def run_worker(self, kind: str, worker) -> None:
+        # 停止请求可能发生在两个阶段之间。线程退出前始终保留任务占位。
+        with self.lock:
+            status = getattr(self, f"{kind}_status")
+
+        def run():
+            try:
+                worker()
+            finally:
+                with self.lock:
+                    if status["state"] == "stopping":
+                        status.update(state="stopped", message="任务已停止")
+
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except RuntimeError:
+            with self.lock:
+                status.update(state="error", message="无法启动后台线程")
+            raise
+
     def cleanup_all(self) -> None:
         with self.lock:
+            self.closing = True
             procs = [self.train_proc, self.gen_proc, self.download_proc]
         for proc in procs:
             _terminate_proc(proc)
@@ -242,8 +369,8 @@ class AppState:
                 txt = ver_file.read_text(encoding="utf-8", errors="replace").strip()
                 if txt:
                     return txt
-            except Exception:
-                pass
+            except OSError:
+                logger.debug("读取版本号失败", exc_info=True)
         return "dev"
 
     def pro_port(self) -> int:
@@ -259,12 +386,12 @@ class AppState:
         if hw_file.is_file():
             try:
                 data = json.loads(hw_file.read_text(encoding="utf-8", errors="replace"))
-                if isinstance(data, dict):
+                if isinstance(data, dict) and int(data.get("vram_mb", 0)) > 0:
                     return data
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError):
+                logger.debug("硬件报告无效，改为实时检测", exc_info=True)
         # 实时回退检测
-        gpu_name, vram_mb = "NVIDIA GPU", 24576
+        gpu_name, vram_mb = "未检测到 NVIDIA GPU", 0
         try:
             out = subprocess.check_output(
                 ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
@@ -274,8 +401,8 @@ class AppState:
             parts = [p.strip() for p in out.split(",")]
             gpu_name = parts[0]
             vram_mb = int(float(parts[1]))
-        except Exception:
-            pass
+        except (OSError, IndexError, ValueError, subprocess.SubprocessError):
+            logger.debug("无法读取显卡信息", exc_info=True)
         vram_gb = round(vram_mb / 1024)
         return {
             "gpu_name": gpu_name,
@@ -295,26 +422,33 @@ class AppState:
         te = d / "qwen3_vl_4b.safetensors"
         vae = d / "qwen_image_vae.safetensors"
         tok_dir = d / "qwen3-vl-tokenizer"
-        tok_ok = (tok_dir / "tokenizer.json").is_file() and (tok_dir / "tokenizer_config.json").is_file()
+        tok_ok = all(complete(tok_dir / f) for f in ("tokenizer.json", "tokenizer_config.json"))
 
-        def file_info(p: Path, min_mb: int = 1) -> dict[str, Any]:
-            downloading = (p.parent / f"{p.name}.aria2").is_file()
-            is_complete = p.is_file() and not downloading and p.stat().st_size >= min_mb * 1024 * 1024
-            size_gb = round(p.stat().st_size / (1024**3), 2) if p.is_file() else 0.0
-            return {"exists": is_complete, "downloading": downloading, "size_gb": size_gb, "path": str(p)}
+        def file_info(p: Path, minimum: int) -> dict[str, Any]:
+            part = Path(f"{p}.part")
+            downloading = part.exists() or Path(f"{p}.aria2").exists()
+            ok = complete(p, minimum)
+            try:
+                size_gb = round((p if ok or not part.exists() else part).stat().st_size / (1024**3), 2)
+            except OSError:
+                size_gb = 0.0
+            return {"exists": ok, "downloading": downloading and not ok, "size_gb": size_gb, "path": str(p)}
 
-        dit_bf16 = file_info(bf16, 1000)
-        dit_fp8 = file_info(fp8, 1000)
-        te_info = file_info(te, 500)
-        vae_info = file_info(vae, 50)
-        ready = (dit_bf16["exists"] or dit_fp8["exists"]) and te_info["exists"] and vae_info["exists"] and tok_ok
+        dit_bf16 = file_info(bf16, 10_000_000_000)
+        dit_fp8 = file_info(fp8, 5_000_000_000)
+        te_info = file_info(te, 1_000_000_000)
+        vae_info = file_info(vae, 100_000_000)
+        # 此版 Musubi 只会动态量化原始权重，不能对 Comfy 已量化文件再次量化。
+        shared_ready = te_info["exists"] and vae_info["exists"] and tok_ok
+        ready = dit_bf16["exists"] and shared_ready
         return {
             "ready": ready,
+            "shared_ready": shared_ready,
             "models_dir": str(d),
             "dit_bf16": dit_bf16,
             "dit_fp8": dit_fp8,
-            "turbo_bf16": file_info(turbo_bf16, 1000),
-            "turbo_fp8": file_info(turbo_fp8, 1000),
+            "turbo_bf16": file_info(turbo_bf16, 10_000_000_000),
+            "turbo_fp8": file_info(turbo_fp8, 5_000_000_000),
             "text_encoder": te_info,
             "vae": vae_info,
             "tokenizer_ready": tok_ok,
@@ -324,139 +458,112 @@ class AppState:
         cleaned = re.sub(r"[^a-zA-Z0-9_\-\u4e00-\u9fff]+", "_", (name or "").strip()).strip("_")
         return cleaned[:64] or "my_krea2_lora"
 
-    def project_img_dir(self, project: str) -> Path:
-        p = self.datasets_root / self.sanitize_name(project) / "img"
-        p.mkdir(parents=True, exist_ok=True)
-        return p
+    def project_img_dir(self, project: str, *, create: bool = False) -> Path:
+        folder = safe_child_path(self.datasets_root, self.sanitize_name(project))
+        path = safe_child_path(folder, "img")
+        if create:
+            path.mkdir(parents=True, exist_ok=True)
+        return path
 
     def list_images(self, project: str) -> list[dict[str, str]]:
         img_dir = self.project_img_dir(project)
-        safe_proj = self.sanitize_name(project)
+        if not img_dir.is_dir():
+            return []
         items = []
         for f in sorted(img_dir.iterdir()):
-            if f.is_file() and f.suffix.lower() in ALLOWED_IMG_EXTS:
-                txt = f.with_suffix(".txt")
-                caption = ""
-                if txt.is_file():
-                    try:
-                        caption = txt.read_text(encoding="utf-8", errors="replace").strip()
-                    except Exception:
-                        caption = ""
-                items.append({
-                    "name": f.name,
-                    "caption": caption,
-                    "url": f"/api/images/{safe_proj}/{f.name}",
-                })
+            if f.is_symlink() or not f.is_file() or f.suffix.lower() not in ALLOWED_IMG_EXTS:
+                continue
+            txt = f.with_suffix(".txt")
+            caption = ""
+            try:
+                if not txt.is_symlink() and txt.is_file():
+                    caption = txt.read_text(encoding="utf-8", errors="replace").strip()
+            except OSError:
+                pass
+            items.append({"name": f.name, "caption": caption,
+                          "url": f"/api/images/{quote(self.sanitize_name(project))}/{quote(f.name)}"})
         return items
 
-    def list_outputs(self) -> list[dict[str, Any]]:
-        results = []
-        if not self.output_dir.is_dir():
-            return results
-        for f in sorted(self.output_dir.glob("*.safetensors"), key=lambda x: x.stat().st_mtime, reverse=True):
-            st = f.stat()
-            results.append({
-                "name": f.name,
-                "size_mb": round(st.st_size / (1024 * 1024), 1),
-                "mtime": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
-            })
-        return results
-
     def list_all_loras(self) -> list[dict[str, Any]]:
-        items: list[dict[str, Any]] = []
+        items = []
         for source, folder, tag in (
             ("output", self.output_dir, "自训"),
             ("uploaded", self.custom_loras_dir, "已上传"),
         ):
-            if not folder.is_dir():
-                continue
-            for f in sorted(folder.glob("*.safetensors"), key=lambda x: x.stat().st_mtime, reverse=True):
+            for f, st in listed_files(folder, LORA_EXTS):
                 items.append({
-                    "id": f"{source}:{f.name}",
-                    "source": source,
-                    "tag": tag,
-                    "name": f.name,
-                    "size_mb": round(f.stat().st_size / (1024 * 1024), 1),
-                    "path": str(f),
+                    "id": f"{source}:{f.name}", "source": source, "tag": tag, "name": f.name,
+                    "size_mb": round(st.st_size / (1024 * 1024), 1), "path": str(f),
+                    "mtime": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
                 })
         return items
 
     def resolve_lora_path(self, lora_id: str) -> Path | None:
-        if not lora_id or ":" not in lora_id:
+        if not lora_id:
             return None
-        source, name = lora_id.split(":", 1)
-        if source == "output":
-            base = self.output_dir
-        elif source == "uploaded":
-            base = self.custom_loras_dir
-        else:
-            return None
-        try:
-            p = safe_child_path(base, name)
-        except HTTPException:
-            return None
-        return p if p.is_file() else None
+        source, _, name = lora_id.partition(":")
+        folder = {"output": self.output_dir, "uploaded": self.custom_loras_dir}.get(source)
+        if not folder:
+            raise HTTPException(400, "LoRA 来源无效，请重新选择")
+        return existing_file(folder, name, LORA_EXTS)
 
     def list_gen_images(self) -> list[dict[str, Any]]:
-        imgs = []
-        if not self.gen_output_dir.is_dir():
-            return imgs
-        files = [
-            f for f in self.gen_output_dir.iterdir()
-            if f.is_file() and f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
-        ]
-        for f in sorted(files, key=lambda x: x.stat().st_mtime, reverse=True)[:40]:
-            imgs.append({
-                "name": f.name,
-                "url": f"/api/gen_images/{f.name}",
-                "download_url": f"/api/download_gen_image/{f.name}",
-                "mtime": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(f.stat().st_mtime)),
-            })
-        return imgs
+        return [{
+            "name": f.name,
+            "url": f"/api/gen_images/{quote(f.name)}",
+            "download_url": f"/api/download_gen_image/{quote(f.name)}",
+            "mtime": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
+        } for f, st in listed_files(self.gen_output_dir, ALLOWED_IMG_EXTS)]
 
-    def load_saved_configs(self) -> dict[str, dict[str, Any]]:
+    def load_saved_configs(self, *, writing: bool = False) -> dict[str, dict[str, Any]]:
         if not self.saved_configs_file.is_file():
             return {}
         try:
             data = json.loads(self.saved_configs_file.read_text(encoding="utf-8", errors="replace"))
-            return data if isinstance(data, dict) else {}
-        except Exception:
+            if isinstance(data, dict) and all(isinstance(item, dict) for item in data.values()):
+                return data
+            raise ValueError("格式错误")
+        except (OSError, ValueError) as exc:
+            if writing:
+                raise HTTPException(409, "原配置文件无法读取，已保留原件，请先修复配置") from exc
             return {}
 
     def save_user_config(self, name: str, cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
         clean_name = self.sanitize_name(name)
-        all_cfgs = self.load_saved_configs()
+        all_cfgs = self.load_saved_configs(writing=True)
         all_cfgs[clean_name] = {
             "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "config": cfg,
         }
-        self.saved_configs_file.write_text(json.dumps(all_cfgs, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write(self.saved_configs_file, json.dumps(all_cfgs, ensure_ascii=False, indent=2, allow_nan=False))
         return all_cfgs
 
     def delete_user_config(self, name: str) -> dict[str, dict[str, Any]]:
-        all_cfgs = self.load_saved_configs()
+        all_cfgs = self.load_saved_configs(writing=True)
         all_cfgs.pop(name, None)
         all_cfgs.pop(self.sanitize_name(name), None)
-        self.saved_configs_file.write_text(json.dumps(all_cfgs, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write(self.saved_configs_file, json.dumps(all_cfgs, ensure_ascii=False, indent=2, allow_nan=False))
         return all_cfgs
 
-    def load_history(self) -> list[dict[str, Any]]:
+    def load_history(self, *, writing: bool = False) -> list[dict[str, Any]]:
         if not self.history_file.is_file():
             return []
         try:
             data = json.loads(self.history_file.read_text(encoding="utf-8", errors="replace"))
-            return data if isinstance(data, list) else []
-        except Exception:
+            if isinstance(data, list) and all(isinstance(item, dict) for item in data):
+                return data
+            raise ValueError("历史记录格式错误")
+        except (OSError, ValueError):
+            if writing:
+                raise
             return []
 
     def append_history(self, entry: dict[str, Any]) -> None:
-        hist = self.load_history()
-        hist.insert(0, entry)
-        hist = hist[:30]
         try:
-            self.history_file.write_text(json.dumps(hist, ensure_ascii=False, indent=2), encoding="utf-8")
-        except Exception:
-            pass
+            hist = [entry, *self.load_history(writing=True)[:29]]
+            atomic_write(self.history_file, json.dumps(hist, ensure_ascii=False, indent=2, allow_nan=False))
+        except (OSError, ValueError):
+            logger.exception("未能保存训练历史")
 
     def resolve_train_params(self, payload: TrainPayload) -> dict[str, Any]:
         preset = PRESETS.get(payload.preset, PRESETS["character"])
@@ -468,28 +575,21 @@ class AppState:
             payload.vram_mode == "low_vram"
             or (payload.vram_mode == "auto" and bool(hw.get("recommended_fp8", True)))
         )
-        if use_fp8 and models["dit_fp8"]["exists"]:
-            dit_path = models["dit_fp8"]["path"]
-        elif models["dit_bf16"]["exists"]:
-            dit_path = models["dit_bf16"]["path"]
-        else:
-            dit_path = models["dit_fp8"]["path"]
-
+        dit_path = models["dit_bf16"]["path"]
         if payload.blocks_to_swap is not None and payload.blocks_to_swap >= 0:
-            blocks_to_swap = min(40, int(payload.blocks_to_swap))
+            if payload.blocks_to_swap > 26:
+                raise HTTPException(400, "Krea 2 最多可交换 26 个块")
+            blocks_to_swap = payload.blocks_to_swap
         else:
-            blocks_to_swap = 12 if use_fp8 else 0
-            if vram_mb < 18000:
-                blocks_to_swap = 20
+            blocks_to_swap = 20 if vram_mb < 18000 else (12 if use_fp8 else 0)
 
         turbo_dit_path = ""
         if payload.use_turbo_dit:
-            if use_fp8 and models["turbo_fp8"]["exists"]:
-                turbo_dit_path = models["turbo_fp8"]["path"]
-            elif models["turbo_bf16"]["exists"]:
-                turbo_dit_path = models["turbo_bf16"]["path"]
-            elif models["turbo_fp8"]["exists"]:
-                turbo_dit_path = models["turbo_fp8"]["path"]
+            if blocks_to_swap:
+                raise HTTPException(400, "Turbo 训练预览与显存块交换不能同时启用，请关闭预览或将块交换设为 0")
+            if not models["turbo_bf16"]["exists"]:
+                raise HTTPException(400, "请先下载 Turbo BF16 预览模型，或关闭 Turbo 训练预览")
+            turbo_dit_path = models["turbo_bf16"]["path"]
 
         epochs = max(1, min(200, int(payload.epochs)))
         save_every = int(payload.save_every_n_epochs) if payload.save_every_n_epochs > 0 else max(1, epochs // 4)
@@ -500,6 +600,18 @@ class AppState:
         grad_accum = max(1, min(16, int(payload.gradient_accumulation_steps)))
         num_repeats = max(1, min(50, int(payload.num_repeats) if payload.num_repeats > 0 else int(preset["num_repeats"])))
         lr = (payload.learning_rate or "").strip() or str(preset["learning_rate"])
+        try:
+            rate = float(lr)
+        except ValueError:
+            rate = math.nan
+        if not math.isfinite(rate) or rate <= 0:
+            raise HTTPException(400, "学习率必须是正数，例如 1e-4")
+        lr = str(rate)
+        if not all(map(math.isfinite, (payload.max_grad_norm, payload.sigmoid_scale,
+                                       payload.discrete_flow_shift, payload.guidance_scale))):
+            raise HTTPException(400, "请填写有效的数字参数")
+        if not 0 <= payload.seed < 2**32:
+            raise HTTPException(400, "训练种子应为 0 到 4294967295 之间的整数")
         lr_scheduler = payload.lr_scheduler if payload.lr_scheduler in {
             "constant", "cosine", "cosine_with_restarts", "linear", "constant_with_warmup"
         } else "constant"
@@ -517,9 +629,12 @@ class AppState:
         seed = int(payload.seed)
 
         proj = self.sanitize_name(payload.project)
-        proj_dir = self.datasets_root / proj
-        img_dir = proj_dir / "img"
-        cache_dir = proj_dir / "cache"
+        img_dir = self.project_img_dir(proj)
+        proj_dir = img_dir.parent
+        cache_dir = safe_child_path(proj_dir, "cache")
+        output_name = proj
+        if any(self.output_dir.glob(f"{proj}*.safetensors")) or any(self.output_dir.glob(f"{proj}*-state")):
+            output_name = f"{proj}_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}"
 
         toml_lines = [
             'model_train_type = "krea2-lora"',
@@ -541,7 +656,7 @@ class AppState:
             f'bucket_no_upscale = {"true" if payload.bucket_no_upscale else "false"}',
             'caption_extension = ".txt"',
             f'num_repeats = {num_repeats}',
-            f'output_name = {json.dumps(proj)}',
+            f'output_name = {json.dumps(output_name)}',
             f'output_dir = {json.dumps(str(self.output_dir))}',
             f'save_precision = {json.dumps(save_precision)}',
             f'save_every_n_epochs = {save_every}',
@@ -564,6 +679,7 @@ class AppState:
 
         return {
             "proj": proj,
+            "output_name": output_name,
             "preset": preset,
             "models": models,
             "hw": hw,
@@ -603,16 +719,47 @@ class AppState:
         }
 
 
+class UploadLimit:
+    """在 FastAPI 解析大 JSON 之前限制请求体，二进制权重另有流式大小校验。"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] == "POST":
+            request = Request(scope)
+            limit = {"/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
+            maximum = limit.get(request.url.path, 2 * 1024**2)
+            size = request.headers.get("content-length", "0")
+            if "content-length" not in request.headers and "transfer-encoding" in request.headers and request.url.path != "/api/upload_lora":
+                response = JSONResponse({"detail": "请提供上传内容大小"}, status_code=411)
+                return await response(scope, receive, send)
+            if not size.isdecimal() or len(size) > 12 or int(size) > maximum:
+                response = JSONResponse({"detail": "请求过大，请分批上传或缩小文件"}, status_code=413)
+                return await response(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
 def create_app(repo_root: Path) -> FastAPI:
     state = AppState(repo_root)
-    atexit.register(state.cleanup_all)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        yield
-        state.cleanup_all()
+        atexit.register(state.cleanup_all)
+        try:
+            yield
+        finally:
+            atexit.unregister(state.cleanup_all)
+            state.cleanup_all()
 
     app = FastAPI(title="Krea 2 LoRA 小白训练助手", lifespan=lifespan)
+
+    @app.exception_handler(OSError)
+    async def file_error(_request: Request, exc: OSError) -> JSONResponse:
+        logger.error("文件操作失败", exc_info=exc)
+        return JSONResponse({"detail": "文件操作失败，请检查磁盘空间、挂载和读写权限"}, status_code=500)
+
+    app.add_middleware(UploadLimit)
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
@@ -631,6 +778,7 @@ def create_app(repo_root: Path) -> FastAPI:
             dl["logs"] = list(state.download_status["logs"][-40:])
             gen = dict(state.gen_status)
             gen["logs"] = list(state.gen_status["logs"][-50:])
+        loras = state.list_all_loras()
         return JSONResponse({
             "ui_version": state.ui_version(),
             "pro_port": state.pro_port(),
@@ -640,24 +788,34 @@ def create_app(repo_root: Path) -> FastAPI:
             "download": dl,
             "generate": gen,
             "images": state.list_images(project),
-            "outputs": state.list_outputs(),
-            "loras": state.list_all_loras(),
+            "outputs": [{k: item[k] for k in ("name", "size_mb", "mtime")} for item in loras if item["source"] == "output"],
+            "loras": loras,
             "gen_images": state.list_gen_images(),
             "presets": PRESETS,
             "saved_configs": state.load_saved_configs(),
             "history": state.load_history(),
         })
 
+    @app.post("/api/import_toml")
+    def import_toml(payload: dict[str, str]) -> JSONResponse:
+        try:
+            config = tomllib.loads(payload.get("text", ""))
+            return JSONResponse(config)
+        except (ValueError, TypeError, RecursionError) as exc:
+            raise HTTPException(400, "TOML 配置格式有误，请检查参数和引号") from exc
+
     @app.post("/api/configs/save")
     def save_config(payload: SaveConfigPayload) -> JSONResponse:
         if not (payload.name or "").strip():
             raise HTTPException(status_code=400, detail="请输入配置名称")
-        cfgs = state.save_user_config(payload.name, payload.config)
+        with state.lock:
+            cfgs = state.save_user_config(payload.name, payload.config)
         return JSONResponse({"ok": True, "saved_configs": cfgs})
 
     @app.delete("/api/configs/{name}")
     def delete_config(name: str) -> JSONResponse:
-        cfgs = state.delete_user_config(name)
+        with state.lock:
+            cfgs = state.delete_user_config(name)
         return JSONResponse({"ok": True, "saved_configs": cfgs})
 
     @app.post("/api/validate_train")
@@ -668,6 +826,9 @@ def create_app(repo_root: Path) -> FastAPI:
         checks: list[dict[str, str]] = []
         has_error = False
 
+        if not plan["vram_mb"]:
+            has_error = True
+            checks.append({"level": "error", "title": "未检测到 GPU", "detail": "请确认实例已启用 NVIDIA 显卡"})
         if models["ready"]:
             checks.append({"level": "ok", "title": "底模文件完整", "detail": f"DiT={Path(plan['dit_path']).name}，VAE、Qwen3-VL、分词器均已就绪"})
         else:
@@ -675,7 +836,7 @@ def create_app(repo_root: Path) -> FastAPI:
             checks.append({"level": "error", "title": "缺少 Krea 2 必要底模", "detail": "请先在模型卡片点击【一键下载缺失模型】"})
 
         if len(images) >= 5:
-            checks.append({"level": "ok", "title": f"训练图片充足（{len(images)} 张）", "detail": f"重复次数 {plan['num_repeats']}，总计 {len(images) * plan['num_repeats']} 步/轮"})
+            checks.append({"level": "ok", "title": f"训练图片充足（{len(images)} 张）", "detail": f"重复次数 {plan['num_repeats']}，共 {len(images) * plan['num_repeats']} 张次/轮"})
         elif len(images) >= 1:
             checks.append({"level": "warn", "title": f"训练图片偏少（仅 {len(images)} 张）", "detail": "可以训练，但建议准备 10~30 张清晰无水印图片效果更稳"})
         else:
@@ -694,12 +855,10 @@ def create_app(repo_root: Path) -> FastAPI:
         else:
             checks.append({"level": "ok", "title": f"显存策略合理（{vram_gb}GB 显存）", "detail": f"FP8={plan['use_fp8']}，Swap={plan['blocks_to_swap']}，分辨率={plan['res']}×{plan['res']}"})
 
-        if payload.use_turbo_dit and not plan["turbo_dit_path"]:
-            checks.append({"level": "warn", "title": "未检测到 Turbo 底模", "detail": "已勾选 Turbo 采样底模但本地未下载，训练时将自动忽略该项"})
-
-        if not state.musubi_python.is_file():
+        missing = state.missing_runtime()
+        if missing:
             has_error = True
-            checks.append({"level": "error", "title": "未找到 Musubi 训练环境", "detail": str(state.musubi_python)})
+            checks.append({"level": "error", "title": "Musubi 训练环境不完整", "detail": "、".join(missing)})
 
         return JSONResponse({
             "ok": not has_error,
@@ -709,8 +868,10 @@ def create_app(repo_root: Path) -> FastAPI:
 
     @app.post("/api/download_models")
     def download_models(payload: DownloadModelsPayload) -> JSONResponse:
-        variant = payload.variant if payload.variant in {"auto", "bf16", "fp8", "both"} else "auto"
+        variant = "both" if payload.variant == "both" else "bf16"
         with state.lock:
+            if state.busy():
+                raise HTTPException(409, "请等待训练或出图结束后再下载模型")
             if state.download_status["state"] == "running" or (
                 state.download_proc and state.download_proc.poll() is None
             ):
@@ -742,6 +903,8 @@ def create_app(repo_root: Path) -> FastAPI:
                 )
                 with state.lock:
                     state.download_proc = proc
+                    if state.closing:
+                        _terminate_proc(proc)
                 assert proc.stdout is not None
                 for line in proc.stdout:
                     clean = line.rstrip("\n")
@@ -755,28 +918,30 @@ def create_app(repo_root: Path) -> FastAPI:
                     state.download_status["state"] = "done" if rc == 0 else "error"
                     state.download_status["message"] = "模型下载完成！" if rc == 0 else f"下载异常退出 (code={rc})"
             except Exception as exc:
+                logger.exception("后台任务异常")
+                _terminate_proc(proc)
                 with state.lock:
                     state.download_status["state"] = "error"
                     state.download_status["message"] = f"下载失败: {exc}"
             finally:
                 if proc and proc.stdout:
-                    try:
+                    with suppress(OSError):
                         proc.stdout.close()
-                    except Exception:
-                        pass
                 with state.lock:
                     if state.download_proc is proc:
                         state.download_proc = None
 
-        threading.Thread(target=_worker, daemon=True).start()
+        state.run_worker("download", _worker)
         return JSONResponse({"ok": True})
 
     @app.post("/api/upload_images")
+    @state.idle_files
     def upload_images(payload: UploadPayload) -> JSONResponse:
-        img_dir = state.project_img_dir(payload.project)
+        img_dir = state.project_img_dir(payload.project, create=True)
         saved = 0
         skipped = 0
         trigger = payload.trigger_word.strip()
+        occupied = {p.stem.casefold() for p in img_dir.iterdir()}
         for idx, item in enumerate(payload.files):
             raw_name = safe_filename(item.get("name", f"image_{idx}.png"), fallback=f"image_{idx}.png")
             ext = Path(raw_name).suffix.lower()
@@ -789,18 +954,23 @@ def create_app(repo_root: Path) -> FastAPI:
                 continue
             b64_part = data_url.split(",", 1)[1]
             try:
-                img_bytes = base64.b64decode(b64_part, validate=False)
+                img_bytes = base64.b64decode(b64_part, validate=True)
             except (binascii.Error, ValueError):
                 skipped += 1
                 continue
-            if not img_bytes or len(img_bytes) > MAX_SINGLE_IMG_BYTES:
+            if not img_bytes or len(img_bytes) > MAX_SINGLE_IMG_BYTES or not valid_image(img_bytes, ext):
                 skipped += 1
                 continue
-            target = safe_child_path(img_dir, raw_name)
-            target.write_bytes(img_bytes)
-            txt = target.with_suffix(".txt")
-            if not txt.is_file():
-                txt.write_text(trigger or "high quality photo", encoding="utf-8")
+            stem = Path(raw_name).stem
+            candidate = stem
+            serial = 1
+            while candidate.casefold() in occupied:
+                serial += 1
+                candidate = f"{stem}_{serial}"
+            target = safe_child_path(img_dir, candidate + ext)
+            atomic_write(target, img_bytes)
+            atomic_write(target.with_suffix(".txt"), trigger or "high quality photo")
+            occupied.add(candidate.casefold())
             saved += 1
         return JSONResponse({
             "ok": True,
@@ -810,68 +980,60 @@ def create_app(repo_root: Path) -> FastAPI:
         })
 
     @app.post("/api/captions/batch")
+    @state.idle_files
     def batch_captions(payload: CaptionBatchPayload) -> JSONResponse:
-        img_dir = state.project_img_dir(payload.project)
+        img_dir = state.project_img_dir(payload.project, create=True)
         trigger = payload.trigger_word.strip()
         desc = payload.default_caption.strip()
         full_text = ", ".join(p for p in (trigger, desc) if p) or "high quality"
         updated = 0
         for f in sorted(img_dir.iterdir()):
-            if f.is_file() and f.suffix.lower() in ALLOWED_IMG_EXTS:
-                txt = f.with_suffix(".txt")
+            if not f.is_symlink() and f.is_file() and f.suffix.lower() in ALLOWED_IMG_EXTS:
+                txt = safe_child_path(img_dir, f.with_suffix(".txt").name)
                 if payload.overwrite or not txt.is_file():
-                    txt.write_text(full_text, encoding="utf-8")
+                    atomic_write(txt, full_text)
                     updated += 1
                 elif trigger:
                     old = txt.read_text(encoding="utf-8", errors="replace").strip()
-                    if trigger not in old:
-                        txt.write_text(f"{trigger}, {old}" if old else trigger, encoding="utf-8")
+                    if trigger not in (tag.strip() for tag in old.split(",")):
+                        atomic_write(txt, f"{trigger}, {old}" if old else trigger)
                         updated += 1
         return JSONResponse({"ok": True, "updated": updated, "images": state.list_images(payload.project)})
 
     @app.post("/api/captions/single")
+    @state.idle_files
     def single_caption(payload: SingleCaptionPayload) -> JSONResponse:
         img_dir = state.project_img_dir(payload.project)
-        target = safe_child_path(img_dir, payload.filename)
-        if not target.is_file():
-            raise HTTPException(status_code=404, detail="图片不存在")
-        target.with_suffix(".txt").write_text(payload.caption.strip(), encoding="utf-8")
+        target = existing_file(img_dir, payload.filename, ALLOWED_IMG_EXTS)
+        atomic_write(target.with_suffix(".txt"), payload.caption.strip())
         return JSONResponse({"ok": True})
 
     @app.get("/api/images/{project}/{filename}")
     def get_image(project: str, filename: str) -> FileResponse:
-        target = safe_child_path(state.project_img_dir(project), filename)
-        if not target.is_file():
-            raise HTTPException(status_code=404, detail="图片不存在")
+        target = existing_file(state.project_img_dir(project), filename, ALLOWED_IMG_EXTS)
         return FileResponse(target)
 
     @app.delete("/api/images/{project}/{filename}")
+    @state.idle_files
     def delete_image(project: str, filename: str) -> JSONResponse:
-        target = safe_child_path(state.project_img_dir(project), filename)
-        if target.is_file():
-            target.unlink()
-        txt = target.with_suffix(".txt")
-        if txt.is_file():
-            txt.unlink()
+        target = existing_file(state.project_img_dir(project), filename, ALLOWED_IMG_EXTS)
+        target.unlink()
+        if not any(p.stem == target.stem and p.suffix.lower() in ALLOWED_IMG_EXTS for p in target.parent.iterdir()):
+            target.with_suffix(".txt").unlink(missing_ok=True)
         return JSONResponse({"ok": True})
 
     @app.post("/api/start_train")
     def start_train(payload: TrainPayload) -> JSONResponse:
-        with state.lock:
-            if state.train_status["state"] == "running" or (
-                state.train_proc and state.train_proc.poll() is None
-            ):
-                raise HTTPException(status_code=400, detail="已有训练任务正在运行，请先停止")
-            if state.gen_status["state"] == "running" or (
-                state.gen_proc and state.gen_proc.poll() is None
-            ):
-                raise HTTPException(status_code=400, detail="当前正在出图，请等出图完成后再开始训练")
-            # 原子占位，防止并发双击启动多个训练进程
-            state.train_status["state"] = "running"
+        with state.files_lock, state.lock:
+            if state.busy() or state.download_status["state"] == "running":
+                raise HTTPException(409, "已有任务正在运行或停止中，请稍后再试")
+            state.train_status.update(state="running", message="正在准备训练", logs=[], progress=0, epoch=0, total_epochs=0, loss=None)
 
         try:
             plan = state.resolve_train_params(payload)
             models = plan["models"]
+            if not plan["vram_mb"]:
+                raise HTTPException(400, "请确认实例已启用 NVIDIA 显卡")
             if not models["ready"]:
                 raise HTTPException(status_code=400, detail="Krea 2 模型尚未下载完整，请先点击【一键下载缺失模型】")
 
@@ -880,8 +1042,9 @@ def create_app(repo_root: Path) -> FastAPI:
             if len(images) < 1:
                 raise HTTPException(status_code=400, detail="请先在「数据集」上传至少 1 张训练图片（建议 10~30 张）")
 
-            if not state.musubi_python.is_file():
-                raise HTTPException(status_code=500, detail=f"未找到 Musubi 训练环境: {state.musubi_python}")
+            missing = state.missing_runtime()
+            if missing:
+                raise HTTPException(400, f"Musubi 训练环境不完整，请重新安装：{'、'.join(missing)}")
 
             preset = plan["preset"]
             use_fp8 = plan["use_fp8"]
@@ -894,7 +1057,7 @@ def create_app(repo_root: Path) -> FastAPI:
             dataset_toml = proj_dir / "dataset.toml"
 
             res = plan["res"]
-            dataset_toml.write_text(
+            atomic_write(dataset_toml,
                 f"""[general]
 resolution = [{res}, {res}]
 caption_extension = ".txt"
@@ -907,7 +1070,6 @@ image_directory = {json.dumps(str(img_dir))}
 cache_directory = {json.dumps(str(cache_dir))}
 num_repeats = {plan["num_repeats"]}
 """,
-                encoding="utf-8",
             )
 
             epochs = plan["epochs"]
@@ -918,8 +1080,9 @@ num_repeats = {plan["num_repeats"]}
             src_dir = state.musubi_dir / "src" / "musubi_tuner"
 
             train_cmd = [
-                accelerate_bin, "launch", "--num_cpu_threads_per_process", "1", "--mixed_precision", "bf16",
-                str(src_dir / "krea2_train_network.py"),
+                accelerate_bin, "launch", "--num_processes", "1", "--num_machines", "1", "--dynamo_backend", "no",
+                "--num_cpu_threads_per_process", "1", "--mixed_precision", "bf16",
+                *state.runner("train"),
                 "--dit", dit_path,
                 "--vae", vae_path,
                 "--dataset_config", str(dataset_toml),
@@ -944,7 +1107,7 @@ num_repeats = {plan["num_repeats"]}
                 "--max_train_epochs", str(epochs),
                 "--save_every_n_epochs", str(plan["save_every"]),
                 "--output_dir", str(state.output_dir),
-                "--output_name", proj,
+                "--output_name", plan["output_name"],
             ]
             if plan["grad_ckpt"]:
                 train_cmd.append("--gradient_checkpointing")
@@ -955,7 +1118,13 @@ num_repeats = {plan["num_repeats"]}
             if blocks_to_swap > 0:
                 train_cmd.extend(["--blocks_to_swap", str(blocks_to_swap)])
             if plan["turbo_dit_path"]:
-                train_cmd.extend(["--turbo_dit", plan["turbo_dit_path"]])
+                sample = proj_dir / "sample.json"
+                atomic_write(sample, json.dumps([{
+                    "prompt": payload.trigger_word.strip() or images[0]["caption"] or proj,
+                    "width": res, "height": res, "sample_steps": 8, "cfg_scale": 1.0, "seed": plan["seed"],
+                }], ensure_ascii=False))
+                train_cmd.extend(["--turbo_dit", plan["turbo_dit_path"], "--text_encoder", te_path,
+                                  "--sample_prompts", str(sample), "--sample_every_n_epochs", str(plan["save_every"])])
                 if plan["turbo_dit_cache"]:
                     train_cmd.append("--turbo_dit_cache")
 
@@ -966,7 +1135,7 @@ num_repeats = {plan["num_repeats"]}
                 ),
                 (
                     "第 2/3 步：正在缓存文本编码 (Qwen3-VL)...",
-                    [py, str(src_dir / "krea2_cache_text_encoder_outputs.py"), "--dataset_config", str(dataset_toml), "--text_encoder", te_path, "--batch_size", "1"],
+                    [py, *state.runner("cache"), "--dataset_config", str(dataset_toml), "--text_encoder", te_path, "--batch_size", "1"],
                 ),
                 (
                     "第 3/3 步：正在训练 Krea 2 LoRA...",
@@ -982,14 +1151,17 @@ num_repeats = {plan["num_repeats"]}
                 "lr": plan["lr"],
                 "network_dim": plan["net_dim"],
                 "network_alpha": plan["net_alpha"],
-                "config": payload.model_dump(),
+                "config": dict(payload),
             })
         except Exception:
             with state.lock:
-                state.train_status["state"] = "idle"
+                state.train_status.update(state="idle", message="等待开始训练")
             raise
 
         with state.lock:
+            if state.train_status["state"] == "stopping":
+                state.train_status.update(state="stopped", message="任务已停止")
+                return JSONResponse({"ok": True})
             state.train_status = {
                 "state": "running",
                 "stage": stages[0][0],
@@ -1006,6 +1178,8 @@ num_repeats = {plan["num_repeats"]}
         def _train_worker() -> None:
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
+            env["PYTHONUNBUFFERED"] = "1"
+            env["HF_HUB_OFFLINE"] = "1"
             env["PYTHONPATH"] = str(state.musubi_dir / "src")
             epoch_re = re.compile(r"epoch\s+(\d+)/(\d+)", re.IGNORECASE)
             loss_re = re.compile(r"(?:avr_loss|loss)[=:]\s*([0-9.]+)", re.IGNORECASE)
@@ -1013,7 +1187,7 @@ num_repeats = {plan["num_repeats"]}
             try:
                 for idx, (label, cmd) in enumerate(stages, start=1):
                     with state.lock:
-                        if state.train_status["state"] == "stopped":
+                        if state.train_status["state"] != "running":
                             return
                         state.train_status["stage"] = label
                         state.train_status["stage_index"] = idx
@@ -1022,20 +1196,9 @@ num_repeats = {plan["num_repeats"]}
 
                     proc: subprocess.Popen | None = None
                     try:
-                        proc = subprocess.Popen(
-                            cmd,
-                            cwd=str(state.musubi_dir),
-                            stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT,
-                            text=True,
-                            encoding="utf-8",
-                            errors="replace",
-                            env=env,
-                            start_new_session=True,
-                        )
-                        with state.lock:
-                            state.train_proc = proc
-
+                        proc = state.launch("train", cmd, env)
+                        if proc is None:
+                            return
                         assert proc.stdout is not None
                         for line in proc.stdout:
                             clean = line.rstrip("\n")
@@ -1062,77 +1225,77 @@ num_repeats = {plan["num_repeats"]}
 
                         rc = proc.wait()
                     finally:
+                        _terminate_proc(proc)
                         if proc and proc.stdout:
-                            try:
+                            with suppress(OSError):
                                 proc.stdout.close()
-                            except Exception:
-                                pass
                         with state.lock:
                             if state.train_proc is proc:
                                 state.train_proc = None
 
                     with state.lock:
-                        if state.train_status["state"] == "stopped":
+                        if state.train_status["state"] != "running":
                             return
                     if rc != 0:
                         with state.lock:
+                            if state.train_status["state"] != "running":
+                                return
                             state.train_status["state"] = "error"
                             state.train_status["message"] = f"{label} 失败 (exit={rc})，请查看下方日志"
                         return
 
                 with state.lock:
+                    if state.train_status["state"] != "running":
+                        return
+                    if not complete(state.output_dir / f"{plan['output_name']}.safetensors"):
+                        raise RuntimeError("训练程序未写出完整的 LoRA 文件，请检查磁盘空间和日志")
                     state.train_status["state"] = "done"
                     state.train_status["progress"] = 100
-                    state.train_status["message"] = f"🎉 训练完成！请在下方下载 {proj}.safetensors"
+                    state.train_status["message"] = f"🎉 训练完成！请在下方下载 {plan['output_name']}.safetensors"
             except Exception as exc:
+                logger.exception("后台任务异常")
                 with state.lock:
+                    if state.train_status["state"] != "running":
+                        return
                     state.train_status["state"] = "error"
                     state.train_status["message"] = f"训练异常: {exc}"
 
-        threading.Thread(target=_train_worker, daemon=True).start()
+        state.run_worker("train", _train_worker)
         return JSONResponse({"ok": True})
 
     @app.post("/api/stop_train")
     def stop_train() -> JSONResponse:
-        with state.lock:
-            state.train_status["state"] = "stopped"
-            state.train_status["message"] = "已手动停止训练"
-            proc = state.train_proc
-        _terminate_proc(proc)
-        return JSONResponse({"ok": True})
+        return state.stop("train")
 
     @app.get("/api/download_lora/{filename}")
     def download_lora(filename: str) -> FileResponse:
-        target = safe_child_path(state.output_dir, filename)
-        if not target.is_file():
-            raise HTTPException(status_code=404, detail="文件不存在")
+        target = existing_file(state.output_dir, filename, LORA_EXTS)
         return FileResponse(target, filename=target.name, media_type="application/octet-stream")
 
     @app.delete("/api/outputs/{filename}")
+    @state.idle_files
     def delete_output_lora(filename: str) -> JSONResponse:
-        target = safe_child_path(state.output_dir, filename)
-        if target.is_file():
-            target.unlink()
+        target = existing_file(state.output_dir, filename, LORA_EXTS)
+        target.unlink()
         return JSONResponse({"ok": True, "deleted": 1})
 
     @app.post("/api/outputs/batch_delete")
+    @state.idle_files
     def batch_delete_output_loras(payload: BatchDeletePayload) -> JSONResponse:
         deleted = 0
         for name in payload.filenames:
             try:
-                target = safe_child_path(state.output_dir, name)
+                target = existing_file(state.output_dir, name, LORA_EXTS)
             except HTTPException:
                 continue
-            if target.is_file():
-                target.unlink()
-                deleted += 1
+            target.unlink()
+            deleted += 1
         return JSONResponse({"ok": True, "deleted": deleted})
 
     @app.post("/api/outputs/rename")
+    @state.idle_files
     def rename_output_lora(payload: RenameFilePayload) -> JSONResponse:
-        src = safe_child_path(state.output_dir, payload.old_name)
-        if not src.is_file():
-            raise HTTPException(status_code=404, detail="原文件不存在")
+        src = existing_file(state.output_dir, payload.old_name, LORA_EXTS)
         raw_new = safe_filename(payload.new_name, fallback="")
         if not raw_new:
             raise HTTPException(status_code=400, detail="新文件名不能为空")
@@ -1152,97 +1315,80 @@ num_repeats = {plan["num_repeats"]}
         if not safe_name.lower().endswith(".safetensors") or safe_name.lower() == ".safetensors":
             raise HTTPException(status_code=400, detail="请上传有效的 .safetensors 格式 LoRA 文件")
         target = safe_child_path(state.custom_loras_dir, safe_name)
-        tmp_path = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+        tmp_path = target.with_name(f".{uuid.uuid4().hex}.tmp")
         written = 0
         try:
-            with tmp_path.open("wb") as f:
+            with tmp_path.open("xb") as f:
                 async for chunk in request.stream():
-                    if chunk:
-                        f.write(chunk)
-                        written += len(chunk)
-            if written < 1024:
-                tmp_path.unlink(missing_ok=True)
-                raise HTTPException(status_code=400, detail="上传的文件为空或已损坏")
-            os.replace(tmp_path, target)
-        except HTTPException:
-            raise
-        except Exception as exc:
+                    written += len(chunk)
+                    if written > MAX_LORA_BYTES:
+                        raise HTTPException(413, "LoRA 文件大小不能超过 2 GB")
+                    f.write(chunk)
+            if not complete(tmp_path, 1024, target.name):
+                raise HTTPException(400, "请上传完整的 safetensors 权重文件")
+            with state.lock:
+                if target.exists():
+                    raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
+                tmp_path.replace(target)
+        finally:
             tmp_path.unlink(missing_ok=True)
-            raise HTTPException(status_code=500, detail=f"保存 LoRA 失败: {exc}") from exc
         return JSONResponse({"ok": True, "id": f"uploaded:{safe_name}", "size_mb": round(written / (1024 * 1024), 1)})
 
     @app.delete("/api/loras/{source}/{filename}")
+    @state.idle_files
     def delete_lora(source: str, filename: str) -> JSONResponse:
         if source != "uploaded":
             raise HTTPException(status_code=400, detail="仅支持删除手动上传的 LoRA")
-        target = safe_child_path(state.custom_loras_dir, filename)
-        if target.is_file():
-            target.unlink()
+        target = existing_file(state.custom_loras_dir, filename, LORA_EXTS)
+        target.unlink()
         return JSONResponse({"ok": True})
 
     @app.post("/api/generate")
     def generate_images(payload: GeneratePayload) -> JSONResponse:
         prompt = (payload.prompt or "").strip()
+        if not math.isfinite(payload.lora_strength):
+            raise HTTPException(400, "请填写有效的 LoRA 强度")
         if not prompt:
             raise HTTPException(status_code=400, detail="请输入画面描述（提示词）")
 
-        with state.lock:
-            if state.gen_status["state"] == "running" or (
-                state.gen_proc and state.gen_proc.poll() is None
-            ):
-                raise HTTPException(status_code=400, detail="正在出图中，请稍等片刻")
-            if state.train_status["state"] == "running" or (
-                state.train_proc and state.train_proc.poll() is None
-            ):
-                raise HTTPException(status_code=400, detail="当前正在训练 LoRA，请等训练完成后再出图")
-            state.gen_status["state"] = "running"
+        with state.files_lock, state.lock:
+            if state.busy() or state.download_status["state"] == "running":
+                raise HTTPException(409, "已有任务正在运行或停止中，请稍后再试")
+            state.gen_status.update(state="running", message="正在准备出图")
 
         try:
             models = state.check_models()
-            if not models["ready"]:
-                raise HTTPException(status_code=400, detail="Krea 2 底模尚未下载完整，请先点击上方【一键极速下载缺失模型】")
-
-            if not state.musubi_python.is_file():
-                raise HTTPException(status_code=500, detail=f"未找到推理环境: {state.musubi_python}")
-
-            # 选择 DiT (支持 Turbo 与 Raw，排除正在下载中的文件)
+            missing = state.missing_runtime(training=False)
+            if missing:
+                raise HTTPException(400, f"推理环境不完整，请重新安装：{'、'.join(missing)}")
             hw = state.hardware_info()
-            low_vram = int(hw.get("vram_mb", 24576)) < 30000
-            turbo_bf16_ok = models["turbo_bf16"]["exists"]
-            turbo_fp8_ok = models["turbo_fp8"]["exists"]
-
-            is_turbo = False
-            if payload.dit_mode in {"turbo", "auto"} and (turbo_bf16_ok or turbo_fp8_ok):
-                dit_path = (
-                    models["turbo_fp8"]["path"]
-                    if (low_vram and turbo_fp8_ok) or not turbo_bf16_ok
-                    else models["turbo_bf16"]["path"]
-                )
-                is_turbo = True
-            else:
-                dit_path = (
-                    models["dit_fp8"]["path"]
-                    if (low_vram and models["dit_fp8"]["exists"]) or not models["dit_bf16"]["exists"]
-                    else models["dit_bf16"]["path"]
-                )
-
+            vram_mb = int(hw.get("vram_mb", 24576))
+            if not vram_mb:
+                raise HTTPException(400, "请确认实例已启用 NVIDIA 显卡")
+            low_vram = vram_mb < 30000
+            is_turbo = payload.dit_mode == "turbo" or (
+                payload.dit_mode == "auto" and models["turbo_bf16"]["exists"]
+            )
+            dit = models["turbo_bf16" if is_turbo else "dit_bf16"]
+            if not models["shared_ready"] or not dit["exists"]:
+                raise HTTPException(400, "缺少出图所需的 BF16 模型、文本编码器、分词器或 VAE，请先下载")
+            dit_path = dit["path"]
             try:
                 w_str, h_str = payload.aspect.lower().split("x", 1)
                 width, height = int(w_str), int(h_str)
-            except Exception:
+            except ValueError:
                 width, height = 1024, 1024
             width = max(256, min(2048, (width // 16) * 16))
             height = max(256, min(2048, (height // 16) * 16))
 
             steps = max(1, min(100, payload.steps)) if payload.steps > 0 else (8 if is_turbo else 24)
-            guidance = 1.0 if is_turbo else 4.5
+            guidance = 1.0 if is_turbo else 5.5
             num_images = max(1, min(20, int(payload.num_images)))
             lora_strength = max(-2.0, min(3.0, float(payload.lora_strength)))
 
-            gen_script = state.musubi_dir / "src" / "musubi_tuner" / "krea2_generate_image.py"
             cmd = [
                 str(state.musubi_python),
-                str(gen_script),
+                *state.runner("generate"),
                 "--dit", dit_path,
                 "--vae", models["vae"]["path"],
                 "--text_encoder", models["text_encoder"]["path"],
@@ -1253,14 +1399,17 @@ num_repeats = {plan["num_repeats"]}
                 "--num-images", str(num_images),
                 "--save_path", str(state.gen_output_dir),
             ]
+            if is_turbo:
+                cmd.extend(["--mu", "1.15"])
             if payload.negative_prompt.strip() and guidance > 1.0:
-                cmd.extend(["--negative_prompt", payload.negative_prompt.strip()])
+                cmd.append(f"--negative_prompt={payload.negative_prompt.strip()}")
             if payload.seed is not None:
                 cmd.extend(["--seed", str(payload.seed)])
-            if low_vram or "fp8" in Path(dit_path).name.lower():
-                cmd.append("--fp8_scaled")
             if low_vram:
-                cmd.extend(["--blocks_to_swap", "12", "--text_encoder_cpu"])
+                cmd.extend(["--fp8_scaled", "--blocks_to_swap", "12"])
+            # 32 GB 卡也无法同时容纳 26 GB 的 DiT 和 8.9 GB 的文本编码器。
+            if vram_mb < 40000:
+                cmd.append("--text_encoder_cpu")
 
             lora_path = state.resolve_lora_path(payload.lora_id)
             if lora_path:
@@ -1268,10 +1417,13 @@ num_repeats = {plan["num_repeats"]}
             cmd.extend(["--", prompt])
         except Exception:
             with state.lock:
-                state.gen_status["state"] = "idle"
+                state.gen_status.update(state="idle", message="等待开始出图")
             raise
 
         with state.lock:
+            if state.gen_status["state"] == "stopping":
+                state.gen_status.update(state="stopped", message="任务已停止")
+                return JSONResponse({"ok": True})
             state.gen_status = {
                 "state": "running",
                 "message": f"正在出图（{width}x{height}, {steps}步" + (f", LoRA={lora_path.name}" if lora_path else "") + "）...",
@@ -1281,22 +1433,16 @@ num_repeats = {plan["num_repeats"]}
         def _gen_worker() -> None:
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
+            env["PYTHONUNBUFFERED"] = "1"
+            env["HF_HUB_OFFLINE"] = "1"
             env["PYTHONPATH"] = str(state.musubi_dir / "src")
             proc: subprocess.Popen | None = None
             try:
-                proc = subprocess.Popen(
-                    cmd,
-                    cwd=str(state.musubi_dir),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    env=env,
-                    start_new_session=True,
-                )
-                with state.lock:
-                    state.gen_proc = proc
+                if "--text_encoder_cpu" in cmd:
+                    env["OMP_NUM_THREADS"] = str(min(6, os.cpu_count() or 1))
+                proc = state.launch("gen", cmd, env)
+                if proc is None:
+                    return
                 assert proc.stdout is not None
                 for line in proc.stdout:
                     clean = line.rstrip("\n")
@@ -1306,7 +1452,7 @@ num_repeats = {plan["num_repeats"]}
                             state.gen_status["logs"] = state.gen_status["logs"][-200:]
                 rc = proc.wait()
                 with state.lock:
-                    if state.gen_status["state"] == "stopped":
+                    if state.gen_status["state"] != "running":
                         return
                     if rc == 0:
                         state.gen_status["state"] = "done"
@@ -1315,76 +1461,68 @@ num_repeats = {plan["num_repeats"]}
                         state.gen_status["state"] = "error"
                         state.gen_status["message"] = f"出图失败 (exit={rc})，请查看日志"
             except Exception as exc:
+                logger.exception("后台任务异常")
+                _terminate_proc(proc)
                 with state.lock:
+                    if state.gen_status["state"] != "running":
+                        return
                     state.gen_status["state"] = "error"
                     state.gen_status["message"] = f"出图异常: {exc}"
             finally:
                 if proc and proc.stdout:
-                    try:
+                    with suppress(OSError):
                         proc.stdout.close()
-                    except Exception:
-                        pass
                 with state.lock:
                     if state.gen_proc is proc:
                         state.gen_proc = None
 
-        threading.Thread(target=_gen_worker, daemon=True).start()
+        state.run_worker("gen", _gen_worker)
         return JSONResponse({"ok": True})
 
     @app.post("/api/stop_generate")
     def stop_generate() -> JSONResponse:
-        with state.lock:
-            state.gen_status["state"] = "stopped"
-            state.gen_status["message"] = "已停止出图"
-            proc = state.gen_proc
-        _terminate_proc(proc)
-        return JSONResponse({"ok": True})
+        return state.stop("gen")
 
     @app.get("/api/gen_images/{filename}")
     def get_gen_image(filename: str) -> FileResponse:
-        target = safe_child_path(state.gen_output_dir, filename)
-        if not target.is_file():
-            raise HTTPException(status_code=404, detail="图片不存在")
+        target = existing_file(state.gen_output_dir, filename, ALLOWED_IMG_EXTS)
         return FileResponse(target)
 
     @app.get("/api/download_gen_image/{filename}")
     def download_gen_image(filename: str) -> FileResponse:
-        target = safe_child_path(state.gen_output_dir, filename)
-        if not target.is_file():
-            raise HTTPException(status_code=404, detail="图片不存在")
+        target = existing_file(state.gen_output_dir, filename, ALLOWED_IMG_EXTS)
         return FileResponse(target, filename=target.name, media_type="application/octet-stream")
 
     @app.delete("/api/gen_images/{filename}")
+    @state.idle_files
     def delete_gen_image(filename: str) -> JSONResponse:
-        target = safe_child_path(state.gen_output_dir, filename)
-        if target.is_file():
-            target.unlink()
+        target = existing_file(state.gen_output_dir, filename, ALLOWED_IMG_EXTS)
+        target.unlink()
         return JSONResponse({"ok": True, "deleted": 1})
 
     @app.post("/api/gen_images/batch_delete")
+    @state.idle_files
     def batch_delete_gen_images(payload: BatchDeletePayload) -> JSONResponse:
         deleted = 0
         for name in payload.filenames:
             try:
-                target = safe_child_path(state.gen_output_dir, name)
+                target = existing_file(state.gen_output_dir, name, ALLOWED_IMG_EXTS)
             except HTTPException:
                 continue
-            if target.is_file():
-                target.unlink()
-                deleted += 1
+            target.unlink()
+            deleted += 1
         return JSONResponse({"ok": True, "deleted": deleted})
 
     @app.post("/api/gen_images/rename")
+    @state.idle_files
     def rename_gen_image(payload: RenameFilePayload) -> JSONResponse:
-        src = safe_child_path(state.gen_output_dir, payload.old_name)
-        if not src.is_file():
-            raise HTTPException(status_code=404, detail="原图片不存在")
+        src = existing_file(state.gen_output_dir, payload.old_name, ALLOWED_IMG_EXTS)
         raw_new = safe_filename(payload.new_name, fallback="")
         if not raw_new:
             raise HTTPException(status_code=400, detail="新文件名不能为空")
-        orig_ext = src.suffix.lower() or ".png"
-        if Path(raw_new).suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
-            raw_new = f"{raw_new}{orig_ext}"
+        if Path(raw_new).suffix.lower() in ALLOWED_IMG_EXTS:
+            raw_new = Path(raw_new).stem
+        raw_new += src.suffix
         dst = safe_child_path(state.gen_output_dir, raw_new)
         if dst == src:
             return JSONResponse({"ok": True, "name": dst.name})
@@ -1400,7 +1538,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Krea 2 LoRA 小白 WebUI")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=6006)
-    parser.add_argument("--repo-root", default="/root/lora-scripts-next")
+    parser.add_argument("--repo-root", default=os.environ.get("LORA_NEXT_ROOT", str(Path.home() / "lora-scripts-next")))
     args = parser.parse_args()
     app = create_app(Path(args.repo_root))
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")

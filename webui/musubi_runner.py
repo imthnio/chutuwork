@@ -1,0 +1,67 @@
+"""仅在本次 Musubi 子进程中适配本地分词器和逐张推理。"""
+
+import json
+import random
+import runpy
+import sys
+from contextlib import contextmanager
+from copy import copy
+from functools import partial
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+@contextmanager
+def local_tokenizer(source: Path):
+    # 部分 AutoDL 公共模型使用新版 Transformers 的列表格式。训练环境
+    # 需要 additional_special_tokens，不能修改只读公共模型文件。
+    config = json.loads((source / "tokenizer_config.json").read_bytes())
+    if not isinstance(config.get("extra_special_tokens"), list):
+        yield source
+        return
+    config["additional_special_tokens"] = config.pop("extra_special_tokens")
+    with TemporaryDirectory(prefix="krea-tokenizer-") as tmp:
+        folder = Path(tmp)
+        for filename in ("tokenizer.json", "vocab.json", "merges.txt", "chat_template.jinja", "chat_template.json"):
+            path = source / filename
+            if path.is_file():
+                (folder / filename).symlink_to(path.resolve())
+        (folder / "tokenizer_config.json").write_text(json.dumps(config), encoding="utf-8")
+        yield folder
+
+
+def sequential(generate, args, *models):
+    """复用一次加载的模型，限制同时驻留在显卡上的图片数量。"""
+    if args.seed is None:
+        args.seed = random.randrange(2**32)
+    single = copy(args)
+    single.num_images = 1
+    images = []
+    for index in range(args.num_images):
+        print(f"正在生成第 {index + 1}/{args.num_images} 张", flush=True)
+        single.seed = args.seed + index
+        images.extend(generate(single, *models))
+    return images
+
+
+def main() -> None:
+    from musubi_tuner.krea2 import krea2_utils
+
+    tokenizer = Path(sys.argv.pop(1))
+    stage = sys.argv.pop(1)
+    with local_tokenizer(tokenizer) as folder:
+        krea2_utils.load_krea2_text_encoder = partial(
+            krea2_utils.load_krea2_text_encoder, tokenizer_repo=str(folder)
+        )
+        if stage == "generate":
+            from musubi_tuner import krea2_generate_image as inference
+
+            inference.generate = partial(sequential, inference.generate)
+            inference.main()
+        else:
+            module = {"cache": "krea2_cache_text_encoder_outputs", "train": "krea2_train_network"}[stage]
+            runpy.run_module(f"musubi_tuner.{module}", run_name="__main__")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,90 +1,82 @@
-# Krea 2 LoRA 一键全自动部署与小白训练台 (`krea2xunlian`)
+# Krea 2 LoRA 一键训练台
 
-- **全自动硬件检测**：自动识别显卡型号、显存大小、CUDA 驱动版本、最大数据盘（如 `/root/autodl-tmp` / `/workspace`），自动软链接模型目录，避免撑爆系统盘。
-- **国内/海外网络自适应 & 全链路满速下载**：
-  - **海外直连实例**：自动识别 GitHub / PyPI / PyTorch / HuggingFace 官方直连，配合 `uv` 16 并发与 `aria2c` 16 线程跑满带宽。
-  - **国内受限实例**：自动对 `gh-proxy.com` / `ghproxy.net` / `gh-proxy.org` 等多路镜像测速并置顶最快源，内置**低速自动熔断切换**（Git <50KB/s 或模型 <100KB/s 自动秒切下一个高速源），模型优先走 **ModelScope 魔搭国内高速源** + `aria2c` **16 线程**满速断点续传。
-- **已安装实例秒级一键更新**：
-  - 如果实例已经安装过，**再次运行同一条安装命令就会自动进入【快速更新模式】**，几秒钟内更新最新 WebUI 网页、脚本与启动器，自动跳过耗时的 PyTorch 重装，且**完好保留所有已下载模型、数据集与训练成品**。
-- **足够小白的网页训练界面（6006 端口）**：
-  - 第 1 步：拖拽上传图片 + 输入触发词一键批量打标
-  - 第 2 步：选类型（人物 / 画风 / 物体），无需懂任何复杂参数
-  - 第 3 步：一键开始训练，实时查看进度与 Loss，完成后直接下载 `.safetensors`
-  - 右上角保留「🔧 专业版 (6007)」入口（原版 `lora-scripts-next` WebUI）。
+在 Linux GPU 实例上安装 Next Trainer、Musubi 和中文训练台。上传图片，选人物、画风或物体预设，即可训练 LoRA、预览进度、下载成品和出图。
 
----
+## 实例怎么选
 
-## 💡 小白开实例怎么选配置（算家云 / AutoDL 等平台通用）
+- 建议使用 Ubuntu 22.04 或 24.04、NVIDIA 驱动 570 或更高，以及支持 CUDA 12.8 的 GPU。安装脚本使用 Python 3.11，分别为网页和训练器安装 PyTorch 2.8.0 和 2.11.0。
+- 显存建议至少 24 GB。小于 30000 MiB 时自动启用动态 FP8 和显存块交换。如果显存吃紧，先将训练分辨率调到 768 或 512。
+- 自行下载模型建议预留 100 GB 以上空间。脚本优先复用现有模型目录和 AutoDL 公共模型。第一次安装会在可写的 `/root/autodl-tmp`、`/workspace` 和 `/data` 中选择可用空间最多的目录，也可用 `KREA2_DATA_DIR` 指定。没有可用数据盘时使用用户主目录。
 
-> 第一次租 GPU 机器不知道怎么点？照着下面 3 条选，**绝对不踩坑**：
+## 安装与更新
 
-### 1. 选什么基础镜像？（最重要）
-- 🥇 **首选 `PyTorch` 镜像（最省事，开机即用）**：
-  - 优先选 **`PyTorch 2.8.0 (CUDA 12.8)`**（与本环境完美对齐）。
-  - 如果没有，选 **`PyTorch 2.7.0 (CUDA 12.6)`** 或 **`PyTorch 2.5.1 / 2.5.0 (CUDA 12.4, Ubuntu 22.04)`** 也完全可用（脚本会自动创建独立的 Python 3.11 环境，不用担心镜像自带 Python 版本不同）。
-- 🥈 **备选纯净 `Ubuntu` 镜像**：
-  - 选 **`Ubuntu 22.04`** 或 **`Ubuntu 24.04`** 也可以！脚本会自动帮你装好 Miniconda 和全部依赖，只是多花 2~3 分钟。
-- ❌ **千万别选**：`CUDA 12.1` / `11.8` / `10.1` 或 `Ubuntu 18.04 / 20.04` 等老版本镜像，版本太旧会报错。
+在实例的终端执行。使用有权限管理实例的账号，先确认代码来源可信。
 
-### 2. 选什么显卡（GPU）？
-- **高画质推荐（32G 及以上显存）**：`RTX 5090 (32G)`、`RTX 4080S (32G)`、`RTX 4090 (48G)`、`A100 (80G)`。
-- **性价比首选（24G 显存）**：`RTX 4090 (24G)`、`RTX 4090D (24G)`（脚本会自动识别 24G 显存并开启 FP8 省显存模式，训练+出图都很稳）。
-- ❌ **不建议**：`RTX 3060 (12G)` 等 12G 显存卡，极易爆显存。
-
-### 3. 选主机时的 2 个必看避坑点
-1. **看数据盘容量（⚠️ 极易踩坑）**：很多平台默认只给 50GB 盘，而 Krea 2 底模 + 文本编码器 + 环境 + 缓存大约需要 **80~100GB**。开实例时请挑**可扩容空间充足**的主机，把数据盘扩到 **100GB 以上**！
-2. **看宿主机驱动版本**：尽量选 **NVIDIA 驱动 `570` / `580` 以上（界面常显示 `CUDA 12.8` 或 `13.0`）** 的主机，避开 `550` 及以下老驱动。
-
----
-
-## 一键部署命令
-
-### 1. 海外 / GitHub 可直连实例
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh) --start
+curl -fSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
 ```
 
-### 2. 国内无法访问 GitHub 的实例（使用镜像一键拉取）
-```bash
-bash <(curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh) --start
-```
-*(若 `gh-proxy.com` 不可用，可替换为 `https://ghproxy.net/https://raw.githubusercontent.com/...` 或 `https://gh-proxy.org/https://raw.githubusercontent.com/...`)*
+如果实例无法直连 GitHub，可以在能连接 GitHub 的电脑上下载仓库后上传到实例，再在仓库内执行以下命令。脚本会探测 GitHub、PyPI、PyTorch 和模型下载源，必要时使用第三方镜像。使用镜像前请确认自己信任相应服务。
 
-### 3. 如需安装时顺便自动下载好 Krea 2 底模
-在命令末尾加上 `--with-models`：
 ```bash
-bash <(curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh) --with-models --start
+bash install.sh --no-self-update --start
 ```
 
-### 4. 已安装实例如何一键更新（比如 UI 网页有更新时）
-无需重装环境！**直接再次运行上面的同一条安装命令即可**（或本地运行 `bash ~/krea2xunlian/install.sh --start`）：
-- 脚本会自动识别当前实例已安装完毕，进入 **【快速更新模式】**，自动拉取最新代码并同步新版 WebUI 网页、脚本与启动器；
-- 不会重新下载模型、不会删除你的训练图片或 LoRA，也不会重复安装 PyTorch；
-- 加上 `--start` 会自动重启服务让新版网页立即生效（刷新浏览器即可看到最新版本号）。
-- 可选高级参数：`--force-reinstall`（强制完整重装环境）、`--update-upstream`（同步更新上游 `lora-scripts-next`）。
+也可直接使用镜像下载引导脚本。
 
----
-
-## 日常启动 & 自定义端口
-
-安装完成后，以后每次开机只需运行：
 ```bash
-bash /root/start_lora_next.sh
-```
-然后在浏览器打开实例的 **6006 端口**（AutoDL / 算家云用户在控制台点击 **「自定义服务」** 即可）。
-
-如需自定义端口，可在启动前指定环境变量：
-```bash
-EASY_UI_PORT=6006 PRO_UI_PORT=6007 bash /root/start_lora_next.sh
+curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
 ```
 
----
+已安装的实例在仓库内执行 `bash ~/krea2xunlian/install.sh --start` 即可更新。已有环境通过检查时只同步程序文件，旧版音频包与 PyTorch 不匹配时单独修正。存在本地修改、分支不同或无法快进合并时不会强制覆盖。更新后以页面顶部显示的提交号为准。
 
-## 目录说明
+| 可选参数 | 作用 |
+| --- | --- |
+| `--with-models` | 检查并补齐训练所需模型 |
+| `--start` | 安装后启动服务。重启前先等待现有任务完成 |
+| `--no-self-update` | 使用当前仓库的代码，跳过本项目的在线更新 |
+| `--update-upstream` | 快速更新时同步上游 Next Trainer |
+| `--force-reinstall` | 重新执行完整环境安装 |
 
-- `Musubi_Krea2_部署手册.md` — 原始完整架构与环境复刻手册
-- `install.sh` — 一键全自动硬件/网络检测与环境安装脚本
-- `start.sh` — 一键启动脚本（6006 小白界面 + 6007 专业版 + 6008 训练监控）
-- `scripts/net_detect.sh` — GitHub / PyPI / PyTorch / ModelScope 智能测速与镜像切换
-- `scripts/download_models.sh` — 16 线程 `aria2c` 极速模型下载脚本
-- `webui/` — 零依赖 Krea 2 LoRA 小白训练网页前端与后端
+## 启动与访问
+
+```bash
+bash ~/start_lora_next.sh
+```
+
+默认小白训练台使用 6006，专业版使用 6007，监控使用 6008。默认端口被其他程序占用时，自动尝试 16006、16007、16008，以终端实际输出为准。手动指定的端口冲突时会提示更换。云平台需要为实际端口配置访问入口。专业版链接在平台按域名映射端口时需从平台另行打开。
+
+训练台有直接管理文件和启动任务的权限。请使用有访问控制的云平台入口，避免向公网直接开放。也可以仅监听实例本机，再用 SSH 转发。
+
+```bash
+KREA2_BIND_HOST=127.0.0.1 EASY_UI_PORT=16006 PRO_UI_PORT=16007 TRAIN_MONITOR_PORT=16008 bash ~/start_lora_next.sh
+```
+
+在自己的电脑上将下方的 SSH 端口和地址替换成实例信息，连接后打开 <http://127.0.0.1:16006>。
+
+```bash
+ssh -N -L 16006:127.0.0.1:16006 -L 16007:127.0.0.1:16007 -p SSH端口 用户名@实例地址
+```
+
+## 训练和出图
+
+1. 检查模型。缺少文件时点击网页的下载按钮。训练和推理都从 BF16 底模启动，省显存模式由 Musubi 在加载时动态量化。预量化的 Comfy FP8 文件可保留，不能代替此训练器要求的 BF16 底模。Turbo 用于出图和训练预览，可选装。
+2. 上传 PNG、JPEG、WebP 或 BMP 图片，每张不超过 30 MB。重名自动编号。批量打标默认只补触发词，勾选覆盖并确认后才替换已有描述。
+3. 选择预设，点击开训前体检。显存块交换范围为 0 到 26。开启 Turbo 训练预览时设为 0，预览图保存在 `output/sample`。
+4. 在成品管理中下载、重命名或删除文件。重复训练同一项目时新模型会自动加后缀。出图可使用自训或上传的 LoRA，单个上传文件不超过 2 GB。一次最多出 20 张，按种子逐张生成。
+
+默认工作目录为 `~/lora-scripts-next`。若使用 `LORA_NEXT_ROOT`，安装和启动时应设置相同的值。训练图片和缓存位于 `data/krea2_easy`，自训成品位于 `output`，手动上传的 LoRA 位于 `loras_uploaded`，生成图片位于 `output_images`。关闭或退租实例前请另行备份这些数据。
+
+## 开发与测试
+
+在本项目根目录用 Python 3.11 创建测试环境。以下测试使用临时目录，无需下载模型或连接 GPU。
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r tests/requirements.txt
+python -m unittest discover -s tests
+bash tests/test_scripts.sh
+```
+
+`install.sh` 负责安装和更新，`start.sh` 负责启动。`webui/` 包含网页、接口和 Musubi 适配代码。`scripts/` 提供网络探测与模型下载。原始镜像的历史资料见 [部署手册](Musubi_Krea2_部署手册.md)。

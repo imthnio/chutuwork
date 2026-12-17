@@ -1,5 +1,7 @@
 # Next-Musubi（Krea 2 LoRA 训练环境）复刻部署手册
 
+> 本文仅记录原始镜像的手动部署方式。当前训练台的端口、双环境版本、自动更新和本地分词器配置以 [README](README.md) 和 `install.sh` 为准。请勿用第 5 节的旧启动器覆盖当前脚本。
+
 > **来源实测**：基于 AutoDL `Next-Musubi`（`kI22DlyiUB:v1.0.0`）RTX 4080 SUPER 32G 实例实机排查整理。  
 > **用途**：下次使用纯净 Ubuntu/PyTorch 实例（无预装镜像）时，按本手册即可完整复刻同一套 Krea 2 LoRA 训练环境（含 WebUI + `musubi-tuner`）。
 
@@ -49,7 +51,7 @@ cd /root/lora-scripts-next
    conda activate lora-next
 
    # 安装 PyTorch (CUDA 12.8)
-   pip install torch==2.8.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+   pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128
    # 安装项目依赖与 uv
    pip install -r requirements.txt uv
    ```
@@ -61,7 +63,7 @@ cd /root/lora-scripts-next
    source .venv/bin/activate
 
    # 安装 PyTorch (CUDA 12.8) 与 musubi-tuner 依赖
-   uv pip install torch==2.11.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+   uv pip install torch==2.11.0 torchvision==0.26.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
    uv pip install -e .
    ```
    *(注：若新版依赖有变动，也可直接执行仓库自带的 `setup_environment.py` 或 `run_gui.sh` 初始化。)*
@@ -75,7 +77,7 @@ cd /root/lora-scripts-next
 | 文件名 | 用途 | 说明 / 来源 |
 | :--- | :--- | :--- |
 | `krea2_raw_bf16.safetensors` | **训练主底模（必选）** | HuggingFace `krea/Krea-2-Raw`（`raw.safetensors`） |
-| `krea2_raw_fp8_scaled.safetensors` | 训练底模（省显存可选） | 24G 显存预算紧张时可用 |
+| `krea2_raw_fp8_scaled.safetensors` | 供兼容的外部工具使用。当前训练台从 BF16 动态量化 | 24G 显存预算紧张时可用 |
 | `qwen3_vl_4b.safetensors` | **文本编码器（必选）** | `krea/Krea-2-Raw/text_encoder/model.safetensors` |
 | `qwen3-vl-tokenizer/` | **分词器目录（必选）** | 需包含 `tokenizer.json`、`tokenizer_config.json`、`chat_template.jinja` |
 | `qwen_image_vae.safetensors` | **VAE（必选）** | `krea/Krea-2-Raw/vae/diffusion_pytorch_model.safetensors` |

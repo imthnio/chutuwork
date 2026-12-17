@@ -27,3 +27,16 @@ data/
 huggingface/
 config/download-sources.local.json
 config/krea2_hardware.json
+config/krea2_easy_configs.json
+config/krea2_easy_history.json
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.part
+*.safetensors
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+node_modules/

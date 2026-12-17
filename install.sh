@@ -77,28 +77,43 @@ _bootstrap_fetch_repo() {
   fi
 
   if [[ -d "$target_dir/.git" ]]; then
+    local changes
+    changes=$(git -C "$target_dir" status --porcelain) || return 1
+    if [[ -n "$changes" || "$(git -C "$target_dir" branch --show-current)" != main ]]; then
+      echo "[引导] 保留本地修改或非 main 分支，跳过自动更新。" >&2
+      return 0
+    fi
     for u in "${candidates[@]}"; do
       echo "[引导] 正在极速拉取最新版本: $u"
-      if git "${git_speed_args[@]}" -C "$target_dir" fetch --depth 1 "$u" main >/dev/null 2>&1; then
-        git -C "$target_dir" reset --hard FETCH_HEAD >/dev/null 2>&1
-        return 0
+      if git "${git_speed_args[@]}" -C "$target_dir" fetch --no-tags "$u" main >/dev/null 2>&1; then
+        if git -C "$target_dir" merge --ff-only --no-overwrite-ignore FETCH_HEAD; then
+          git -C "$target_dir" update-ref refs/remotes/origin/main FETCH_HEAD
+          return 0
+        fi
+        echo "[引导] 无法快进更新，已保留当前版本。" >&2
+        return 1
       fi
     done
     echo "[引导] 警告: 远程更新失败，将使用本地已有仓库继续。"
     return 0
   fi
 
-  local tmp_dir="${target_dir}.tmp.$$"
-  rm -rf "$tmp_dir"
+  if [[ -e "$target_dir" || -L "$target_dir" ]]; then
+    echo "[错误] $target_dir 已存在且不是 Git 仓库，已保留目录中的全部文件。" >&2
+    return 1
+  fi
+  local tmp_dir
+  tmp_dir=$(mktemp -d "${target_dir}.tmp.XXXXXX") || return 1
   for u in "${candidates[@]}"; do
-    echo "[引导] 正在极速克隆仓库: $u"
-    if git "${git_speed_args[@]}" clone --depth 1 "$u" "$tmp_dir" >/dev/null 2>&1; then
-      rm -rf "$target_dir"
-      mv "$tmp_dir" "$target_dir"
+    echo "[引导] 正在克隆仓库: $u"
+    if git "${git_speed_args[@]}" clone --depth 1 --branch main "$u" "$tmp_dir/repo" >/dev/null 2>&1; then
+      mv -T "$tmp_dir/repo" "$target_dir" || return 1
+      rmdir "$tmp_dir"
       return 0
     fi
-    rm -rf "$tmp_dir"
+    rm -rf -- "$tmp_dir/repo"
   done
+  rmdir "$tmp_dir"
 
   echo "[错误] 无法从 GitHub 或任何镜像拉取 krea2xunlian 仓库，请检查网络连接。" >&2
   return 1
@@ -113,7 +128,11 @@ fi
 
 if [[ -z "$SCRIPT_DIR" || ! -f "$SCRIPT_DIR/scripts/net_detect.sh" ]]; then
   echo "[引导] 检测到远程单文件执行，正在同步最新 krea2xunlian 仓库到 $BOOTSTRAP_DIR ..."
+  if ! command -v git >/dev/null && command -v apt-get >/dev/null; then
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates
+  fi
   _bootstrap_fetch_repo "$BOOTSTRAP_DIR"
+  [[ -f "$BOOTSTRAP_DIR/scripts/net_detect.sh" ]] || { echo "[错误] 仓库不完整" >&2; exit 1; }
   export KREA2_SELF_UPDATED=1
   exec bash "$BOOTSTRAP_DIR/install.sh" "$@"
 fi
@@ -131,7 +150,8 @@ for arg in "$@"; do
     --force-reinstall) FORCE_REINSTALL=1 ;;
     --update-upstream) UPDATE_UPSTREAM=1 ;;
     --no-self-update) NO_SELF_UPDATE=1 ;;
-    --update) ;; # 默认已自动检测更新模式，保留参数兼容
+    --update) ;;
+    *) echo "[错误] 未知参数 $arg" >&2; exit 2 ;;
   esac
 done
 
@@ -141,7 +161,7 @@ if [[ "${KREA2_SELF_UPDATED:-0}" != "1" && "$NO_SELF_UPDATE" != "1" && -d "$SCRI
   # 若本地没有未提交改动，则自动拉取最新代码
   if [[ -z "$(git -C "$SCRIPT_DIR" status --porcelain 2>/dev/null || true)" ]]; then
     echo "[自检] 正在检查 krea2xunlian 是否有最新版本..."
-    _bootstrap_fetch_repo "$SCRIPT_DIR" || true
+    _bootstrap_fetch_repo "$SCRIPT_DIR"
     NEW_HEAD=$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null || echo "")
     if [[ -n "$OLD_HEAD" && -n "$NEW_HEAD" && "$OLD_HEAD" != "$NEW_HEAD" ]]; then
       echo "[自检] 发现新版本 (${OLD_HEAD:0:7} -> ${NEW_HEAD:0:7})，正在切换至最新脚本..."
@@ -296,15 +316,24 @@ _try_link_autodl_krea2_models() {
   fi
 }
 
-# 工具函数：同步小白 WebUI 与脚本文件（覆盖更新，清理已移除的旧代码文件，绝不碰用户数据）
+# 同目录临时文件，避免安装中断留下半份程序。
+_install_file() {
+  local tmp
+  tmp=$(mktemp "$2.tmp.XXXXXX")
+  install -m "$3" "$1" "$tmp"
+  mv -fT "$tmp" "$2"
+}
+
+# 仅同步项目维护的程序文件
 _sync_easy_ui_and_scripts() {
   local repo_root="$1"
   local start_script="$2"
 
-  # 同步 WebUI
-  rm -rf "$repo_root/krea2_easy_ui"
-  mkdir -p "$repo_root/krea2_easy_ui"
-  cp -r "$SCRIPT_DIR/webui/." "$repo_root/krea2_easy_ui/"
+  mkdir -p "$repo_root/krea2_easy_ui" "$repo_root/krea2_easy_scripts"
+  local file
+  for file in "$SCRIPT_DIR/webui/"*.py "$SCRIPT_DIR/webui/index.html"; do
+    _install_file "$file" "$repo_root/krea2_easy_ui/$(basename "$file")" 644
+  done
 
   # 写入版本标记，方便 WebUI 展示当前版本
   local ui_ver="local"
@@ -313,17 +342,11 @@ _sync_easy_ui_and_scripts() {
   fi
   printf '%s (%s)\n' "$ui_ver" "$(date '+%Y-%m-%d %H:%M')" > "$repo_root/krea2_easy_ui/VERSION"
 
-  # 同步辅助脚本
-  rm -rf "$repo_root/krea2_easy_scripts"
-  mkdir -p "$repo_root/krea2_easy_scripts"
-  cp -r "$SCRIPT_DIR/scripts/." "$repo_root/krea2_easy_scripts/"
-  chmod +x "$repo_root/krea2_easy_scripts/"*.sh
-
-  # 同步启动脚本
-  cp "$SCRIPT_DIR/start.sh" "$start_script"
-  chmod +x "$start_script"
-  cp "$SCRIPT_DIR/start.sh" "$repo_root/start_krea2_easy.sh"
-  chmod +x "$repo_root/start_krea2_easy.sh"
+  for file in "$SCRIPT_DIR/scripts/"*.sh; do
+    _install_file "$file" "$repo_root/krea2_easy_scripts/$(basename "$file")" 755
+  done
+  _install_file "$SCRIPT_DIR/start.sh" "$start_script" 755
+  _install_file "$SCRIPT_DIR/start.sh" "$repo_root/start_krea2_easy.sh" 755
 }
 
 echo "============================================================"
@@ -353,13 +376,10 @@ if command -v nvidia-smi >/dev/null 2>&1; then
 fi
 VRAM_GB=$(( (VRAM_MB + 512) / 1024 ))
 
-# 根据驱动版本自动选择 CUDA wheel 版本 (手册默认 cu128)
-if [[ "$DRIVER_VER" -ge 570 ]]; then
-  export CUDA_EXTRA="cu128"
-elif [[ "$DRIVER_VER" -ge 550 ]]; then
-  export CUDA_EXTRA="cu124"
-else
-  export CUDA_EXTRA="cu128"
+# 与此项目固定的两套 PyTorch 环境保持一致
+export CUDA_EXTRA="cu128"
+if (( DRIVER_VER > 0 && DRIVER_VER < 570 )); then
+  echo "[提示] 当前驱动较旧，请确认支持 CUDA 12.8，安装后将实测 GPU。"
 fi
 
 # 显存推荐精度
@@ -373,19 +393,35 @@ else
   REC_SWAP=12
 fi
 
-# 自动选择最大/数据盘存放模型与缓存
-if [[ -d "/root/autodl-tmp" && -w "/root/autodl-tmp" ]]; then
-  DATA_DIR="/root/autodl-tmp"
-elif [[ -d "/workspace" && -w "/workspace" ]]; then
-  DATA_DIR="/workspace"
-elif [[ -d "/data" && -w "/data" ]]; then
-  DATA_DIR="/data"
-else
-  DATA_DIR="$HOME"
-fi
-
+# 优先沿用已配置的目录，首次安装在可写数据盘中按可用空间选择。
 REPO_ROOT="${LORA_NEXT_ROOT:-${HOME}/lora-scripts-next}"
-MODELS_ROOT="$DATA_DIR/sd-models"
+DATA_DIR="${KREA2_DATA_DIR:-}"
+if [[ -d "$REPO_ROOT/sd-models" ]]; then
+  MODELS_ROOT=$(cd "$REPO_ROOT/sd-models" && pwd -P)
+  DATA_DIR=$(dirname "$MODELS_ROOT")
+elif [[ -e "$REPO_ROOT/sd-models" || -L "$REPO_ROOT/sd-models" ]]; then
+  echo "[错误] 模型路径不是可用目录，请检查挂载：$REPO_ROOT/sd-models" >&2
+  exit 1
+else
+  if [[ -z "$DATA_DIR" ]]; then
+    best=-1
+    for dir in /root/autodl-tmp /workspace /data; do
+      [[ -d "$dir" && -w "$dir" ]] || continue
+      available=$(df -Pk "$dir" | awk 'END {print $4}')
+      if (( available > best )); then DATA_DIR="$dir"; best="$available"; fi
+    done
+  fi
+  DATA_DIR="${DATA_DIR:-$HOME}"
+  MODELS_ROOT="$DATA_DIR/sd-models"
+fi
+mkdir -p "$MODELS_ROOT/krea2"
+_prepare_models() {
+  if [[ ! -e "$REPO_ROOT/sd-models" && ! -L "$REPO_ROOT/sd-models" ]]; then
+    ln -sT "$MODELS_ROOT" "$REPO_ROOT/sd-models"
+  fi
+  [[ -d "$REPO_ROOT/sd-models" ]] || { echo "[错误] 模型目录不可用" >&2; return 1; }
+  _try_link_autodl_krea2_models "$REPO_ROOT/sd-models/krea2"
+}
 DISK_FREE_GB=$(_clean_int "$(df -BG "$DATA_DIR" 2>/dev/null | awk 'NR==2{gsub(/G/,"",$4); print $4}' || df -k "$DATA_DIR" 2>/dev/null | awk 'NR==2{printf "%d", $4/1024/1024}' || echo 0)")
 
 echo "  - 系统/架构 : $OS_NAME / $ARCH_NAME | CPU: ${CPU_CORES}核 | 内存: ${RAM_GB}GB"
@@ -418,9 +454,10 @@ if [[ "$FORCE_REINSTALL" != "1" && -d "$REPO_ROOT/.git" && -n "$CONDA_SH" && -x 
   set +u
   # shellcheck disable=SC1090
   source "$CONDA_SH"
-  if conda env list | awk '{print $1}' | grep -qx "lora-next"; then
-    conda activate lora-next 2>/dev/null || true
-    if python -c "import torch, fastapi, uvicorn" >/dev/null 2>&1 && "$MUSUBI_PY" -c "import torch" >/dev/null 2>&1; then
+  if conda env list | awk '$1 == "lora-next" {found=1} END {exit !found}'; then
+    if conda activate lora-next && [[ -x "$MUSUBI_DIR/.venv/bin/accelerate" && -f "$MUSUBI_DIR/src/musubi_tuner/krea2_train_network.py" ]] &&
+      python -c "import torch, fastapi, uvicorn, PIL, psutil" >/dev/null 2>&1 &&
+      "$MUSUBI_PY" -c "import torch, accelerate, transformers, musubi_tuner" >/dev/null 2>&1; then
       IS_INSTALLED=1
     fi
   fi
@@ -431,6 +468,18 @@ fi
 # 快速更新分支：已安装实例再次运行脚本 -> 秒级更新 UI / 脚本 / 启动器
 # ------------------------------------------------------------------------------
 if [[ "$IS_INSTALLED" == "1" ]]; then
+  # 旧版脚本可能装入了与 PyTorch 不同版本的 torchaudio，单独校正即可。
+  for py in "$(command -v python)" "$MUSUBI_PY"; do
+    if ! "$py" -c "import torch, torchaudio; assert torch.__version__ == torchaudio.__version__" 2>/dev/null; then
+      torch_ver=$("$py" -c 'from importlib.metadata import version; print(version("torch"))')
+      if [[ "$torch_ver" == *+cu128 ]]; then
+        uv pip install --no-deps --python "$py" --index-url https://download.pytorch.org/whl/cu128 "torchaudio==$torch_ver"
+        "$py" -c "import torchaudio"
+      else
+        echo "[提示] 自定义 PyTorch 环境，请检查 torchaudio 与 $torch_ver 是否匹配。"
+      fi
+    fi
+  done
   echo ""
   echo "🔄 检测到当前实例已安装完整环境，自动进入【快速更新模式】！"
   echo "   （将自动更新 WebUI 网页、辅助脚本与启动器，保留所有模型与训练数据）"
@@ -458,7 +507,7 @@ if [[ "$IS_INSTALLED" == "1" ]]; then
 }
 EOF
 
-  _try_link_autodl_krea2_models "$MODELS_ROOT/krea2"
+  _prepare_models
 
   # 可选：更新上游 lora-scripts-next
   if [[ "$UPDATE_UPSTREAM" == "1" ]]; then
@@ -473,14 +522,14 @@ EOF
   _sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
 
   if [[ "$WITH_MODELS" == "1" ]]; then
-    export KREA2_MODELS_DIR="$MODELS_ROOT/krea2"
+    export KREA2_MODELS_DIR="$REPO_ROOT/sd-models/krea2"
     bash "$REPO_ROOT/krea2_easy_scripts/download_models.sh" auto 0
   fi
 
   UI_VER_TXT=$(cat "$REPO_ROOT/krea2_easy_ui/VERSION" 2>/dev/null || echo "latest")
   echo ""
   echo "============================================================"
-  echo " ✅ Krea 2 小白训练台已更新至最新版！(版本: ${UI_VER_TXT})"
+  echo " ✅ Krea 2 小白训练台同步完成 (版本: ${UI_VER_TXT})"
   echo "============================================================"
   echo " - 已更新: WebUI 网页与后端、下载/网络脚本、一键启动脚本"
   echo " - 已保留: 所有已下载模型、训练图片与已生成的 LoRA 文件"
@@ -508,7 +557,9 @@ echo "[2/6] 正在检查基础工具与网络测速..."
 if command -v apt-get >/dev/null 2>&1; then
   NEED_APT=()
   for pkg in git curl aria2 wget unzip; do
-    command -v "$pkg" >/dev/null 2>&1 || NEED_APT+=("$pkg")
+    tool="$pkg"
+    [[ "$pkg" != aria2 ]] || tool=aria2c
+    command -v "$tool" >/dev/null 2>&1 || NEED_APT+=("$pkg")
   done
   if [[ ${#NEED_APT[@]} -gt 0 ]]; then
     echo "  - 安装系统工具: ${NEED_APT[*]}"
@@ -531,9 +582,10 @@ if [[ -z "$CONDA_SH" ]]; then
   if [[ "${NET_REGION:-global}" == "cn" ]]; then
     MINICONDA_URL="https://mirrors.tuna.tsinghua.edu.cn/anaconda/miniconda/Miniconda3-latest-Linux-${ARCH_NAME}.sh"
   fi
-  curl -fSL --connect-timeout 15 "$MINICONDA_URL" -o /tmp/miniconda.sh
-  bash /tmp/miniconda.sh -b -p "${HOME}/miniconda3"
-  rm -f /tmp/miniconda.sh
+  installer=$(mktemp)
+  curl -fSL --connect-timeout 15 --max-time 1200 --retry 2 "$MINICONDA_URL" -o "$installer"
+  bash "$installer" -b -p "${HOME}/miniconda3"
+  rm -f "$installer"
   CONDA_SH="${HOME}/miniconda3/etc/profile.d/conda.sh"
 fi
 
@@ -586,21 +638,13 @@ cat > "$REPO_ROOT/config/krea2_hardware.json" <<EOF
 }
 EOF
 
-# 挂载/软链接模型目录到数据盘
-mkdir -p "$MODELS_ROOT/krea2"
-if [[ "$MODELS_ROOT" != "$REPO_ROOT/sd-models" ]]; then
-  if [[ -d "$REPO_ROOT/sd-models" && ! -L "$REPO_ROOT/sd-models" ]]; then
-    cp -rn "$REPO_ROOT/sd-models/"* "$MODELS_ROOT/" 2>/dev/null || true
-    rm -rf "$REPO_ROOT/sd-models"
-  fi
-  ln -sfn "$MODELS_ROOT" "$REPO_ROOT/sd-models"
-fi
-_try_link_autodl_krea2_models "$MODELS_ROOT/krea2"
+# 只在目标路径不存在时创建链接，已有目录及挂载保持原样。
+_prepare_models
 
 echo "[5/6] 正在配置双 Python 环境 (lora-next + musubi_tuner/.venv)..."
 # 5.1 WebUI 环境: lora-next (Python 3.11)
 set +u
-if ! conda env list | awk '{print $1}' | grep -qx "lora-next"; then
+if ! conda env list | awk '$1 == "lora-next" {found=1} END {exit !found}'; then
   conda create -n lora-next python=3.11 -y
 fi
 conda activate lora-next
@@ -608,22 +652,21 @@ set -u
 
 pip install -U pip uv -i "$PIP_INDEX_URL"
 _run_with_speed_eta "安装 WebUI 环境 PyTorch 2.8.0 (${CUDA_EXTRA})" 3400 \
-  uv pip install --python "$(which python)" --index-strategy unsafe-best-match torch==2.8.0 torchvision torchaudio \
+  uv pip install --python "$(command -v python)" --index-strategy unsafe-best-match "torch==2.8.0+${CUDA_EXTRA}" "torchvision==0.23.0+${CUDA_EXTRA}" "torchaudio==2.8.0+${CUDA_EXTRA}" \
   --index-url "$PYTORCH_INDEX_URL" \
   --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
   --extra-index-url "$PIP_INDEX_URL"
 _run_with_speed_eta "安装 WebUI 项目依赖" 350 \
-  uv pip install --python "$(which python)" -r "$REPO_ROOT/requirements.txt" --index-url "$PIP_INDEX_URL"
+  uv pip install --python "$(command -v python)" -r "$REPO_ROOT/requirements.txt" --index-url "$PIP_INDEX_URL"
 # 确保小白 WebUI 所需基础包已安装
-uv pip install --python "$(which python)" fastapi uvicorn pydantic --index-url "$PIP_INDEX_URL"
+uv pip install --python "$(command -v python)" fastapi uvicorn pydantic pillow psutil --index-url "$PIP_INDEX_URL"
 
 # 5.2 Musubi 训练环境: extensions/musubi_tuner/.venv
 MUSUBI_COMMIT="e0cbd8f3dfe38365b10f8bc790b980f8894e8ba1"
 mkdir -p "$REPO_ROOT/extensions"
 if [[ ! -d "$MUSUBI_DIR/.git" && ! -f "$MUSUBI_DIR/pyproject.toml" ]]; then
-  rm -rf "$MUSUBI_DIR"
   fast_git_clone "https://github.com/kohya-ss/musubi-tuner.git" "$MUSUBI_DIR"
-  git -C "$MUSUBI_DIR" checkout "$MUSUBI_COMMIT" || echo "  - 提示: 保留 musubi-tuner 当前分支"
+  git -C "$MUSUBI_DIR" checkout "$MUSUBI_COMMIT"
 fi
 
 cd "$MUSUBI_DIR"
@@ -631,31 +674,27 @@ if [[ ! -d ".venv" ]]; then
   uv venv .venv --python 3.11
 fi
 
-if ! _run_with_speed_eta "安装 Musubi 训练环境 PyTorch 2.11.0 (${CUDA_EXTRA})" 3400 \
-  uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match torch==2.11.0 torchvision torchaudio \
+_run_with_speed_eta "安装 Musubi 训练环境 PyTorch 2.11.0 (${CUDA_EXTRA})" 3400 \
+  uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match "torch==2.11.0+${CUDA_EXTRA}" "torchvision==0.26.0+${CUDA_EXTRA}" "torchaudio==2.11.0+${CUDA_EXTRA}" \
   --index-url "$PYTORCH_INDEX_URL" \
   --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
-  --extra-index-url "$PIP_INDEX_URL"; then
-  echo "  - 回退安装兼容当前 CUDA 的最新 PyTorch..."
-  _run_with_speed_eta "安装 Musubi 训练环境 PyTorch (${CUDA_EXTRA})" 3400 \
-    uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match torch torchvision torchaudio \
-    --index-url "$PYTORCH_INDEX_URL" \
-    --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
-    --extra-index-url "$PIP_INDEX_URL"
-fi
+  --extra-index-url "$PIP_INDEX_URL"
 
 _run_with_speed_eta "安装 Musubi-Tuner 及训练依赖" 450 \
   uv pip install --python "$MUSUBI_PY" -e "$MUSUBI_DIR" tensorboard bitsandbytes safetensors toml accelerate \
   --index-url "$PIP_INDEX_URL"
 
 # ------------------------------------------------------------------------------
+# 安装完成前验证两个环境的基本依赖与 GPU。
+python -c "import fastapi, uvicorn, PIL, psutil, torch, torchaudio, torchvision"
+"$MUSUBI_PY" -c "import accelerate, torch, torchaudio, torchvision, transformers, musubi_tuner; torch.cuda.init()"
 # 6. 安装小白训练 WebUI 与一键启动脚本
 # ------------------------------------------------------------------------------
 echo "[6/6] 正在安装小白训练 WebUI 与启动脚本..."
 _sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
 
 if [[ "$WITH_MODELS" == "1" ]]; then
-  export KREA2_MODELS_DIR="$MODELS_ROOT/krea2"
+  export KREA2_MODELS_DIR="$REPO_ROOT/sd-models/krea2"
   bash "$REPO_ROOT/krea2_easy_scripts/download_models.sh" auto 0
 fi
 
@@ -665,7 +704,7 @@ echo " ✅ Krea 2 LoRA 训练环境全部部署完成！"
 echo "============================================================"
 echo " 1. 启动命令: bash $START_SCRIPT"
 echo " 2. 小白训练界面: 浏览器打开实例 6006 端口 (AutoDL 点击【自定义服务】)"
-echo " 3. 模型存放目录: $MODELS_ROOT/krea2 (可在 WebUI 内一键极速下载)"
+echo " 3. 模型存放目录: $REPO_ROOT/sd-models/krea2 (可在 WebUI 内一键极速下载)"
 echo " 4. 后续更新界面: 再次运行同一条安装命令即可秒级增量更新"
 echo "============================================================"
 

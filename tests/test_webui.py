@@ -1,0 +1,183 @@
+"""在临时目录测试，既不依赖 GPU 也不读取正式训练数据。"""
+
+import base64
+import io
+import json
+import tempfile
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from webui.app import AppState, TrainPayload, create_app
+from webui.check_files import complete
+from webui.musubi_runner import local_tokenizer, sequential
+
+
+def tensor():
+    header = json.dumps({"weight": {"dtype": "U8", "shape": [1024], "data_offsets": [0, 1024]}}).encode()
+    return len(header).to_bytes(8, "little") + header + bytes(1024)
+
+
+class WebTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.client = TestClient(create_app(self.root))
+        self.addCleanup(self.client.close)
+        self.hw = self.root / "config/krea2_hardware.json"
+        self.hw.write_text('{"vram_mb":32768,"recommended_fp8":false}')
+        self.output = self.root / "output"
+        self.gallery = self.root / "output_images"
+
+    def post(self, endpoint, **kwargs):
+        return self.client.post("/api/" + endpoint, json=kwargs)
+
+    def status(self):
+        response = self.client.get("/api/status")
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def upload(self, *names):
+        files = []
+        for name in names:
+            buffer = io.BytesIO()
+            Image.new("RGB", (32, 32), "blue").save(buffer, "JPEG" if name.endswith(".jpg") else "PNG")
+            data = base64.b64encode(buffer.getvalue()).decode()
+            files.append({"name": name, "data_url": "data:image;base64," + data})
+        return self.post("upload_images", files=files, trigger_word="cat").json()
+
+    def test_status_read_only(self):
+        self.assertFalse(self.status()["models"]["ready"])
+        self.assertFalse(list((self.root / "data/krea2_easy").iterdir()))
+        self.assertIn("Krea 2", self.client.get("/").text)
+
+    def test_image_names_and_caption_isolation(self):
+        result = self.upload("图 #1.png", "图 #1.jpg", "图 #1.png")
+        self.assertEqual(result["saved"], 3)
+        names = [item["name"] for item in result["images"]]
+        self.assertEqual(len({Path(name).stem for name in names}), 3)
+        for img in result["images"]:
+            self.assertEqual(self.client.get(img["url"]).status_code, 200)
+        self.post("captions/single", project="my_krea2_lora", filename=names[0], caption="wildcat")
+        self.post("captions/batch", trigger_word="cat")
+        self.assertEqual(self.status()["images"][0]["caption"], "cat, wildcat")
+        self.client.delete(result["images"][0]["url"])
+        self.assertEqual(len(self.status()["images"]), 2)
+
+    def test_reject_broken_images(self):
+        result = self.post("upload_images", files=[{"name": "a.png", "data_url": "data:,YWJj"}])
+        self.assertEqual(result.json()["skipped"], 1)
+
+    def test_file_management_and_counts(self):
+        for n in range(42):
+            (self.gallery / f"第{n}张.png").touch()
+        self.assertEqual(len(self.status()["gen_images"]), 42)
+        name = "O'Brien #1.png"
+        response = self.post("gen_images/rename", old_name="第0张.png", new_name="O'Brien #1.jpg")
+        self.assertEqual(response.json()["name"], name)
+        url = next(i["download_url"] for i in self.status()["gen_images"] if i["name"] == name)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        result = self.post("gen_images/batch_delete", filenames=[name, name, "missing.png"])
+        self.assertEqual(result.json()["deleted"], 1)
+        self.assertEqual(self.client.delete(url.replace("download_gen_image", "gen_images")).status_code, 404)
+
+    def test_lora_upload_and_rename(self):
+        url = "/api/upload_lora?filename=test.safetensors"
+        self.assertEqual(self.client.post(url, content=bytes(1024)).status_code, 400)
+        self.assertEqual(self.client.post(url, content=tensor()).status_code, 200)
+        self.assertEqual(self.client.post(url, content=tensor()).status_code, 409)
+        self.assertEqual(self.status()["loras"][0]["id"], "uploaded:test.safetensors")
+        self.client.delete("/api/loras/uploaded/test.safetensors")
+        self.assertFalse(self.status()["loras"])
+        (self.output / "one.safetensors").write_bytes(tensor())
+        self.post("outputs/rename", old_name="one.safetensors", new_name="two")
+        self.assertEqual(self.client.get("/api/download_lora/two.safetensors").content, tensor())
+
+    def test_toml_and_saved_config(self):
+        result = self.post("import_toml", text='output_name = "蓝色"\nblocks_to_swap = 0\nsave_state = false')
+        self.assertEqual(result.json(), {"output_name": "蓝色", "blocks_to_swap": 0, "save_state": False})
+        self.assertEqual(self.post("import_toml", text="x = ??").status_code, 400)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(lambda i: self.post("configs/save", name=str(i), config={"seed": i}), range(9)))
+        self.assertEqual(len(self.status()["saved_configs"]), 9)
+        self.client.delete("/api/configs/4")
+        self.assertNotIn("4", self.status()["saved_configs"])
+
+    def test_damaged_config_retained(self):
+        config = self.root / "config/krea2_easy_configs.json"
+        config.write_text("invalid")
+        self.assertEqual(self.post("configs/save", name="x", config={}).status_code, 409)
+        self.assertEqual(config.read_text(), "invalid")
+
+    def test_validation_and_failure_recovery(self):
+        for data in ({"blocks_to_swap": 27}, {"blocks_to_swap": 1, "use_turbo_dit": True},
+                     {"learning_rate": "0"}, {"learning_rate": "nan"}, {"seed": -1}):
+            self.assertEqual(self.post("validate_train", **data).status_code, 400)
+        self.assertFalse(self.post("validate_train").json()["ok"])
+        self.assertEqual(self.post("start_train").status_code, 400)
+        self.assertEqual(self.status()["train"]["state"], "idle")
+
+    def test_model_file_validation(self):
+        path = self.root / "model.safetensors"
+        path.write_bytes(tensor()[:-1])
+        self.assertFalse(complete(path))
+        path.write_bytes(tensor())
+        self.assertTrue(complete(path))
+        Path(f"{path}.aria2").touch()
+        self.assertFalse(complete(path))
+
+    def test_tokenizer_copy(self):
+        config = self.root / "tokenizer_config.json"
+        config.write_text('{"extra_special_tokens": ["abc"]}')
+        with local_tokenizer(self.root) as tmp:
+            self.assertEqual(json.loads((tmp / config.name).read_text())["additional_special_tokens"], ["abc"])
+        self.assertFalse(tmp.exists())
+        self.assertIn("extra_special_tokens", config.read_text())
+
+    def test_sequential_seeds(self):
+        args = SimpleNamespace(seed=42, num_images=3)
+        self.assertEqual(sequential(lambda a: [(a.seed, a.num_images)], args), [(42, 1), (43, 1), (44, 1)])
+
+    def test_dynamic_fp8_and_existing_output(self):
+        (self.output / "art.safetensors").touch()
+        plan = AppState(self.root).resolve_train_params(TrainPayload(project="art", vram_mode="low_vram"))
+        self.assertNotEqual(plan["output_name"], "art")
+        self.assertTrue(plan["use_fp8"])
+        self.assertIn("bf16", plan["dit_path"])
+        self.assertEqual(plan["blocks_to_swap"], 12)
+
+    def test_stop_during_startup(self):
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        self.upload("example.png")
+        models = AppState(self.root).check_models()
+        models["ready"] = True
+
+        def pause(*args):
+            entered.set()
+            release.wait(5)
+
+        with patch.object(AppState, "check_models", return_value=models), \
+             patch.object(AppState, "missing_runtime", return_value=[]), \
+             patch.object(AppState, "launch", pause):
+            self.assertEqual(self.post("start_train").status_code, 200)
+            self.assertTrue(entered.wait(2))
+            self.assertEqual(len(self.status()["history"]), 1)
+            self.assertEqual(self.post("generate", prompt="blue").status_code, 409)
+            self.post("stop_train")
+            self.assertEqual(self.post("start_train").status_code, 409)
+            self.assertEqual(self.post("captions/batch").status_code, 409)
+            release.set()
+            for _ in range(100):
+                if self.status()["train"]["state"] == "stopped":
+                    break
+                time.sleep(0.01)
+            self.assertEqual(self.status()["train"]["state"], "stopped")

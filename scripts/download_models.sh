@@ -8,27 +8,24 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/net_detect.sh"
 
-MODELS_DIR="${KREA2_MODELS_DIR:-/root/lora-scripts-next/sd-models/krea2}"
+MODELS_DIR="${KREA2_MODELS_DIR:-${LORA_NEXT_ROOT:-$HOME/lora-scripts-next}/sd-models/krea2}"
+CHECKER="$SCRIPT_DIR/../krea2_easy_ui/check_files.py"
+[[ -f "$CHECKER" ]] || CHECKER="$SCRIPT_DIR/../webui/check_files.py"
+[[ -f "$CHECKER" ]] || { echo "[错误] 文件检查模块缺失，请更新安装脚本" >&2; exit 1; }
+PYTHON="${KREA2_PYTHON:-python3}"
 VARIANT="${1:-auto}"      # auto | bf16 | fp8 | both
 INCLUDE_TURBO="${2:-0}"   # 0 | 1
 
-if [[ -z "${MODEL_HUB:-}" ]]; then
-  detect_best_network
-fi
-
+case "$VARIANT" in
+  auto) VARIANT=bf16 ;; # Musubi 从 BF16 底模动态量化，不能直接训练预量化文件
+  bf16|fp8|both) ;;
+  *) echo "[错误] 精度必须是 auto、bf16、fp8 或 both" >&2; exit 2 ;;
+esac
+[[ "$INCLUDE_TURBO" =~ ^[01]$ ]] || { echo "[错误] Turbo 参数必须为 0 或 1" >&2; exit 2; }
 mkdir -p "$MODELS_DIR/qwen3-vl-tokenizer"
-
-# 自动根据显存选择底模精度
-if [[ "$VARIANT" == "auto" ]]; then
-  VRAM_MB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -dc '0-9' || echo "")
-  VRAM_MB="${VRAM_MB:-24576}"
-  if [[ "$VRAM_MB" -ge 30000 ]]; then
-    VARIANT="bf16"
-    echo "[模型] 检测到显存 ${VRAM_MB} MB (>=30GB)，自动选择高画质底模: krea2_raw_bf16.safetensors"
-  else
-    VARIANT="fp8"
-    echo "[模型] 检测到显存 ${VRAM_MB} MB (<30GB)，自动选择省显存底模: krea2_raw_fp8_scaled.safetensors"
-  fi
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$MODELS_DIR/.krea2-download.lock"
+  flock -n 9 || { echo "[错误] 此目录正在下载模型" >&2; exit 1; }
 fi
 
 # 获取文件字节数（兼容 Linux/macOS，跟随软链接）
@@ -113,64 +110,55 @@ fast_download() {
   local min_bytes="${4:-1024}"
   local optional="${5:-0}"
 
-  if [[ -f "$local_path" ]]; then
-    local cur_size
-    cur_size=$(_file_size "$local_path")
-    if [[ "$cur_size" -ge "$min_bytes" && ! -f "${local_path}.aria2" ]]; then
-      echo "[跳过] 已存在: $(basename "$local_path") ($(numfmt --to=iec "$cur_size" 2>/dev/null || echo "${cur_size}B"))"
-      return 0
-    fi
+  local hub url part name
+  name=$(basename "$local_path")
+  part="${local_path}.part"
+  if "$PYTHON" "$CHECKER" "$local_path" "$min_bytes" "$name"; then
+    echo "[跳过] 已就绪: $name"
+    return 0
+  fi
+  if [[ -L "$local_path" || -L "$part" ]]; then
+    echo "[错误] 共享模型链接异常，请检查挂载：$local_path" >&2
+    return 1
   fi
 
-  local hub url cur_size
-  local is_large=0
-  [[ "$min_bytes" -ge 1048576 ]] && is_large=1
-
+  if [[ -z "${MODEL_HUB:-}" ]]; then detect_best_network; fi
+  local available
+  available=$(df -Pk "$MODELS_DIR" | awk 'END {print $4}')
+  if (( available * 1024 < min_bytes - $(_file_size "$part") )); then
+    echo "[错误] 剩余空间不足以下载 $name，请扩容或更换模型目录。" >&2
+    return 1
+  fi
   for hub in $(_hub_candidates); do
     url=$(hub_file_url_for "$hub" "$repo" "$remote_path")
-    echo "[下载][$hub] $url -> $local_path"
-
-    # 大文件使用 aria2c 16线程满速下载 + 禁用故障IPv6 + 低速(<100KB/s)自动熔断切源
-    if [[ "$is_large" == "1" ]] && command -v aria2c >/dev/null 2>&1; then
+    echo "[下载][$hub] $url -> $part"
+    local success=0
+    if (( min_bytes >= 1048576 )) && command -v aria2c >/dev/null 2>&1; then
       if aria2c -c -x 16 -s 16 -k 1M --max-connection-per-server=16 \
         --disable-ipv6=true --connect-timeout=15 --timeout=45 \
         --lowest-speed-limit=100K --max-tries=2 --retry-wait=2 \
         --file-allocation=none --auto-file-renaming=false --allow-overwrite=true \
         --console-log-level=warn --summary-interval=5 \
-        -d "$(dirname "$local_path")" -o "$(basename "$local_path")" "$url"; then
-        cur_size=$(_file_size "$local_path")
-        if [[ "$cur_size" -ge "$min_bytes" && ! -f "${local_path}.aria2" ]]; then
-          return 0
-        fi
-        echo "[警告] aria2c 下载文件大小不足 (${cur_size} < ${min_bytes})，尝试回退..."
-      else
-        echo "[提示] aria2c 从 $hub 下载失败或过慢，尝试回退/切换高速源..."
+        -d "$(dirname "$part")" -o "$(basename "$part")" "$url"; then
+        success=1
       fi
     fi
-
-    # 小文件直接走 curl，或大文件回退 curl（带低速熔断）
-    # 注意：aria2c 16线程分片留下的稀疏临时文件不可被 curl -C - 续传，需先清理
-    local curl_speed_args=()
-    if [[ "$is_large" == "1" ]]; then
-      if [[ -f "${local_path}.aria2" ]]; then
-        rm -f "$local_path" "${local_path}.aria2"
+    if (( ! success )); then
+      # 多线程留下的稀疏文件不能让 curl 顺序续传。
+      if [[ -f "${part}.aria2" ]]; then rm -f -- "$part" "${part}.aria2"; fi
+      if curl -4 -fSL -C - --connect-timeout 15 --max-time 14400 --speed-limit 102400 \
+        --speed-time 20 --retry 2 --retry-delay 2 -o "$part" "$url"; then
+        success=1
       fi
-      echo "[回退][$hub] 使用 curl 断点续传下载..."
-      curl_speed_args=(--speed-limit 102400 --speed-time 15)
     fi
-    if curl -4 -fSL -C - --connect-timeout 15 --retry 2 --retry-delay 2 "${curl_speed_args[@]}" -o "$local_path" "$url"; then
-      cur_size=$(_file_size "$local_path")
-      if [[ "$cur_size" -ge "$min_bytes" ]]; then
-        rm -f "${local_path}.aria2"
+    if (( success )); then
+      if "$PYTHON" "$CHECKER" "$part" "$min_bytes" "$name"; then
+        mv -f -- "$part" "$local_path"
+        rm -f -- "${local_path}.aria2"
         return 0
       fi
-      echo "[警告] curl 下载文件过小 (${cur_size} < ${min_bytes})，清理并切换下一源..."
-      rm -f "$local_path" "${local_path}.aria2"
-    else
-      # 防止损坏的小文件残留影响下一源
-      if [[ -f "$local_path" && $(_file_size "$local_path") -lt "$min_bytes" && ! -f "${local_path}.aria2" ]]; then
-        rm -f "$local_path"
-      fi
+      echo "[警告] 文件结构或大小不符，切换下一下载源..."
+      rm -f -- "$part" "${part}.aria2"
     fi
   done
 
@@ -185,7 +173,7 @@ fast_download() {
 
 echo "============================================================"
 echo " 开始下载 Krea 2 训练所需模型到: $MODELS_DIR"
-echo " 首选下载源: ${MODEL_HUB} | 精度模式: ${VARIANT}"
+echo " 首选下载源: ${MODEL_HUB:-按需测速} | 精度模式: ${VARIANT}"
 echo "============================================================"
 
 _link_autodl_models
@@ -197,11 +185,9 @@ fast_download "Comfy-Org/Krea-2" "vae/qwen_image_vae.safetensors" "$MODELS_DIR/q
 fast_download "Comfy-Org/Krea-2" "text_encoders/qwen3vl_4b_bf16.safetensors" "$MODELS_DIR/qwen3_vl_4b.safetensors" 1000000000
 
 # 3. 分词器目录 qwen3-vl-tokenizer/ (必选)
-for tok_file in tokenizer.json tokenizer_config.json chat_template.json vocab.json merges.txt config.json; do
+for tok_file in tokenizer.json tokenizer_config.json; do
   fast_download "Qwen/Qwen3-VL-4B-Instruct" "$tok_file" "$MODELS_DIR/qwen3-vl-tokenizer/$tok_file" 100
 done
-# 可选模板文件（部分版本依赖 chat_template.jinja）
-fast_download "Qwen/Qwen3-VL-4B-Instruct" "chat_template.jinja" "$MODELS_DIR/qwen3-vl-tokenizer/chat_template.jinja" 50 1
 
 # 4. 训练主底模
 if [[ "$VARIANT" == "bf16" || "$VARIANT" == "both" ]]; then

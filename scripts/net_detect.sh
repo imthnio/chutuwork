@@ -146,7 +146,6 @@ detect_best_network() {
     export HF_ENDPOINT="https://hf-mirror.com"
     echo "[网络] 模型下载源: hf-mirror.com 镜像"
   fi
-  export HF_HUB_ENABLE_HF_TRANSFER=1
 }
 
 # 将 GitHub URL 转换为镜像 URL（若需要）
@@ -161,26 +160,23 @@ gh_url() {
   fi
 }
 
-# 安全清理目录辅助函数
-_safe_rm_dir() {
-  local dir="$1"
-  if [[ -n "$dir" && "$dir" != "/" && "$dir" != "$HOME" ]]; then
-    rm -rf "$dir"
-  fi
-}
-
 # 极速 git clone（自动优先最快源，低速 <50KB/s 自动熔断并轮询备用镜像）
 fast_git_clone() {
   local repo_url="$1"
   local target_dir="$2"
   shift 2
-  local extra_args=("$@")
+  if [[ -e "$target_dir" || -L "$target_dir" ]]; then
+    if [[ ! -d "$target_dir" || -L "$target_dir" || -n "$(ls -A -- "$target_dir")" ]]; then
+      echo "[Git] 目标位置已有文件，保留不动：$target_dir" >&2
+      return 1
+    fi
+  fi
   local git_speed_args=(-c http.lowSpeedLimit=50000 -c http.lowSpeedTime=15)
 
   local primary_url
   primary_url=$(gh_url "$repo_url")
   echo "[Git] 正在极速克隆: $primary_url -> $target_dir"
-  if git "${git_speed_args[@]}" clone "${extra_args[@]}" "$primary_url" "$target_dir"; then
+  if git "${git_speed_args[@]}" clone "$@" "$primary_url" "$target_dir"; then
     return 0
   fi
 
@@ -197,8 +193,7 @@ fast_git_clone() {
     local try_url="${m}${repo_url}"
     [[ "$try_url" == "$primary_url" ]] && continue
     echo "[Git] 切换备用镜像重试: $try_url"
-    _safe_rm_dir "$target_dir"
-    if git "${git_speed_args[@]}" clone "${extra_args[@]}" "$try_url" "$target_dir"; then
+    if git "${git_speed_args[@]}" clone "$@" "$try_url" "$target_dir"; then
       export GH_PREFIX="$m"
       return 0
     fi
@@ -206,8 +201,7 @@ fast_git_clone() {
 
   if [[ "$primary_url" != "$repo_url" ]]; then
     echo "[Git] 镜像均不可用，最后尝试直连官方源: $repo_url"
-    _safe_rm_dir "$target_dir"
-    git "${git_speed_args[@]}" clone "${extra_args[@]}" "$repo_url" "$target_dir"
+    git "${git_speed_args[@]}" clone "$@" "$repo_url" "$target_dir"
     return $?
   fi
   return 1
@@ -225,6 +219,12 @@ fast_git_sync() {
     return $?
   fi
 
+  local changes
+  changes=$(git -C "$target_dir" status --porcelain --untracked-files=no) || return 1
+  if [[ -n "$changes" || "$(git -C "$target_dir" branch --show-current)" != "$branch" ]]; then
+    echo "[Git] 保留已有修改或其他分支，跳过同步。" >&2
+    return 1
+  fi
   local candidates=()
   local primary_url
   primary_url=$(gh_url "$repo_url")
@@ -250,8 +250,8 @@ fast_git_sync() {
 
   for u in "${candidates[@]}"; do
     echo "[Git] 正在拉取更新: $u ($branch)"
-    if git "${git_speed_args[@]}" -C "$target_dir" fetch --depth 1 "$u" "$branch" >/dev/null 2>&1; then
-      git -C "$target_dir" reset --hard FETCH_HEAD >/dev/null 2>&1
+    if git "${git_speed_args[@]}" -C "$target_dir" fetch --no-tags "$u" "$branch" >/dev/null 2>&1; then
+      git -C "$target_dir" merge --ff-only --no-overwrite-ignore FETCH_HEAD || return 1
       return 0
     fi
   done

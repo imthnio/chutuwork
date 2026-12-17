@@ -394,6 +394,7 @@
       </div>
     </div>
     <div id="modelList"></div>
+    <label class="chk-label"><input type="checkbox" id="includeTurbo" /> 同时下载 Turbo 出图模型（可选，约 25 GB）</label>
     <div id="dlBox" style="display:none; margin-top:10px;">
       <div style="font-size:12.5px; color:var(--warn); margin-bottom:6px;" id="dlMsg">准备下载...</div>
       <div class="log-box" id="dlLogs"></div>
@@ -431,10 +432,11 @@
 
       <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
         <div style="font-size:15px; font-weight:600; color:var(--text);">📁 点击选择图片，或直接把图片拖到这里</div>
-        <div style="font-size:12px; color:var(--muted); margin-top:4px;">支持 PNG / JPG / WEBP，建议准备 10~30 张清晰无水印图片</div>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">支持 PNG / JPG / WEBP，单张最多 30 MB，同名自动编号</div>
         <input type="file" id="fileInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files); this.value='';" />
       </div>
-      <div id="imgUploadMsg" class="upload-hint"></div>
+      <label class="chk-label"><input type="checkbox" id="overwriteCaptions" /> 批量打标时覆盖已有描述（默认只补充触发词）</label>
+    <div id="imgUploadMsg" class="upload-hint"></div>
       <div class="thumb-grid" id="thumbGrid"></div>
     </section>
 
@@ -613,7 +615,7 @@
             </div>
             <div class="adv-ctrl" style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
               <input type="number" id="networkDim" value="32" min="4" max="256" step="4" title="Rank (Dim)" onchange="renderTomlPreview()" />
-              <input type="number" id="networkAlpha" value="32" min="1" max="256" step="4" title="Alpha" onchange="renderTomlPreview()" />
+              <input type="number" id="networkAlpha" value="32" min="1" max="256" step="1" title="Alpha" onchange="renderTomlPreview()" />
             </div>
           </div>
         </div>
@@ -641,13 +643,13 @@
             </div>
             <div class="adv-ctrl" style="display:flex; align-items:center; gap:8px;">
               <label class="switch" style="flex-shrink:0;"><input type="checkbox" id="gradCkpt" checked onchange="renderTomlPreview()" /><span class="slider"></span></label>
-              <input type="number" id="blocksToSwap" placeholder="留空自动" min="0" max="40" onchange="renderTomlPreview()" />
+              <input type="number" id="blocksToSwap" placeholder="留空自动" min="0" max="26" onchange="renderTomlPreview()" />
             </div>
           </div>
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">关联 Turbo 采样底模 <span class="adv-key">turbo_dit</span></div>
-              <div class="adv-desc">可选高级功能：配合已下载的 Turbo 底模进行蒸馏感知训练，平时保持关闭即可。</div>
+              <div class="adv-desc">每隔设定的保存轮数，用触发词在 output/sample 中生成预览图。需要 Turbo 底模，显存块交换须为 0。</div>
             </div>
             <div class="adv-ctrl" style="display:flex; justify-content:flex-end; align-items:center; gap:8px;">
               <label class="switch"><input type="checkbox" id="useTurboDit" onchange="renderTomlPreview()" /><span class="slider"></span></label>
@@ -659,7 +661,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">时间步采样 / 流偏移 / 引导系数 <span class="adv-key">timestep / shift / cfg</span></div>
-              <div class="adv-desc">控制模型更偏重整体构图还是纹理细节，已按你选的场景自动设好，非专业调参师保持默认即可。</div>
+              <div class="adv-desc">流偏移仅对 shift 采样生效。引导系数保留作配置兼容，当前 Krea 2 训练器不使用此参数。</div>
             </div>
             <div class="adv-ctrl" style="display:grid; grid-template-columns:1.2fr 0.8fr 0.7fr; gap:5px;">
               <select id="timestepSampling" onchange="renderTomlPreview()">
@@ -757,7 +759,8 @@
             oninput="document.getElementById('loraStrengthVal').textContent=this.value" style="width:100%; margin-top:10px;" />
         </div>
       </div>
-      <div id="loraUploadMsg" class="upload-hint"></div>
+      <button class="btn btn-danger btn-sm" id="deleteUploaded" style="display:none; margin-top:10px;" onclick="deleteUploadedLora()">删除当前上传的 LoRA</button>
+    <div id="loraUploadMsg" class="upload-hint"></div>
     </section>
 
     <section class="card">
@@ -877,6 +880,7 @@
 
 <script>
   let currentPreset = "character";
+  let refreshId = 0;
   let isRefreshing = false;
   let lastImagesSig = "";
   let lastOutputsSig = "";
@@ -889,6 +893,16 @@
     style:     { epochs: 16, save_every_n_epochs: 2, num_repeats: 2, learning_rate: "8e-5", network_dim: 32, network_alpha: 16, discrete_flow_shift: 3.0 },
     object:    { epochs: 12, save_every_n_epochs: 2, num_repeats: 2, learning_rate: "1e-4", network_dim: 24, network_alpha: 24, discrete_flow_shift: 2.5 }
   };
+
+  async function request(url, options = {}) {
+    const upload = url.includes("/upload_");
+    const resp = await fetch(url, { ...options, signal: AbortSignal.timeout(upload ? 1800000 : 30000) });
+    if (!resp.ok) {
+      const {detail} = await resp.json().catch(() => ({}));
+      throw new Error(typeof detail === "string" ? detail : `请求失败（${resp.status}），请检查输入和服务状态`);
+    }
+    return resp;
+  }
 
   function showToast(msg) {
     const el = document.getElementById("toast");
@@ -910,7 +924,7 @@
   function updateLogBox(elId, lines) {
     const box = document.getElementById(elId);
     const text = (lines && lines.length) ? lines.join("\n") : "";
-    if (!text || box.textContent === text) return;
+    if (box.textContent === text) return;
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     box.textContent = text;
     if (nearBottom) box.scrollTop = box.scrollHeight;
@@ -941,8 +955,7 @@
   async function deleteSingleOutput(name) {
     if (!confirm(`确定要从实例硬盘彻底删除 LoRA 文件「${name}」吗？删除后无法恢复！`)) return;
     try {
-      const resp = await fetch(`/api/outputs/${encodeURIComponent(name)}`, { method: "DELETE" });
-      if (!resp.ok) throw new Error("删除失败");
+      await request(`/api/outputs/${encodeURIComponent(name)}`, { method: "DELETE" });
       showToast(`已彻底删除 ${name}`);
       refreshStatus(true);
     } catch (e) { alert("删除失败：" + e); }
@@ -951,8 +964,7 @@
   async function deleteSingleGenImg(name) {
     if (!confirm(`确定要从实例硬盘彻底删除图片「${name}」吗？删除后无法恢复！`)) return;
     try {
-      const resp = await fetch(`/api/gen_images/${encodeURIComponent(name)}`, { method: "DELETE" });
-      if (!resp.ok) throw new Error("删除失败");
+      await request(`/api/gen_images/${encodeURIComponent(name)}`, { method: "DELETE" });
       showToast(`已彻底删除 ${name}`);
       refreshStatus(true);
     } catch (e) { alert("删除失败：" + e); }
@@ -965,12 +977,11 @@
     if (!input || !input.trim() || input.trim() === stem || input.trim() === oldName) return;
     const url = kind === "lora" ? "/api/outputs/rename" : "/api/gen_images/rename";
     try {
-      const resp = await fetch(url, {
+      const resp = await request(url, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ old_name: oldName, new_name: input.trim() })
       });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) { alert(data.detail || "重命名失败"); return; }
       showToast(`已重命名为 ${data.name}`);
       refreshStatus(true);
     } catch (e) { alert("重命名失败：" + e); }
@@ -984,15 +995,14 @@
     if (!confirm(`确定要从实例硬盘彻底删除选中的 ${names.length} 个${label}吗？删除后无法恢复！`)) return;
     const url = kind === "lora" ? "/api/outputs/batch_delete" : "/api/gen_images/batch_delete";
     try {
-      const resp = await fetch(url, {
+      const resp = await request(url, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ filenames: names })
       });
-      if (!resp.ok) throw new Error("批量删除失败");
       const data = await resp.json();
       if (kind === "lora") document.getElementById("chkAllLoras").checked = false;
       else document.getElementById("chkAllGenImgs").checked = false;
-      showToast(`已彻底删除 ${data.deleted || names.length} 个${label}`);
+      showToast(`已彻底删除 ${data.deleted ?? 0} 个${label}`);
       refreshStatus(true);
     } catch (e) { alert("批量删除失败：" + e); }
   }
@@ -1035,7 +1045,7 @@
 
   function applyConfigToForm(cfg) {
     if (!cfg || typeof cfg !== "object") return;
-    if (cfg.preset) {
+    if (Object.hasOwn(PRESET_DEFAULTS, cfg.preset)) {
       currentPreset = cfg.preset;
       document.querySelectorAll(".preset-card").forEach(el => el.classList.toggle("active", el.dataset.preset === currentPreset));
     }
@@ -1065,11 +1075,13 @@
     setVal("networkDim", cfg.network_dim);
     setVal("networkAlpha", cfg.network_alpha);
     setVal("timestepSampling", cfg.timestep_sampling);
+    setVal("sigmoidScale", cfg.sigmoid_scale);
     setVal("flowShift", cfg.discrete_flow_shift);
     setVal("guidanceScale", cfg.guidance_scale);
     setChk("useTurboDit", cfg.use_turbo_dit);
     setChk("turboDitCache", cfg.turbo_dit_cache);
     renderTomlPreview();
+    refreshStatus(true);
   }
 
   function renderTomlPreview() {
@@ -1077,20 +1089,25 @@
     document.getElementById("turboCacheWrap").style.display = p.use_turbo_dit ? "inline-flex" : "none";
     const lines = [
       `model_train_type = "krea2-lora"`,
-      `output_name = "${p.project}"`,
+      `output_name = ${JSON.stringify(p.project)}`,
+      `trigger_word = ${JSON.stringify(p.trigger_word)}`,
+      `preset = ${JSON.stringify(p.preset)}`,
+      `sigmoid_scale = ${p.sigmoid_scale}`,
+      `turbo_dit_cache = ${p.turbo_dit_cache}`,
+      ...(p.blocks_to_swap === null ? [] : [`blocks_to_swap = ${p.blocks_to_swap}`]),
       `resolution = "${p.resolution},${p.resolution}"`,
       `enable_bucket = ${p.enable_bucket}`,
       `bucket_no_upscale = ${p.bucket_no_upscale}`,
       `num_repeats = ${p.num_repeats}`,
       `max_train_epochs = ${p.epochs}`,
-      `save_every_n_epochs = ${p.save_every_n_epochs || Math.max(1, Math.floor(p.epochs / 4))}`,
+      `save_every_n_epochs = ${p.save_every_n_epochs}`,
       `save_precision = "${p.save_precision}"`,
       `save_state = ${p.save_state}`,
       `train_batch_size = ${p.train_batch_size}`,
       `gradient_accumulation_steps = ${p.gradient_accumulation_steps}`,
       `gradient_checkpointing = ${p.gradient_checkpointing}`,
       `seed = ${p.seed}`,
-      `learning_rate = ${p.learning_rate}`,
+      `learning_rate = ${Number(p.learning_rate)}`,
       `lr_scheduler = "${p.lr_scheduler}"`,
       `lr_warmup_steps = ${p.lr_warmup_steps}`,
       `optimizer_type = "${p.optimizer_type}"`,
@@ -1141,6 +1158,7 @@
     document.getElementById("blocksToSwap").value = "";
     document.getElementById("useTurboDit").checked = false;
     document.getElementById("turboDitCache").checked = false;
+    document.getElementById("sigmoidScale").value = "1";
     selectPreset("character");
     showToast("已恢复推荐默认参数");
   }
@@ -1153,6 +1171,9 @@
   }
 
   function exportToml() {
+    renderTomlPreview();
+    const lr = Number(collectTrainPayload().learning_rate);
+    if (!Number.isFinite(lr) || lr <= 0) return showToast("请先填写有效的正数学习率");
     const txt = document.getElementById("tomlPreview").textContent;
     const name = (document.getElementById("projectName").value.trim() || "krea2_lora") + ".toml";
     const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
@@ -1165,26 +1186,18 @@
   async function importConfigFile(file) {
     if (!file) return;
     try {
+      if (file.size > 1024 * 1024) throw new Error("配置文件不能超过 1 MB");
       const text = await file.text();
-      if (file.name.endsWith(".json")) {
-        applyConfigToForm(JSON.parse(text));
-      } else {
-        const cfg = {};
-        for (const rawLine of text.split(/\r?\n/)) {
-          const line = rawLine.trim();
-          if (!line || line.startsWith("#") || !line.includes("=")) continue;
-          const [k, ...rest] = line.split("=");
-          const key = k.trim();
-          let val = rest.join("=").trim().replace(/^"(.*)"$/, "$1");
-          if (val === "true") val = true;
-          else if (val === "false") val = false;
-          if (key === "output_name") cfg.project = val;
-          else if (key === "max_train_epochs") cfg.epochs = Number(val);
-          else if (key === "resolution") cfg.resolution = Number(String(val).split(",")[0]);
-          else if (key in collectTrainPayload()) cfg[key] = val;
-        }
-        applyConfigToForm(cfg);
-      }
+      const cfg = file.name.toLowerCase().endsWith(".json") ? JSON.parse(text)
+        : await (await request("/api/import_toml", {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})
+          })).json();
+      if (!cfg || typeof cfg !== "object") throw new Error("配置内容无效");
+      if (cfg.output_name !== undefined) cfg.project = cfg.output_name;
+      if (cfg.max_train_epochs !== undefined) cfg.epochs = cfg.max_train_epochs;
+      if (cfg.resolution) cfg.resolution = Number(String(cfg.resolution).split(",")[0]);
+      if (!Object.keys(cfg).some(key => Object.hasOwn(collectTrainPayload(), key))) throw new Error("没有可用的训练参数");
+      applyConfigToForm(cfg);
       showToast("已导入参数配置");
     } catch (e) { alert("导入失败：" + e); }
   }
@@ -1201,8 +1214,8 @@
           <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(cfgs[k].saved_at || "")}</div>
         </div>
         <div style="display:flex; gap:6px;">
-          <button class="btn btn-soft btn-sm" onclick='loadSavedConfig(${JSON.stringify(k)})'>载入</button>
-          <button class="btn btn-danger btn-sm" onclick='deleteSavedConfig(${JSON.stringify(k)})'>删除</button>
+          <button class="btn btn-soft btn-sm" onclick='loadSavedConfig(${escapeHtml(JSON.stringify(k))})'>载入</button>
+          <button class="btn btn-danger btn-sm" onclick='deleteSavedConfig(${escapeHtml(JSON.stringify(k))})'>删除</button>
         </div>
       </div>
     `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无保存方案，可点「保存当前参数」存下当前配置。</div>`;
@@ -1237,11 +1250,10 @@
     const name = prompt("给这套参数起个名字（如：人物高清版）：", document.getElementById("projectName").value || "my_preset");
     if (!name || !name.trim()) return;
     try {
-      const resp = await fetch("/api/configs/save", {
+      await request("/api/configs/save", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), config: collectTrainPayload() })
       });
-      if (!resp.ok) throw new Error("保存失败");
       showToast(`已保存参数方案：${name.trim()}`);
       refreshStatus(true);
     } catch (e) { alert("保存失败：" + e); }
@@ -1249,7 +1261,7 @@
 
   async function deleteSavedConfig(name) {
     try {
-      await fetch(`/api/configs/${encodeURIComponent(name)}`, { method: "DELETE" });
+      await request(`/api/configs/${encodeURIComponent(name)}`, { method: "DELETE" });
       await refreshStatus(true);
       openPresetModal();
       showToast("已删除方案");
@@ -1261,7 +1273,7 @@
     box.style.display = "flex";
     box.innerHTML = `<div class="check-item">正在体检检查中...</div>`;
     try {
-      const resp = await fetch("/api/validate_train", {
+      const resp = await request("/api/validate_train", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(collectTrainPayload())
       });
@@ -1293,63 +1305,68 @@
   }
 
   async function handleFiles(fileList) {
-    const files = Array.from(fileList || []).filter(f => f.type.startsWith("image/"));
+    const files = Array.from(fileList || []);
     if (!files.length) return;
     const hint = document.getElementById("imgUploadMsg");
-    const batchSize = 5;
+    const project = document.getElementById("projectName").value;
+    const trigger_word = document.getElementById("triggerWord").value;
+    const batchSize = 3;
     let totalSaved = 0;
     try {
       for (let i = 0; i < files.length; i += batchSize) {
         const batch = files.slice(i, i + batchSize);
         hint.textContent = `正在上传图片 ${Math.min(i + batch.length, files.length)} / ${files.length} ...`;
-        const payloadFiles = await Promise.all(batch.map(readFileAsDataUrl));
-        const resp = await fetch("/api/upload_images", {
+        const payloadFiles = await Promise.all(batch.filter(f => f.size <= 30 * 1024**2).map(readFileAsDataUrl));
+        if (!payloadFiles.length) continue;
+        const resp = await request("/api/upload_images", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            project: document.getElementById("projectName").value,
-            trigger_word: document.getElementById("triggerWord").value,
+            project, trigger_word,
             files: payloadFiles
           })
         });
-        if (!resp.ok) throw new Error(await resp.text());
         const data = await resp.json();
         totalSaved += data.saved || 0;
       }
-      hint.textContent = `✅ 已成功上传 ${totalSaved} 张图片！`;
+      hint.textContent = totalSaved === files.length ? `✅ 已成功上传 ${totalSaved} 张图片！`
+        : `已上传 ${totalSaved} 张，跳过 ${files.length - totalSaved} 张，请检查文件格式、大小或是否损坏。`;
     } catch (e) { hint.textContent = `❌ 上传失败：${e.message || e}`; }
     refreshStatus(true);
   }
 
   async function applyTriggerAll() {
+    if (!document.getElementById("triggerWord").value.trim()) return showToast("请先填写触发词");
+    const overwrite = document.getElementById("overwriteCaptions").checked;
+    if (overwrite && !confirm("要用触发词替换所有图片的已有描述吗？")) return;
     try {
-      const resp = await fetch("/api/captions/batch", {
+      const resp = await request("/api/captions/batch", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           project: document.getElementById("projectName").value,
           trigger_word: document.getElementById("triggerWord").value,
-          overwrite: true
+          overwrite
         })
       });
-      if (!resp.ok) throw new Error("批量打标失败");
       const data = await resp.json();
       document.getElementById("imgUploadMsg").textContent = `✅ 已为 ${data.updated || 0} 张图片写入触发词`;
     } catch (e) { alert("批量打标失败：" + (e.message || e)); }
     refreshStatus(true);
   }
 
-  async function saveSingleCaption(filename, val) {
+  async function saveSingleCaption(filename, val, project) {
     try {
-      await fetch("/api/captions/single", {
+      await request("/api/captions/single", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project: document.getElementById("projectName").value, filename, caption: val })
+        body: JSON.stringify({ project, filename, caption: val })
       });
-    } catch (e) { alert("保存图片描述失败：" + (e.message || e)); }
+    } catch (e) { lastImagesSig = ""; alert("保存图片描述失败：" + (e.message || e)); refreshStatus(true); }
   }
 
-  async function deleteImage(filename) {
+  async function deleteImage(filename, project) {
+    if (!confirm(`删除图片「${filename}」和对应描述？`)) return;
     try {
-      const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
-      await fetch(`/api/images/${proj}/${encodeURIComponent(filename)}`, { method: "DELETE" });
+      const proj = encodeURIComponent(project);
+      await request(`/api/images/${proj}/${encodeURIComponent(filename)}`, { method: "DELETE" });
     } catch (e) { alert("删除图片失败：" + (e.message || e)); }
     refreshStatus(true);
   }
@@ -1357,54 +1374,71 @@
   // ==================== 下载 / 训练 / 出图 ====================
   async function startDownloadModels() {
     try {
-      const resp = await fetch("/api/download_models", {
+      await request("/api/download_models", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ variant: "auto", include_turbo: false })
+        body: JSON.stringify({ variant: "auto", include_turbo: document.getElementById("includeTurbo").checked })
       });
-      if (!resp.ok) { const err = await resp.json().catch(() => ({})); alert(err.detail || "启动下载失败"); }
     } catch (e) { alert("请求下载失败：" + e); }
     refreshStatus(true);
   }
 
   async function startTrain() {
     try {
-      const resp = await fetch("/api/start_train", {
+      await request("/api/start_train", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(collectTrainPayload())
       });
-      if (!resp.ok) { const err = await resp.json().catch(() => ({})); alert(err.detail || "启动失败"); }
-      else showToast("🚀 训练已开始！");
-    } catch (e) { alert("网络请求失败：" + e); }
+      showToast("🚀 训练已开始！");
+    } catch (e) { alert(e.message); }
     refreshStatus(true);
   }
 
   async function stopTrain() {
-    try { await fetch("/api/stop_train", { method: "POST" }); showToast("已发送停止信号"); } catch {}
+    try { await request("/api/stop_train", { method: "POST" }); showToast("已发送停止信号"); } catch (e) { alert(e.message); }
     refreshStatus(true);
   }
 
   function fillPrompt(txt) { document.getElementById("genPrompt").value = txt; }
+
+  function updateUploadedAction() {
+    const id = document.getElementById("genLoraSelect").value;
+    document.getElementById("deleteUploaded").style.display = id.startsWith("uploaded:") ? "inline-flex" : "none";
+  }
+  document.getElementById("genLoraSelect").addEventListener("change", updateUploadedAction);
+
+  async function deleteUploadedLora() {
+    const id = document.getElementById("genLoraSelect").value;
+    if (!id.startsWith("uploaded:")) return;
+    const name = id.slice("uploaded:".length);
+    if (!confirm(`确定删除上传的 LoRA「${name}」吗？`)) return;
+    try {
+      await request(`/api/loras/uploaded/${encodeURIComponent(name)}`, { method: "DELETE" });
+      document.getElementById("loraUploadMsg").textContent = "";
+      await refreshStatus(true);
+      showToast("已删除上传的 LoRA");
+    } catch (e) { alert(e.message); }
+  }
 
   async function uploadCustomLora(file) {
     if (!file) return;
     const msg = document.getElementById("loraUploadMsg");
     msg.textContent = `正在上传 ${file.name} (${(file.size / 1048576).toFixed(1)} MB)...`;
     try {
-      const resp = await fetch(`/api/upload_lora?filename=${encodeURIComponent(file.name)}`, {
+      const resp = await request(`/api/upload_lora?filename=${encodeURIComponent(file.name)}`, {
         method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
       });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) { msg.textContent = `上传失败：${data.detail || "未知错误"}`; return; }
       msg.textContent = `✅ 已上传 ${file.name} (${data.size_mb} MB)，已自动选中！`;
       await refreshStatus(true);
       document.getElementById("genLoraSelect").value = data.id;
+      updateUploadedAction();
     } catch (e) { msg.textContent = `上传异常：${e}`; }
   }
 
   async function startGenerate() {
     try {
       const seedVal = document.getElementById("genSeed").value.trim();
-      const resp = await fetch("/api/generate", {
+      await request("/api/generate", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: document.getElementById("genPrompt").value,
@@ -1415,13 +1449,12 @@
           seed: seedVal ? parseInt(seedVal, 10) : null
         })
       });
-      if (!resp.ok) { const err = await resp.json().catch(() => ({})); alert(err.detail || "出图启动失败"); }
-    } catch (e) { alert("网络请求失败：" + e); }
+    } catch (e) { alert(e.message); }
     refreshStatus(true);
   }
 
   async function stopGenerate() {
-    try { await fetch("/api/stop_generate", { method: "POST" }); } catch {}
+    try { await request("/api/stop_generate", { method: "POST" }); } catch (e) { alert(e.message); }
     refreshStatus(true);
   }
 
@@ -1429,7 +1462,8 @@
     document.getElementById("imgCount").textContent = `已上传 ${images.length} 张`;
     const grid = document.getElementById("thumbGrid");
     if (document.activeElement && grid.contains(document.activeElement)) return;
-    const sig = JSON.stringify(images);
+    const project = collectTrainPayload().project;
+    const sig = JSON.stringify([project, images]);
     if (sig === lastImagesSig) return;
     lastImagesSig = sig;
     grid.innerHTML = "";
@@ -1438,9 +1472,9 @@
       const card = document.createElement("div"); card.className = "thumb";
       const imageEl = document.createElement("img"); imageEl.src = img.url; imageEl.loading = "lazy"; imageEl.alt = img.name || "";
       const delBtn = document.createElement("button"); delBtn.className = "del"; delBtn.type = "button"; delBtn.textContent = "×";
-      delBtn.addEventListener("click", () => deleteImage(img.name));
+      delBtn.addEventListener("click", () => deleteImage(img.name, project));
       const inputEl = document.createElement("input"); inputEl.type = "text"; inputEl.value = img.caption || "";
-      inputEl.addEventListener("change", () => saveSingleCaption(img.name, inputEl.value));
+      inputEl.addEventListener("change", () => saveSingleCaption(img.name, inputEl.value, project));
       card.append(imageEl, delBtn, inputEl);
       frag.appendChild(card);
     }
@@ -1455,14 +1489,14 @@
   }
 
   async function refreshStatus(force = false) {
-    if (isRefreshing) return;
-    if (!force && document.hidden) return;
+    if (!force && (isRefreshing || document.hidden)) return;
+    const id = ++refreshId;
     isRefreshing = true;
     try {
       const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
-      const resp = await fetch(`/api/status?project=${proj}`);
-      if (!resp.ok) return;
+      const resp = await request(`/api/status?project=${proj}`);
       const data = await resp.json();
+      if (id !== refreshId || proj !== encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora")) return;
       lastStatusData = data;
 
       if (data.pro_port) updateProLink(data.pro_port);
@@ -1470,21 +1504,18 @@
 
       const hw = data.hardware || {};
       document.getElementById("gpuBadge").textContent = `${hw.gpu_name || "GPU"} · ${hw.vram_gb || "?"}GB`;
-      document.getElementById("gpuBadge").className = "badge ok";
+      document.getElementById("gpuBadge").className = hw.vram_mb ? "badge ok" : "badge warn";
 
       const m = data.models || {};
       const mb = document.getElementById("modelBadge");
       mb.textContent = m.ready ? "✅ 模型已就绪" : "⚠️ 缺少底模，请点击下载";
       mb.className = "badge " + (m.ready ? "ok" : "warn");
 
-      const ditOk = Boolean(m.dit_bf16?.exists || m.dit_fp8?.exists);
-      let ditDesc = "未下载";
-      if (m.dit_bf16?.exists) ditDesc = `${m.dit_bf16.size_gb} GB (BF16)`;
-      else if (m.dit_fp8?.exists) ditDesc = `${m.dit_fp8.size_gb} GB (FP8)`;
-      else if (m.dit_bf16?.downloading) ditDesc = `下载中 (${m.dit_bf16.size_gb || 0} GB)...`;
-
+      const ditOk = Boolean(m.dit_bf16?.exists);
+      const ditDesc = !ditOk && m.dit_fp8?.exists ? "请补充 BF16 底模，用于动态 FP8" : fmtModelDesc(m.dit_bf16, "BF16");
       document.getElementById("modelList").innerHTML = [
-        ["Krea 2 主底模 (BF16 / FP8)", ditOk, ditDesc],
+        ["Krea 2 主底模", ditOk, ditDesc],
+        ["Turbo 出图模型（可选）", Boolean(m.turbo_bf16?.exists), fmtModelDesc(m.turbo_bf16)],
         ["文本编码器 (Qwen3-VL-4B)", Boolean(m.text_encoder?.exists), fmtModelDesc(m.text_encoder)],
         ["VAE (qwen_image_vae)", Boolean(m.vae?.exists), fmtModelDesc(m.vae)],
         ["分词器 (qwen3-vl-tokenizer)", Boolean(m.tokenizer_ready), m.tokenizer_ready ? "已就绪" : "未下载"],
@@ -1497,18 +1528,19 @@
 
       const dl = data.download || {};
       const dlBox = document.getElementById("dlBox");
-      if (dl.state === "running" || (dl.logs && dl.logs.length > 0)) {
+      if (dl.state === "running" || dl.state === "error" || (dl.logs && dl.logs.length > 0)) {
         dlBox.style.display = "block";
         document.getElementById("dlMsg").textContent = dl.message || "";
         updateLogBox("dlLogs", dl.logs || []);
       }
-      document.getElementById("btnDownloadModels").disabled = dl.state === "running";
+      const busy = [dl, data.train, data.generate].some(task => ["running", "stopping"].includes(task?.state));
+      document.getElementById("btnDownloadModels").disabled = busy;
 
       renderImages(data.images || []);
 
       const t = data.train || {};
       const running = t.state === "running";
-      document.getElementById("btnTrain").disabled = running;
+      document.getElementById("btnTrain").disabled = busy;
       document.getElementById("btnStop").style.display = running ? "inline-flex" : "none";
       document.getElementById("trainMsg").textContent = t.message || "";
       document.getElementById("trainMeta").textContent =
@@ -1526,6 +1558,7 @@
       const outsSig = JSON.stringify(outs);
       if (outsSig !== lastOutputsSig) {
         lastOutputsSig = outsSig;
+        document.getElementById("chkAllLoras").checked = false;
         document.getElementById("outputList").innerHTML = outs.length ? outs.map(o => `
           <div class="out-row">
             <div>
@@ -1534,8 +1567,8 @@
             </div>
             <div style="display:flex; gap:6px;">
               <a class="btn btn-ok btn-sm" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载</a>
-              <button class="btn btn-ghost btn-sm" onclick='renameFile("lora", ${JSON.stringify(o.name)})'>✏️ 重命名</button>
-              <button class="btn btn-danger btn-sm" onclick='deleteSingleOutput(${JSON.stringify(o.name)})'>🗑️ 删除</button>
+              <button class="btn btn-ghost btn-sm" onclick='renameFile("lora", ${escapeHtml(JSON.stringify(o.name))})'>✏️ 重命名</button>
+              <button class="btn btn-danger btn-sm" onclick='deleteSingleOutput(${escapeHtml(JSON.stringify(o.name))})'>🗑️ 删除</button>
             </div>
           </div>
         `).join("") : `<div style="font-size:13px; color:var(--ux-ink-3);">暂无成品，训练完成后会出现在这里。</div>`;
@@ -1551,8 +1584,8 @@
             </label>
             <div style="display:flex; gap:6px;">
               <a class="btn btn-ok btn-sm" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载</a>
-              <button class="btn btn-ghost btn-sm" onclick='renameFile("lora", ${JSON.stringify(o.name)})'>✏️ 重命名</button>
-              <button class="btn btn-danger btn-sm" onclick='deleteSingleOutput(${JSON.stringify(o.name)})'>🗑️ 删除</button>
+              <button class="btn btn-ghost btn-sm" onclick='renameFile("lora", ${escapeHtml(JSON.stringify(o.name))})'>✏️ 重命名</button>
+              <button class="btn btn-danger btn-sm" onclick='deleteSingleOutput(${escapeHtml(JSON.stringify(o.name))})'>🗑️ 删除</button>
             </div>
           </div>
         `).join("") : `<div style="font-size:13px; color:var(--ux-ink-3);">暂无已生成的 LoRA 成品。</div>`;
@@ -1567,12 +1600,13 @@
         sel.innerHTML = [`<option value="">不使用 LoRA（纯底模生图）</option>`].concat(
           loras.map(l => `<option value="${escapeHtml(l.id)}">[${escapeHtml(l.tag)}] ${escapeHtml(l.name)} (${escapeHtml(l.size_mb)} MB)</option>`)
         ).join("");
-        if (prevVal) sel.value = prevVal;
+        if (loras.some(item => item.id === prevVal)) sel.value = prevVal;
+        updateUploadedAction();
       }
 
       const g = data.generate || {};
       const gRunning = g.state === "running";
-      document.getElementById("btnGen").disabled = gRunning;
+      document.getElementById("btnGen").disabled = busy;
       document.getElementById("btnStopGen").style.display = gRunning ? "inline-flex" : "none";
       document.getElementById("genMsg").textContent = g.message || "";
       updateLogBox("genLogs", g.logs || []);
@@ -1580,6 +1614,7 @@
       const gSig = JSON.stringify(gImgs);
       if (gSig !== lastGenGallerySig) {
         lastGenGallerySig = gSig;
+        document.getElementById("chkAllGenImgs").checked = false;
         document.getElementById("genGallery").innerHTML = gImgs.length ? gImgs.map(im => `
           <div class="gal-item">
             <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${escapeHtml(im.name)}" /></a>
@@ -1587,7 +1622,7 @@
               <span>${escapeHtml(im.mtime)}</span>
               <div style="display:flex; gap:5px;">
                 <a class="btn btn-ok btn-sm" href="${escapeHtml(im.download_url)}">📥</a>
-                <button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${JSON.stringify(im.name)})'>🗑️</button>
+                <button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${escapeHtml(JSON.stringify(im.name))})'>🗑️</button>
               </div>
             </div>
           </div>
@@ -1602,16 +1637,21 @@
               <span>${escapeHtml(im.mtime)}</span>
               <div style="display:flex; gap:5px;">
                 <a class="btn btn-ok btn-sm" href="${escapeHtml(im.download_url)}" title="下载">📥</a>
-                <button class="btn btn-ghost btn-sm" onclick='renameFile("genimg", ${JSON.stringify(im.name)})' title="重命名">✏️</button>
-                <button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${JSON.stringify(im.name)})' title="彻底删除">🗑️</button>
+                <button class="btn btn-ghost btn-sm" onclick='renameFile("genimg", ${escapeHtml(JSON.stringify(im.name))})' title="重命名">✏️</button>
+                <button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${escapeHtml(JSON.stringify(im.name))})' title="彻底删除">🗑️</button>
               </div>
             </div>
           </div>
         `).join("") : `<div style="font-size:13px; color:var(--ux-ink-3);">暂无生成的图片。</div>`;
       }
       renderTomlPreview();
-    } catch (e) { console.error(e); }
-    finally { isRefreshing = false; }
+    } catch (e) {
+      if (id === refreshId) {
+        document.getElementById("modelBadge").className = "badge warn";
+        document.getElementById("modelBadge").textContent = "连接失败，正在重试…";
+        if (force) showToast(e.message);
+      }
+    } finally { if (id === refreshId) isRefreshing = false; }
   }
 
   renderTomlPreview();
