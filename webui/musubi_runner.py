@@ -54,9 +54,19 @@ def main() -> None:
         krea2_utils.load_krea2_text_encoder = partial(
             krea2_utils.load_krea2_text_encoder, tokenizer_repo=str(folder)
         )
-        if stage == "generate":
+        if stage == "describe":
+            from reference import describe
+
+            source, weights, aspects, strength = sys.argv[1:]
+            caption = describe(source, folder, weights, aspects, int(strength))
+            print("[KREA-CAPTION] " + caption, flush=True)
+        elif stage == "generate":
             from musubi_tuner import krea2_generate_image as inference
 
+            if os.environ.get("KREA_REFERENCE"):
+                from reference import image_sampler
+
+                inference.sample = image_sampler(Path(os.environ["KREA_REFERENCE"]), int(os.environ["KREA_STRENGTH"]))
             inference.generate = partial(sequential, inference.generate)
             inference.main()
         else:

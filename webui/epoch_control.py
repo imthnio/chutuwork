@@ -10,13 +10,21 @@ EPOCH = re.compile(r"epoch\s+(\d+)/(\d+)", re.IGNORECASE)
 
 
 def update_progress(status, line):
+    # Musubi prints a second tqdm bar inside each scheduled preview. Its
+    # "Denoising steps" must never overwrite training steps or the epoch ETA.
+    preview = re.search(r"Denoising steps:\s*(\d+)%", line)
+    if preview:
+        status["sample_progress"] = min(100, int(preview[1]))
+        return
     epoch = EPOCH.search(line)
     if epoch:
+        status.pop("sample_progress", None)
         status["epoch"], status["total_epochs"] = map(int, epoch.groups())
         status["epoch_progress"] = 0
     match = STEPS.search(line)
     if not match:
         return
+    status.pop("sample_progress", None)
     step, total = map(int, match.groups()[:2])
     if not total or step > total:
         return

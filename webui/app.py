@@ -41,6 +41,7 @@ if TYPE_CHECKING or __package__:
     from .chunks import Manifest, Uploads, downloadable
     from .epoch_control import update_progress
     from .privacy import clear_private, inventory
+    from .prompts import PromptSettings
     from .resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from .transfers import ModelTransfer
 else:
@@ -48,6 +49,7 @@ else:
     from chunks import Manifest, Uploads, downloadable
     from epoch_control import update_progress
     from privacy import clear_private, inventory
+    from prompts import PromptSettings
     from resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from transfers import ModelTransfer
 
@@ -226,10 +228,9 @@ class DownloadModelsPayload(BaseModel):
     include_turbo: bool = False
 
 
-class TrainPayload(BaseModel):
+class TrainPayload(PromptSettings):
     project: str = "my_krea2_lora"
     preset: str = "anime"
-    trigger_word: str = ""
     epochs: int = 0  # 0 = choose from the preset and image count
     save_every_n_epochs: int = 0  # 0 = auto (max(1, epochs // 4))
     save_precision: str = "bf16"  # bf16 | fp16 | fp32
@@ -282,7 +283,33 @@ class Adapter(BaseModel):
     strength: float = Field(default=0.8, ge=0, le=2)
 
 
+REFERENCE_ASPECTS = {
+    "pose": "body poses and actions", "composition": "composition and framing",
+    "angle": "camera angle", "expression": "facial expressions", "clothing": "clothes",
+    "background": "background and environment", "style": "art style and rendering",
+}
+
+
+class Reference(BaseModel):
+    image: str
+    mode: str = "deep"
+    aspects: list[str]
+    strength: int = Field(75, ge=1, le=95)
+
+    def decode(self):
+        if self.mode not in ("normal", "deep") or not self.aspects or set(self.aspects) - REFERENCE_ASPECTS.keys():
+            raise HTTPException(400, "请选择参考模式和至少一项参考内容")
+        try:
+            data = base64.b64decode(self.image, validate=True)
+        except (ValueError, binascii.Error):
+            raise HTTPException(400, "参考图编码不正确")
+        if len(data) > 8 * 1024**2 or not valid_image(data, ".jpg"):
+            raise HTTPException(400, "请选择有效的参考图，转为 JPEG 后不超过 8 MB")
+        return data
+
+
 class GeneratePayload(BaseModel):
+    reference: Reference | None = None
     loras: list[Adapter] = Field(default_factory=list)
     prompt: str
     negative_prompt: str = ""
@@ -804,7 +831,7 @@ class UploadLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "POST":
             request = Request(scope)
-            limit = {"/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
+            limit = {"/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
             maximum = limit.get(request.url.path, 2 * 1024**2)
             size = request.headers.get("content-length", "0")
             if "content-length" not in request.headers and "transfer-encoding" in request.headers and request.url.path != "/api/upload_lora":
@@ -865,6 +892,20 @@ def create_app(repo_root: Path) -> FastAPI:
     def transfer_script():
         return FileResponse(UI_DIR / "transfer-worker.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
 
+    @app.get("/studio.js")
+    def studio_script():
+        return FileResponse(UI_DIR / "studio.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/samples/{filename}")
+    def get_sample(filename: str):
+        return FileResponse(existing_file(safe_child_path(state.output_dir, "sample"), filename, ALLOWED_IMG_EXTS))
+
+    @app.post("/api/prompts/preview")
+    def preview_prompts(payload: TrainPayload):
+        images = payload.compose(state.list_images(payload.project))
+        return {"common": payload.global_caption(), "draft": payload.trait_description(),
+                "captions": {im["name"]: im["caption"] for im in images}}
+
     @app.get("/split.js")
     def splitter_script():
         return FileResponse(UI_DIR / "split.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
@@ -900,6 +941,17 @@ def create_app(repo_root: Path) -> FastAPI:
             gen["logs"] = list(state.gen_status["logs"][-50:])
         loras = state.list_all_loras()
         images = state.list_images(project)
+        sample_dir = state.output_dir / "sample"
+        samples = []
+        if sample_dir.is_dir() and not sample_dir.is_symlink():
+            prefix = state.sanitize_name(project)
+            pattern = re.compile(re.escape(prefix) + r"(?:_\d{8}_\d{6}_[a-f0-9]{4})?_e(\d+)_(\d+)_\d+_(\d+)_\d+\.png")
+            for path, stat in listed_files(sample_dir, ALLOWED_IMG_EXTS):
+                match = pattern.fullmatch(path.name)
+                if match:
+                    epoch, scene, seed = map(int, match.groups())
+                    samples.append({"url": "/api/samples/" + quote(path.name), "epoch": epoch, "scene": scene + 1,
+                                    "seed": seed, "mtime": stat.st_mtime_ns})
         hardware = state.hardware_info()
         disks = disk_usage({
             "models": state.models_dir, "dataset": state.datasets_root,
@@ -922,6 +974,7 @@ def create_app(repo_root: Path) -> FastAPI:
             "download": dl,
             "generate": gen,
             "images": images,
+            "samples": sorted(samples, key=lambda item: -item["mtime"])[:48],
             "outputs": [{k: item[k] for k in ("name", "size_mb", "mtime")} for item in loras if item["source"] == "output"],
             "loras": loras,
             "gen_images": state.list_gen_images(),
@@ -956,7 +1009,9 @@ def create_app(repo_root: Path) -> FastAPI:
     def validate_train(payload: TrainPayload) -> JSONResponse:
         plan = state.resolve_train_params(payload)
         models = plan["models"]
-        images = state.list_images(plan["proj"])
+        images = payload.compose(state.list_images(plan["proj"]))
+        fallback = (images[0]["caption"] if images else "") or plan["proj"]
+        samples = payload.samples(plan, fallback)
         checks: list[dict[str, str]] = []
         has_error = False
 
@@ -977,6 +1032,10 @@ def create_app(repo_root: Path) -> FastAPI:
             has_error = True
             checks.append({"level": "error", "title": "尚未上传训练图片", "detail": "请先在「训练图片」上传至少 1 张训练图片"})
 
+        if samples:
+            interval = payload.sample_interval or plan["save_every"]
+            checks.append({"level": "ok", "title": f"每 {interval} 轮生成 {len(samples)} 张测试图",
+                           "detail": f"固定种子 {samples[0]['seed']}，首个场景为 {samples[0]['prompt']}"})
         empty_caps = sum(1 for im in images if not im.get("caption"))
         if images:
             duplicates = duplicate_images(plan["img_dir"])
@@ -1234,6 +1293,7 @@ def create_app(repo_root: Path) -> FastAPI:
         targets = {existing_file(folder, name, ALLOWED_IMG_EXTS) for name in filenames}
         cache = safe_child_path(folder.parent, "cache")
         stems = {p.stem for p in targets}
+        (folder.parent / "training_captions.jsonl").unlink(missing_ok=True)
         for path in targets:
             path.unlink()
         for other in folder.iterdir():
@@ -1275,7 +1335,7 @@ def create_app(repo_root: Path) -> FastAPI:
                 raise HTTPException(status_code=400, detail="Krea 2 模型尚未下载完整，请先点击【一键下载缺失模型】")
 
             proj = plan["proj"]
-            images = state.list_images(proj)
+            images = payload.compose(state.list_images(proj))
             if len(images) < 1:
                 raise HTTPException(status_code=400, detail="请先在「训练图片」上传至少 1 张训练图片（建议 10~30 张）")
 
@@ -1294,6 +1354,14 @@ def create_app(repo_root: Path) -> FastAPI:
             dataset_toml = proj_dir / "dataset.toml"
 
             res = plan["res"]
+            samples = payload.samples(plan, images[0]["caption"] or proj)
+            source = f"image_directory = {json.dumps(str(img_dir))}"
+            if payload.character_enabled:
+                manifest = proj_dir / "training_captions.jsonl"
+                atomic_write(manifest, "".join(json.dumps({
+                    "image_path": str(img_dir / im["name"]), "caption": im["caption"]
+                }, ensure_ascii=False) + "\n" for im in images))
+                source = f"image_jsonl_file = {json.dumps(str(manifest))}"
             atomic_write(dataset_toml,
                 f"""[general]
 resolution = [{res}, {res}]
@@ -1303,7 +1371,7 @@ enable_bucket = {"true" if plan["enable_bucket"] else "false"}
 bucket_no_upscale = {"true" if plan["bucket_no_upscale"] else "false"}
 
 [[datasets]]
-image_directory = {json.dumps(str(img_dir))}
+{source}
 cache_directory = {json.dumps(str(cache_dir))}
 num_repeats = {plan["num_repeats"]}
 """,
@@ -1354,16 +1422,15 @@ num_repeats = {plan["num_repeats"]}
                 train_cmd.extend(["--fp8_base", "--fp8_scaled"])
             if blocks_to_swap > 0:
                 train_cmd.extend(["--blocks_to_swap", str(blocks_to_swap)])
-            if plan["turbo_dit_path"]:
+            if samples:
                 sample = proj_dir / "sample.json"
-                atomic_write(sample, json.dumps([{
-                    "prompt": payload.trigger_word.strip() or images[0]["caption"] or proj,
-                    "width": res, "height": res, "sample_steps": 8, "cfg_scale": 1.0, "seed": plan["seed"],
-                }], ensure_ascii=False))
-                train_cmd.extend(["--turbo_dit", plan["turbo_dit_path"], "--text_encoder", te_path,
-                                  "--sample_prompts", str(sample), "--sample_every_n_epochs", str(plan["save_every"])])
-                if plan["turbo_dit_cache"]:
-                    train_cmd.append("--turbo_dit_cache")
+                atomic_write(sample, json.dumps(samples, ensure_ascii=False))
+                train_cmd.extend(["--text_encoder", te_path, "--sample_prompts", str(sample),
+                                  "--sample_every_n_epochs", str(payload.sample_interval or plan["save_every"])])
+                if plan["turbo_dit_path"]:
+                    train_cmd.extend(["--turbo_dit", plan["turbo_dit_path"]])
+                    if plan["turbo_dit_cache"]:
+                        train_cmd.append("--turbo_dit_cache")
 
             stages = [
                 (
@@ -1629,7 +1696,8 @@ num_repeats = {plan["num_repeats"]}
         prompt = (payload.prompt or "").strip()
         if not math.isfinite(payload.lora_strength):
             raise HTTPException(400, "请填写有效的 LoRA 强度")
-        if not prompt:
+        reference = payload.reference
+        if not prompt and not reference:
             raise HTTPException(status_code=400, detail="请输入画面描述（提示词）")
 
         with state.files_lock, state.lock:
@@ -1638,6 +1706,7 @@ num_repeats = {plan["num_repeats"]}
             state.gen_status.update(state="running", message="正在准备出图")
 
         try:
+            image_data = reference.decode() if reference else None
             models = state.check_models()
             missing = state.missing_runtime(training=False)
             if missing:
@@ -1714,6 +1783,35 @@ num_repeats = {plan["num_repeats"]}
                 "logs": [f"[出图] DiT={Path(dit_path).name}, 步数={steps}, CFG={guidance}"],
             }
 
+        def analyze(path, env):
+            aspects = ", ".join(REFERENCE_ASPECTS[key] for key in dict.fromkeys(reference.aspects))
+            analyze_cmd = [str(state.musubi_python), *state.runner("describe"), str(path),
+                           models["text_encoder"]["path"], aspects, str(reference.strength)]
+            with state.lock:
+                state.gen_status.update(message="正在用 Qwen3-VL 分析参考图…")
+                process = state.launch("gen", analyze_cmd, env)
+            if process is None:
+                return
+            try:
+                output, _ = process.communicate()
+            finally:
+                _terminate_proc(process)
+                with state.lock:
+                    state.gen_proc = None
+            marker = "[KREA-CAPTION] "
+            caption = next((line.removeprefix(marker) for line in output.splitlines() if line.startswith(marker)), "")
+            with state.lock:
+                if state.gen_status["state"] != "running":
+                    return
+                if process.returncode or not caption:
+                    state.gen_status["logs"].extend(output.splitlines()[-12:])
+                    raise RuntimeError("参考图分析失败，请检查 Qwen3-VL 视觉权重和显存")
+                state.gen_status.update(reference_caption=caption, message="参考图已分析，正在生成图片…")
+                state.gen_status["logs"].append(f"[参考] {reference.mode} {reference.strength}% · {caption}")
+            cmd[-1] = ", ".join(filter(None, (prompt, caption)))
+            if reference.mode == "deep":
+                env.update(KREA_REFERENCE=str(path), KREA_STRENGTH=str(reference.strength))
+
         def _gen_worker() -> None:
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
@@ -1721,7 +1819,14 @@ num_repeats = {plan["num_repeats"]}
             env["HF_HUB_OFFLINE"] = "1"
             env["PYTHONPATH"] = str(state.musubi_dir / "src")
             proc: subprocess.Popen | None = None
+            env.pop("KREA_REFERENCE", None)
+            temp = None
             try:
+                if reference:
+                    temp = tempfile.TemporaryDirectory(prefix="krea-reference-")
+                    path = Path(temp.name) / "input.jpg"
+                    path.write_bytes(image_data)
+                    analyze(path, env)
                 if "--text_encoder_cpu" in cmd:
                     env["OMP_NUM_THREADS"] = str(min(6, os.cpu_count() or 1))
                 proc = state.launch("gen", cmd, env)
@@ -1753,6 +1858,8 @@ num_repeats = {plan["num_repeats"]}
                     state.gen_status["state"] = "error"
                     state.gen_status["message"] = f"出图异常: {exc}"
             finally:
+                if temp:
+                    temp.cleanup()
                 if proc and proc.stdout:
                     with suppress(OSError):
                         proc.stdout.close()

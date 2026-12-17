@@ -414,6 +414,27 @@
         }
       }
     }
+    .prompt-panel {margin:16px 0;padding:12px 15px;border-radius:12px;background:var(--surface)}
+    .prompt-panel summary {color:var(--primary-hover)}
+    .prompt-stack {display:grid;gap:12px;margin-top:12px}
+    .prompt-stack label {margin:0}
+    .prompt-stack label>input:not([type=checkbox]),.prompt-stack textarea,.prompt-stack select {margin-top:5px}
+    .prompt-stack textarea {height:84px;padding:10px}
+    .prompt-result {padding:10px 14px;border:1px solid var(--border);border-radius:11px;background:white}
+    .prompt-result .card-title {margin:0 0 4px}
+    #commonCaption,.thumb p {color:var(--primary-hover);white-space:pre-wrap}
+    .thumb p {margin-top:6px;max-height:90px;overflow:auto;font-size:12px}
+    #refDrop {width:100%;display:grid;gap:6px;justify-items:center;background:var(--surface);padding:18px;border:1px dashed #b6addf;border-radius:12px}
+    #refDrop:hover,#refDrop.drag {background:var(--tint);border-color:var(--primary)}
+    #refPreview {width:100%;max-height:240px;object-fit:contain}
+    #refStrength {display:block;width:100%;accent-color:var(--primary)}
+    #refStops button,#refAspects label {padding:6px 9px;border-radius:8px;font-size:13px;background:var(--surface)}
+    #refAspects label {cursor:pointer;display:flex;align-items:center;gap:5px}
+    #refStops button:hover,#refAspects label:has(:checked) {background:var(--tint);color:var(--primary-hover)}
+    #lastRef:not(:empty) {margin-top:12px}
+    #sampleGrid {display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(126px,100%),1fr));max-height:540px;overflow:auto}
+    #sampleGrid img {display:block;width:100%;border-radius:10px}
+    #sampleGrid a {font-size:12px;color:var(--sub)}
   </style>
 </head>
 <body>
@@ -481,6 +502,42 @@
             <p id="triggerHelp">上传时自动写入描述，出图时用它唤起特征。</p>
           </div>
         </div>
+        <details id="profile" class="prompt-panel">
+          <summary><svg><use href="#tag"/></svg>人物特征与训练提示词 <small id="profileMode">可选</small></summary>
+          <div class="prompt-stack">
+            <label class="chk-label"><input type="checkbox" id="character_enabled"> 自动合并全局描述与每张图的独立提示词</label>
+            <p>沿用上方触发词。填写任意人物特征即可启用。训练时合并，保留图片原有描述。可用「参数方案」保存设置。</p>
+            <div class="pair">
+              <label>性别<input id="gender" placeholder="女性"></label>
+              <label>年龄<input id="age" placeholder="21 岁"></label>
+              <label>人物类型<input id="character_type" placeholder="日本动漫角色"></label>
+              <label>脸型<input id="face" placeholder="微长鹅蛋脸"></label>
+            </div>
+            <label>气质<input id="mood" placeholder="温柔、甜美、轻熟"></label>
+            <label>人物特征<input id="features" placeholder="棕色长卷发、蓝色眼睛、黑色颈带"></label>
+            <label>自定义提示词<input id="custom_prompt" placeholder="补充其他共同描述"></label>
+            <div class="pair">
+              <div><label>固定特征<input id="fixed_traits" placeholder="蓝色眼睛"></label><p>交给触发词学习。从训练描述中略去完全匹配的词组。</p></div>
+              <div><label>可变特征<input id="variable_traits" placeholder="白衬衫、微笑"></label><p>共同出现的特征明确写入描述。每张不同的内容请在图下填写。</p></div>
+            </div>
+            <p>词组用逗号或顿号分隔。实际年龄感和特征还取决于图片，建议使用多种服装、表情和动作。</p>
+            <div class="prompt-result">
+              <div class="card-title"><b>全局训练描述</b><button class="plain" id="editCommon">手动修改</button></div>
+              <p id="manualHelp" hidden>手动内容替代上方人物描述，触发词和固定、可变规则仍生效。清空后使用自动描述。</p>
+              <textarea id="manual_prompt" aria-label="手动全局描述" hidden></textarea>
+              <p id="commonCaption" role="status"></p>
+            </div>
+            <label class="chk-label"><input id="sample_enabled" type="checkbox"> 训练中生成测试图</label>
+            <div id="sceneSettings" class="prompt-stack" hidden>
+              <label>测试提示词 · 每行一个场景，最多 6 个<textarea id="sample_scenes" placeholder="正面特写，温柔微笑&#10;侧面全身，站在窗边"></textarea></label>
+              <div class="pair">
+                <label>每隔几轮测试<input type="number" id="sample_interval" min="0" max="200" placeholder="留空跟随保存频率"></label>
+                <label>固定随机种子<input type="number" id="sample_seed" min="0" max="4294967295" placeholder="留空跟随训练种子"></label>
+              </div>
+              <p id="sampleHelp"></p>
+            </div>
+          </div>
+        </details>
         <input type="file" id="fileInput" multiple accept=".png,.jpg,.jpeg,.webp,.bmp" hidden onchange="handleFiles(this.files); this.value=''">
         <button id="dropzone" onclick="byId('fileInput').click()">
           <svg class="drop-frame" aria-hidden="true"><rect x="1" y="1" width="100%" height="100%" rx="13" style="width:calc(100% - 2px);height:calc(100% - 2px)"/></svg>
@@ -497,7 +554,7 @@
         <div class="line" id="captionTools" hidden>
           <button class="btn btn-soft btn-sm" onclick="applyTriggerAll()"><svg><use href="#tag"/></svg>批量写入触发词</button>
           <label><input type="checkbox" id="overwriteCaptions"> 覆盖已有描述</label>
-          <p>默认只补充新词，不移除旧词。也可以逐张编辑，移开焦点自动保存。</p>
+          <p>在每张图下补充独立提示词，如侧身、微笑。移开焦点自动保存。</p>
         </div>
         <div id="trainBulk" hidden></div>
         <div class="thumb-grid" id="thumbGrid"></div>
@@ -746,7 +803,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">关联 Turbo 采样底模 <span class="adv-key">turbo_dit</span></div>
-              <div class="adv-desc">每隔设定的保存轮数，用触发词在 output/sample 中生成预览图。需要 Turbo 底模，显存块交换须为 0。</div>
+              <div class="adv-desc">启用后使用 Turbo 生成测试图。可在「人物特征与训练提示词」设置场景与频率。需要 Turbo 底模，显存块交换须为 0。</div>
             </div>
             <div class="adv-ctrl" style="display:flex; justify-content:flex-end; align-items:center; gap:8px;">
               <label class="switch"><input type="checkbox" id="useTurboDit" onchange="renderTomlPreview()" /><span class="slider"></span></label>
@@ -822,6 +879,10 @@
           <details><summary>实时训练日志</summary><pre class="log-box" id="trainLogs"></pre></details>
         </div>
       </section>
+      <section id="samples" hidden>
+        <div class="card-title"><h2>训练测试图</h2><p>最近 48 张 · 点击看原图</p></div>
+        <div id="sampleGrid"></div>
+      </section>
       <div id="environmentSlot">
         <section id="modelCard">
           <div class="card-title"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span id="modelBadge" class="badge">检测中</span></div>
@@ -875,6 +936,40 @@
         </div>
         <div id="loraUploadMsg" class="upload-hint" role="status"></div>
         <p style="margin-top:12px">角色和画风都会影响全图。多人同框时分别写明左右位置、发色和衣着，串脸时降低强度。画风建议从 0.5 试起。</p>
+      </section>
+      <section id="reference">
+        <div class="card-title"><h2><svg><use href="#photo"/></svg>参考图生成</h2><button class="plain" id="clearRef" hidden>移除参考图</button></div>
+        <input type="file" id="refFile" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+        <button id="refDrop">
+          <img id="refPreview" alt="参考图预览" hidden>
+          <strong id="refLabel">点击上传、拖放或粘贴参考图</strong>
+          <small>JPG / PNG / WebP / BMP · 最多 30 MB</small>
+        </button>
+        <div class="prompt-stack" id="refSettings" hidden>
+          <label>参考模式<select id="refMode">
+            <option value="deep">深度参考 · 图生图</option>
+            <option value="normal">普通参考 · 提取描述</option>
+          </select></label>
+          <b>参考内容 · 可多选</b>
+          <div class="line" id="refAspects">
+            <label><input type="checkbox" value="pose" checked>人物姿势</label>
+            <label><input type="checkbox" value="composition" checked>画面构图</label>
+            <label><input type="checkbox" value="angle" checked>镜头角度</label>
+            <label><input type="checkbox" value="expression">人物表情</label>
+            <label><input type="checkbox" value="clothing">服装搭配</label>
+            <label><input type="checkbox" value="background">背景环境</label>
+            <label><input type="checkbox" value="style">绘画风格</label>
+          </div>
+          <label>参考强度 <output id="refPercent" for="refStrength"></output>
+            <input id="refStrength" type="range" min="1" max="95" value="75">
+          </label>
+          <div class="line" id="refStops">
+            <button value="20">20% 轻微</button><button value="50">50% 适中</button>
+            <button value="75">75% 接近</button><button value="90">90% 保留</button>
+          </div>
+          <p id="refHint"></p>
+        </div>
+        <p id="lastRef"></p>
       </section>
       <section>
         <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2>
@@ -1001,6 +1096,7 @@
 </details>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="/studio.js"></script>
 <script>
   let currentPreset = "anime";
   let autoSchedule = true;
@@ -1013,7 +1109,7 @@
   let lastStatusData = null;
 
   async function request(url, options = {}) {
-    const upload = url.includes("/upload_");
+    const upload = url.includes("/upload_") || url === "/api/generate";
     const resp = await fetch(url, { ...options, signal: AbortSignal.timeout(upload ? 1800000 : 30000) });
     if (!resp.ok) {
       const {detail} = await resp.json().catch(() => ({}));
@@ -1469,6 +1565,7 @@
     btn.disabled=!!planned||t.epoch_progress===100;
     btn.textContent=planned?"已安排 · 第 "+planned+" 轮后保存并停止":"本轮结束后保存并停止";
     if(!active)return setText("trainEta","");
+    if(t.sample_progress!=null)return setText("trainEta","正在生成第 "+t.epoch+" 轮测试图 · 采样 "+t.sample_progress+"%");
     if(!t.step)return setText("trainEta","开始更新权重后，按实际步速估算剩余时间。");
     const seconds=planned?t.epoch_seconds:t.eta_seconds;
     const text=seconds>0?"预计还需 "+duration(seconds)+"（约 "+new Date(Date.now()+1000*seconds).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})+" 完成）":
@@ -1514,6 +1611,7 @@
     const btsRaw = document.getElementById("blocksToSwap").value.trim();
     return {
       project: document.getElementById("projectName").value.trim() || "my_krea2_lora",
+      ...promptFields(),
       preset: currentPreset,
       trigger_word: document.getElementById("triggerWord").value.trim(),
       epochs: parseInt(document.getElementById("epochs").value || "16", 10),
@@ -1558,6 +1656,7 @@
     const setChk = (id, v) => { if (v !== undefined) document.getElementById(id).checked = Boolean(v); };
     setVal("projectName", cfg.project);
     setVal("triggerWord", cfg.trigger_word);
+    restorePrompts(cfg);
     setVal("epochs", cfg.epochs);
     setVal("saveEvery", cfg.save_every_n_epochs);
     setVal("savePrecision", cfg.save_precision);
@@ -1592,12 +1691,14 @@
   function renderTomlPreview() {
     overview();
     const p = collectTrainPayload();
+    updatePromptPanel();
     byId("flowShift").disabled = p.timestep_sampling !== "shift";
     document.getElementById("turboCacheWrap").style.display = p.use_turbo_dit ? "inline-flex" : "none";
     const lines = [
       `model_train_type = "krea2-lora"`,
       `output_name = ${JSON.stringify(p.project)}`,
       `trigger_word = ${JSON.stringify(p.trigger_word)}`,
+      ...Object.entries(promptFields()).filter(([,v])=>v!==null).map(([k,v])=>k+" = "+JSON.stringify(v)),
       `preset = ${JSON.stringify(p.preset)}`,
       `sigmoid_scale = ${p.sigmoid_scale}`,
       `turbo_dit_cache = ${p.turbo_dit_cache}`,
@@ -1670,6 +1771,7 @@
     byId("gradCkpt").checked = true;
     byId("blocksToSwap").value = "";
     byId("useTurboDit").checked = byId("turboDitCache").checked = false;
+    restorePrompts({});
     selectPreset("anime");
     showToast("已恢复日漫角色推荐参数");
   }
@@ -1785,6 +1887,7 @@
   }
 
   async function validateCurrentParams() {
+    if ((await Promise.all(pendingCaptions)).includes(false)) return;
     if (!validParams()) return;
     const id = ++checkId;
     const box = byId("validateBox");
@@ -1834,13 +1937,21 @@
     refreshStatus(true);
   }
 
+  const pendingCaptions = new Set();
   async function saveSingleCaption(filename, val, project) {
     try {
       await request("/api/captions/single", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ project, filename, caption: val })
       });
-    } catch (e) { lastImagesSig = ""; showToast("保存图片描述失败：" + (e.message || e)); refreshStatus(true); }
+      previewPrompts();
+      return true;
+    } catch (e) {
+      lastImagesSig = "";
+      showToast("保存图片描述失败：" + (e.message || e));
+      refreshStatus(true);
+      return false;
+    }
   }
 
   async function deleteImage(filename, project) {
@@ -1871,6 +1982,7 @@
     byId("trainBulk").hidden = !images.length;
     const grid = byId("thumbGrid");
     const project = currentProject;
+    if (pendingCaptions.size && grid.dataset.project === project) return;
     if (grid.contains(document.activeElement) && document.activeElement.type === "text" && grid.dataset.project === project) return;
     if (grid.dataset.project !== project) picks.train.clear();
     grid.dataset.project = project;
@@ -1886,15 +1998,23 @@
       const delBtn = document.createElement("button"); delBtn.className = "del"; delBtn.type = "button"; delBtn.textContent = "×";
       delBtn.addEventListener("click", () => deleteImage(img.name, project));
       const inputEl = document.createElement("input"); inputEl.type = "text"; inputEl.value = img.caption || "";
-      inputEl.addEventListener("change", () => saveSingleCaption(img.name, inputEl.value, project));
+      inputEl.addEventListener("change", () => {
+        const saving = saveSingleCaption(img.name, inputEl.value, project);
+        pendingCaptions.add(saving);
+        saving.finally(()=>pendingCaptions.delete(saving));
+      });
       delBtn.setAttribute("aria-label","删除 " + img.name);
       inputEl.setAttribute("aria-label",img.name + " 的描述");
       card.innerHTML = pickBox("train",img.name);
-      card.append(imageEl, delBtn, inputEl);
+      inputEl.placeholder = "补充动作、表情等";
+      const full = document.createElement("p");
+      full.dataset.filename = img.name;
+      card.append(imageEl, delBtn, inputEl, full);
       frag.appendChild(card);
     }
     grid.appendChild(frag);
     reconcile("train", images);
+    previewPrompts();
   }
 
   const tabs = Array.from(document.querySelectorAll("nav button"));
@@ -2003,6 +2123,8 @@
   function validParams() {
     const lr = byId("learningRate");
     lr.setCustomValidity(Number.isFinite(Number(lr.value)) && Number(lr.value)>0 ? "" : "学习率必须是正数，例如 1e-4");
+    const field = byId("profile").querySelector(":invalid");
+    if (field) { byId("profile").open=true; field.reportValidity(); return false; }
     const invalid = byId("advanced").querySelector(":invalid");
     if (invalid) {
       byId("advanced").open = true;
@@ -2075,7 +2197,7 @@
     else if (uploading) showNextStep("请等待图片保存完成。");
     else if (!count) showNextStep('先<button onclick="byId(\'dropzone\').click()">上传训练图片</button>，再选择要学习的特征。');
     else if (count < 5) showNextStep("图片较少，可以试训。建议补充到 10–30 张，让特征更稳定。");
-    else if (p.trigger_word && data.images.some(im => !(im.caption || "").split(",").some(v=>v.trim()===p.trigger_word))) {
+    else if (!p.character_enabled && p.trigger_word && data.images.some(im => !(im.caption || "").split(",").some(v=>v.trim()===p.trigger_word))) {
       showNextStep("部分图片描述没有当前触发词。可在缩略图上方批量写入。");
     } else showNextStep("可先点「训练前检查」核对显卡、图片和参数，不会启动训练。");
   }
@@ -2096,11 +2218,15 @@
     if (byId("envDialog").open) byId("envDialog").close();
     return submitTask(byId("btnDownloadModels"),"/api/download_models",{variant:"auto",include_turbo:byId("includeTurbo").checked});
   }
-  function startTrain() {
+  async function startTrain() {
+    if ((await Promise.all(pendingCaptions)).includes(false)) return;
     if (validParams()) return submitTask(byId("btnTrain"),"/api/start_train",collectTrainPayload());
   }
   function startGenerate() {
-    if (!byId("genPrompt").value.trim()) {
+    if (readingReference) return showToast("请等参考图载入完成");
+    const reference = referencePayload();
+    if (reference && !reference.aspects.length) return showToast("请至少选择一项参考内容");
+    if (!reference && !byId("genPrompt").value.trim()) {
       byId("genPrompt").focus();
       return showToast("先写下画面描述，或选择一个示例");
     }
@@ -2116,7 +2242,7 @@
       if(word && !prompt.includes(word) && !words.includes(word)) words.push(word);
     }
     return submitTask(byId("btnGen"),"/api/generate",{
-      prompt:[...words,prompt].join(", "),loras,
+      prompt:[...words,prompt].filter(Boolean).join(", "),loras,reference,
       aspect:byId("genAspect").value,num_images:Number(byId("genNumImages").value),seed:byId("genSeed").value ? Number(byId("genSeed").value) : null
     });
   }
@@ -2314,6 +2440,7 @@
         renderTomlPreview();
       }
       renderImages(data.images || []);
+      renderStudioResults(data);
       renderFiles(data);
       const t = data.train || {}, g = data.generate || {};
       setText("trainMsg",t.message || "等待开始训练");
@@ -2338,6 +2465,7 @@
     } finally { if (id===refreshId) isRefreshing = false; }
   }
 
+  bindStudio();
   addAdapter("character");
   renderTomlPreview();
   refreshStatus(true);
