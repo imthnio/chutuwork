@@ -48,6 +48,8 @@ detect_best_network() {
       "https://mirror.ghproxy.com/"
       "https://ghproxy.net/"
       "https://gh.llkk.cc/"
+      "https://ghproxy.cc/"
+      "https://gh.jasonzeng.dev/"
     )
     for m in "${mirrors[@]}"; do
       local test_url="${m}https://raw.githubusercontent.com/wochenlong/lora-scripts-next/main/VERSION"
@@ -159,7 +161,7 @@ gh_url() {
   fi
 }
 
-# 极速 git clone（自动优先镜像并在失败时回退）
+# 极速 git clone（自动优先镜像，失败时自动轮询所有备用镜像）
 fast_git_clone() {
   local repo_url="$1"
   local target_dir="$2"
@@ -173,8 +175,28 @@ fast_git_clone() {
     return 0
   fi
 
+  local fallback_mirrors=(
+    "https://ghfast.top/"
+    "https://gh-proxy.com/"
+    "https://mirror.ghproxy.com/"
+    "https://ghproxy.net/"
+    "https://gh.llkk.cc/"
+    "https://ghproxy.cc/"
+    "https://gh.jasonzeng.dev/"
+  )
+  for m in "${fallback_mirrors[@]}"; do
+    local try_url="${m}${repo_url}"
+    [[ "$try_url" == "$primary_url" ]] && continue
+    echo "[Git] 切换备用镜像重试: $try_url"
+    rm -rf "$target_dir"
+    if git clone "${extra_args[@]}" "$try_url" "$target_dir"; then
+      export GH_PREFIX="$m"
+      return 0
+    fi
+  done
+
   if [[ "$primary_url" != "$repo_url" ]]; then
-    echo "[Git] 镜像克隆失败，尝试直连官方源: $repo_url"
+    echo "[Git] 镜像均不可用，最后尝试直连官方源: $repo_url"
     rm -rf "$target_dir"
     git clone "${extra_args[@]}" "$repo_url" "$target_dir"
     return $?

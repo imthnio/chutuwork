@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 import uvicorn
@@ -89,12 +89,26 @@ class TrainPayload(BaseModel):
     vram_mode: str = "auto"  # auto | quality | low_vram
 
 
+class GeneratePayload(BaseModel):
+    prompt: str
+    negative_prompt: str = ""
+    lora_id: str = ""  # "" or "output:name.safetensors" or "uploaded:name.safetensors"
+    lora_strength: float = 0.85
+    aspect: str = "1024x1024"
+    num_images: int = 1
+    seed: int | None = None
+    steps: int = 0  # 0 = auto (8 for turbo, 24 for raw)
+    dit_mode: str = "auto"  # auto | turbo | raw
+
+
 class AppState:
     def __init__(self, repo_root: Path) -> None:
         self.repo_root = repo_root.resolve()
         self.models_dir = self.repo_root / "sd-models" / "krea2"
         self.datasets_root = self.repo_root / "data" / "krea2_easy"
         self.output_dir = self.repo_root / "output"
+        self.custom_loras_dir = self.repo_root / "loras_uploaded"
+        self.gen_output_dir = self.repo_root / "output_images"
         self.musubi_dir = self.repo_root / "extensions" / "musubi_tuner"
         self.musubi_python = Path(
             os.environ.get("MUSUBI_PYTHON")
@@ -102,10 +116,19 @@ class AppState:
         )
         self.datasets_root.mkdir(parents=True, exist_ok=True)
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.custom_loras_dir.mkdir(parents=True, exist_ok=True)
+        self.gen_output_dir.mkdir(parents=True, exist_ok=True)
 
         self.lock = threading.Lock()
         self.train_proc: subprocess.Popen | None = None
         self.download_proc: subprocess.Popen | None = None
+        self.gen_proc: subprocess.Popen | None = None
+
+        self.gen_status: dict[str, Any] = {
+            "state": "idle",  # idle | running | done | error | stopped
+            "message": "等待开始出图",
+            "logs": [],
+        }
 
         self.train_status: dict[str, Any] = {
             "state": "idle",  # idle | running | done | error | stopped
@@ -220,6 +243,55 @@ class AppState:
             })
         return results
 
+    def list_all_loras(self) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        for source, folder, tag in (
+            ("output", self.output_dir, "自训"),
+            ("uploaded", self.custom_loras_dir, "已上传"),
+        ):
+            if not folder.is_dir():
+                continue
+            for f in sorted(folder.glob("*.safetensors"), key=lambda x: x.stat().st_mtime, reverse=True):
+                items.append({
+                    "id": f"{source}:{f.name}",
+                    "source": source,
+                    "tag": tag,
+                    "name": f.name,
+                    "size_mb": round(f.stat().st_size / (1024 * 1024), 1),
+                    "path": str(f),
+                })
+        return items
+
+    def resolve_lora_path(self, lora_id: str) -> Path | None:
+        if not lora_id or ":" not in lora_id:
+            return None
+        source, name = lora_id.split(":", 1)
+        safe_name = Path(name).name
+        if source == "output":
+            p = self.output_dir / safe_name
+        elif source == "uploaded":
+            p = self.custom_loras_dir / safe_name
+        else:
+            return None
+        return p if p.is_file() else None
+
+    def list_gen_images(self) -> list[dict[str, Any]]:
+        imgs = []
+        if not self.gen_output_dir.is_dir():
+            return imgs
+        files = [
+            f for f in self.gen_output_dir.iterdir()
+            if f.is_file() and f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+        ]
+        for f in sorted(files, key=lambda x: x.stat().st_mtime, reverse=True)[:40]:
+            imgs.append({
+                "name": f.name,
+                "url": f"/api/gen_images/{f.name}",
+                "download_url": f"/api/download_gen_image/{f.name}",
+                "mtime": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(f.stat().st_mtime)),
+            })
+        return imgs
+
 
 def create_app(repo_root: Path) -> FastAPI:
     app = FastAPI(title="Krea 2 LoRA 小白训练助手")
@@ -237,13 +309,18 @@ def create_app(repo_root: Path) -> FastAPI:
             train["logs"] = list(state.train_status["logs"][-80:])
             dl = dict(state.download_status)
             dl["logs"] = list(state.download_status["logs"][-40:])
+            gen = dict(state.gen_status)
+            gen["logs"] = list(state.gen_status["logs"][-50:])
         return JSONResponse({
             "hardware": state.hardware_info(),
             "models": state.check_models(),
             "train": train,
             "download": dl,
+            "generate": gen,
             "images": state.list_images(project),
             "outputs": state.list_outputs(),
+            "loras": state.list_all_loras(),
+            "gen_images": state.list_gen_images(),
             "presets": PRESETS,
         })
 
@@ -580,6 +657,182 @@ num_repeats = {preset["num_repeats"]}
         target = state.output_dir / Path(filename).name
         if not target.is_file():
             raise HTTPException(status_code=404, detail="文件不存在")
+        return FileResponse(target, filename=target.name, media_type="application/octet-stream")
+
+    @app.post("/api/upload_lora")
+    async def upload_lora(request: Request, filename: str = "custom_lora.safetensors") -> JSONResponse:
+        safe_name = Path(filename).name
+        if not safe_name.lower().endswith(".safetensors"):
+            raise HTTPException(status_code=400, detail="请上传 .safetensors 格式的 LoRA 文件")
+        target = state.custom_loras_dir / safe_name
+        written = 0
+        with target.open("wb") as f:
+            async for chunk in request.stream():
+                if chunk:
+                    f.write(chunk)
+                    written += len(chunk)
+        if written < 1024:
+            target.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail="上传的文件为空或已损坏")
+        return JSONResponse({"ok": True, "id": f"uploaded:{safe_name}", "size_mb": round(written / (1024 * 1024), 1)})
+
+    @app.delete("/api/loras/{source}/{filename}")
+    def delete_lora(source: str, filename: str) -> JSONResponse:
+        if source != "uploaded":
+            raise HTTPException(status_code=400, detail="仅支持删除手动上传的 LoRA")
+        target = state.custom_loras_dir / Path(filename).name
+        if target.is_file():
+            target.unlink()
+        return JSONResponse({"ok": True})
+
+    @app.post("/api/generate")
+    def generate_images(payload: GeneratePayload) -> JSONResponse:
+        prompt = (payload.prompt or "").strip()
+        if not prompt:
+            raise HTTPException(status_code=400, detail="请输入画面描述（提示词）")
+
+        with state.lock:
+            if state.gen_proc and state.gen_proc.poll() is None:
+                raise HTTPException(status_code=400, detail="正在出图中，请稍等片刻")
+            if state.train_proc and state.train_proc.poll() is None:
+                raise HTTPException(status_code=400, detail="当前正在训练 LoRA，请等训练完成后再出图")
+
+        models = state.check_models()
+        if not models["ready"]:
+            raise HTTPException(status_code=400, detail="Krea 2 底模尚未下载完整，请先点击上方【一键极速下载缺失模型】")
+
+        if not state.musubi_python.is_file():
+            raise HTTPException(status_code=500, detail=f"未找到推理环境: {state.musubi_python}")
+
+        # 选择 DiT (支持 Turbo 与 Raw)
+        turbo_bf16 = state.models_dir / "krea2_turbo_bf16.safetensors"
+        turbo_fp8 = state.models_dir / "krea2_turbo_fp8_scaled.safetensors"
+        hw = state.hardware_info()
+        low_vram = int(hw.get("vram_mb", 24576)) < 30000
+
+        is_turbo = False
+        if payload.dit_mode == "turbo" and (turbo_bf16.is_file() or turbo_fp8.is_file()):
+            dit_path = str(turbo_fp8 if (low_vram and turbo_fp8.is_file()) or not turbo_bf16.is_file() else turbo_bf16)
+            is_turbo = True
+        elif payload.dit_mode == "auto" and (turbo_bf16.is_file() or turbo_fp8.is_file()):
+            dit_path = str(turbo_fp8 if (low_vram and turbo_fp8.is_file()) or not turbo_bf16.is_file() else turbo_bf16)
+            is_turbo = True
+        else:
+            dit_path = models["dit_fp8"]["path"] if (low_vram and models["dit_fp8"]["exists"]) or not models["dit_bf16"]["exists"] else models["dit_bf16"]["path"]
+
+        try:
+            w_str, h_str = payload.aspect.lower().split("x", 1)
+            width, height = int(w_str), int(h_str)
+        except Exception:
+            width, height = 1024, 1024
+
+        steps = payload.steps if payload.steps > 0 else (8 if is_turbo else 24)
+        guidance = 1.0 if is_turbo else 4.5
+        num_images = max(1, min(4, int(payload.num_images)))
+
+        gen_script = state.musubi_dir / "src" / "musubi_tuner" / "krea2_generate_image.py"
+        cmd = [
+            str(state.musubi_python),
+            str(gen_script),
+            prompt,
+            "--dit", dit_path,
+            "--vae", models["vae"]["path"],
+            "--text_encoder", models["text_encoder"]["path"],
+            "--width", str(width),
+            "--height", str(height),
+            "--steps", str(steps),
+            "--guidance_scale", str(guidance),
+            "--num-images", str(num_images),
+            "--save_path", str(state.gen_output_dir),
+        ]
+        if payload.negative_prompt.strip() and guidance > 1.0:
+            cmd.extend(["--negative_prompt", payload.negative_prompt.strip()])
+        if payload.seed is not None:
+            cmd.extend(["--seed", str(payload.seed)])
+        if low_vram or "fp8" in Path(dit_path).name:
+            cmd.append("--fp8_scaled")
+        if low_vram:
+            cmd.extend(["--blocks_to_swap", "12", "--text_encoder_cpu"])
+
+        lora_path = state.resolve_lora_path(payload.lora_id)
+        if lora_path:
+            cmd.extend(["--lora_weight", str(lora_path), "--lora_multiplier", str(payload.lora_strength)])
+
+        with state.lock:
+            state.gen_status = {
+                "state": "running",
+                "message": f"正在出图（{width}x{height}, {steps}步" + (f", LoRA={lora_path.name}" if lora_path else "") + "）...",
+                "logs": [f"[出图] DiT={Path(dit_path).name}, 步数={steps}, CFG={guidance}"],
+            }
+
+        def _gen_worker() -> None:
+            env = os.environ.copy()
+            env["PYTHONUTF8"] = "1"
+            env["PYTHONPATH"] = str(state.musubi_dir / "src")
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    cwd=str(state.musubi_dir),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=env,
+                    start_new_session=True,
+                )
+                with state.lock:
+                    state.gen_proc = proc
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    clean = line.rstrip("\n")
+                    if clean:
+                        with state.lock:
+                            state.gen_status["logs"].append(clean)
+                            state.gen_status["logs"] = state.gen_status["logs"][-200:]
+                rc = proc.wait()
+                with state.lock:
+                    if state.gen_status["state"] == "stopped":
+                        return
+                    if rc == 0:
+                        state.gen_status["state"] = "done"
+                        state.gen_status["message"] = "🎨 出图完成！点击下方图片可放大或下载"
+                    else:
+                        state.gen_status["state"] = "error"
+                        state.gen_status["message"] = f"出图失败 (exit={rc})，请查看日志"
+            except Exception as exc:
+                with state.lock:
+                    state.gen_status["state"] = "error"
+                    state.gen_status["message"] = f"出图异常: {exc}"
+
+        threading.Thread(target=_gen_worker, daemon=True).start()
+        return JSONResponse({"ok": True})
+
+    @app.post("/api/stop_generate")
+    def stop_generate() -> JSONResponse:
+        with state.lock:
+            state.gen_status["state"] = "stopped"
+            state.gen_status["message"] = "已停止出图"
+            proc = state.gen_proc
+        if proc and proc.poll() is None:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except Exception:
+                proc.terminate()
+        return JSONResponse({"ok": True})
+
+    @app.get("/api/gen_images/{filename}")
+    def get_gen_image(filename: str) -> FileResponse:
+        target = state.gen_output_dir / Path(filename).name
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="图片不存在")
+        return FileResponse(target)
+
+    @app.get("/api/download_gen_image/{filename}")
+    def download_gen_image(filename: str) -> FileResponse:
+        target = state.gen_output_dir / Path(filename).name
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="图片不存在")
         return FileResponse(target, filename=target.name, media_type="application/octet-stream")
 
     return app

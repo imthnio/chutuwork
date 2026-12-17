@@ -12,7 +12,7 @@ if [[ ! -f "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/script
   if [[ -f /etc/network_turbo ]]; then source /etc/network_turbo || true; fi
   REPO_HTTPS="https://github.com/imthnio/krea2xunlian.git"
   if ! curl -fsSL --connect-timeout 3 "https://github.com" >/dev/null 2>&1; then
-    for m in "https://ghfast.top/" "https://gh-proxy.com/" "https://mirror.ghproxy.com/"; do
+    for m in "https://ghfast.top/" "https://gh-proxy.com/" "https://mirror.ghproxy.com/" "https://ghproxy.net/" "https://gh.llkk.cc/" "https://ghproxy.cc/"; do
       if curl -fsSL --connect-timeout 3 "${m}${REPO_HTTPS}" >/dev/null 2>&1; then
         REPO_HTTPS="${m}${REPO_HTTPS}"
         break

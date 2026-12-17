@@ -133,6 +133,39 @@
       border-radius: 10px; margin-top: 8px;
     }
     details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
+    .tabs { display: flex; gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      flex: 1; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); font-size: 15px; font-weight: 700;
+      cursor: pointer; transition: .15s ease;
+    }
+    .tab-btn.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+    textarea {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 14px; outline: none;
+      resize: vertical; min-height: 84px; font-family: inherit;
+    }
+    textarea:focus { border-color: var(--primary); }
+    .pill {
+      display: inline-block; font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+      cursor: pointer; margin: 6px 6px 0 0;
+    }
+    .pill:hover { border-color: var(--primary); color: var(--text); }
+    .gallery {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px; margin-top: 12px;
+    }
+    .gal-item {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    }
+    .gal-item img { width: 100%; height: 240px; object-fit: cover; display: block; cursor: pointer; }
+    .gal-foot {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 10px; font-size: 12px; color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -161,6 +194,14 @@
       <div class="log-box" id="dlLogs"></div>
     </div>
   </section>
+
+  <!-- 模式切换栏 -->
+  <div class="tabs">
+    <button class="tab-btn active" id="tabBtnTrain" onclick="switchTab('train')">🔥 训练 LoRA（三步小白模式）</button>
+    <button class="tab-btn" id="tabBtnGen" onclick="switchTab('gen')">🎨 一键出图（生图 + 上传 LoRA）</button>
+  </div>
+
+  <div id="paneTrain">
 
   <!-- 第 1 步：上传图片 -->
   <section class="card">
@@ -267,12 +308,157 @@
       <div id="outputList"><div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div></div>
     </div>
   </section>
+  </div><!-- /paneTrain -->
+
+  <!-- 一键出图面板 -->
+  <div id="paneGen" style="display:none;">
+    <section class="card">
+      <div class="card-title">
+        <span><span class="step-num">1</span>选择或上传你的 LoRA 模型（可选）</span>
+        <div>
+          <input type="file" id="loraFileInput" accept=".safetensors" style="display:none" onchange="uploadCustomLora(this.files[0])" />
+          <button class="btn btn-ghost" onclick="document.getElementById('loraFileInput').click()">📤 上传自己的 LoRA (.safetensors)</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label>选择要使用的 LoRA（包含你刚训练的 &amp; 手动上传的）</label>
+          <select id="genLoraSelect">
+            <option value="">不使用 LoRA（纯底模生图）</option>
+          </select>
+        </div>
+        <div>
+          <label>LoRA 强度：<span id="loraStrengthVal">0.85</span>（推荐 0.7 ~ 1.0）</label>
+          <input type="range" id="loraStrength" min="0.1" max="1.5" step="0.05" value="0.85"
+            oninput="document.getElementById('loraStrengthVal').textContent=this.value" style="width:100%; margin-top:10px;" />
+        </div>
+      </div>
+      <div id="loraUploadMsg" style="font-size:12px; color:#fcd34d; margin-top:6px;"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span><span class="step-num">2</span>输入画面描述 &amp; 一键出图</span>
+      </div>
+      <label>你想画什么？（如果选了 LoRA，记得把触发词写进去！）</label>
+      <textarea id="genPrompt" placeholder="例如：sks_krea, a cinematic portrait of a girl in golden hour sunlight, ultra detailed, 8k"></textarea>
+      <div>
+        <span class="pill" onclick="fillPrompt('a cute cat sitting on a sunlit windowsill, warm cozy photography, ultra detailed')">🐱 阳光窗台小猫</span>
+        <span class="pill" onclick="fillPrompt('cinematic portrait of a young woman in rain with neon reflections, cyberpunk city night, 8k')">🌃 赛博霓虹人像</span>
+        <span class="pill" onclick="fillPrompt('watercolor illustration of a quiet mountain village in autumn, soft pastel colors')">🎨 秋日水彩插画</span>
+      </div>
+
+      <div class="grid-3" style="margin-top:14px;">
+        <div>
+          <label>画幅比例</label>
+          <select id="genAspect">
+            <option value="1024x1024" selected>1:1 正方形 (1024×1024)</option>
+            <option value="896x1152">3:4 竖图/人像 (896×1152)</option>
+            <option value="1152x896">4:3 横图 (1152×896)</option>
+            <option value="768x1344">9:16 手机壁纸 (768×1344)</option>
+            <option value="1344x768">16:9 宽屏壁纸 (1344×768)</option>
+          </select>
+        </div>
+        <div>
+          <label>生成张数</label>
+          <select id="genNumImages">
+            <option value="1" selected>1 张</option>
+            <option value="2">2 张</option>
+            <option value="4">4 张</option>
+          </select>
+        </div>
+        <div>
+          <label>随机种子（留空则每次随机）</label>
+          <input type="number" id="genSeed" placeholder="留空自动随机" />
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()">🎨 一键出图</button>
+        <button class="btn btn-danger" id="btnStopGen" onclick="stopGenerate()" style="display:none; min-width:120px;">⏹️ 停止</button>
+      </div>
+
+      <div style="margin-top:12px;">
+        <div style="font-size:13px;" id="genMsg">等待开始出图</div>
+        <details>
+          <summary>📜 查看出图日志</summary>
+          <div class="log-box" id="genLogs" style="margin-top:8px;">暂无日志</div>
+        </details>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span>🖼️ 出图画廊（点击图片可看大图 / 下载）</span></div>
+      <div class="gallery" id="genGallery"><div style="font-size:13px; color:var(--muted);">暂无生成图片</div></div>
+    </section>
+  </div>
 </div>
 
 <script>
   let currentPreset = "character";
   const presetEpochs = { character: 14, style: 16, object: 12 };
   document.getElementById("proLink").href = `${location.protocol}//${location.hostname}:6007`;
+
+  function switchTab(tab) {
+    const isTrain = tab === "train";
+    document.getElementById("paneTrain").style.display = isTrain ? "block" : "none";
+    document.getElementById("paneGen").style.display = isTrain ? "none" : "block";
+    document.getElementById("tabBtnTrain").classList.toggle("active", isTrain);
+    document.getElementById("tabBtnGen").classList.toggle("active", !isTrain);
+  }
+
+  function fillPrompt(txt) {
+    document.getElementById("genPrompt").value = txt;
+  }
+
+  async function uploadCustomLora(file) {
+    if (!file) return;
+    const msg = document.getElementById("loraUploadMsg");
+    msg.textContent = `正在上传 ${file.name} (${(file.size / 1048576).toFixed(1)} MB)...`;
+    try {
+      const resp = await fetch(`/api/upload_lora?filename=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: file
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        msg.textContent = `上传失败：${data.detail || "未知错误"}`;
+        return;
+      }
+      msg.textContent = `✅ 已上传 ${file.name} (${data.size_mb} MB)，已自动选中！`;
+      await refreshStatus();
+      document.getElementById("genLoraSelect").value = data.id;
+    } catch (e) {
+      msg.textContent = `上传异常：${e}`;
+    }
+  }
+
+  async function startGenerate() {
+    const seedVal = document.getElementById("genSeed").value.trim();
+    const resp = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: document.getElementById("genPrompt").value,
+        lora_id: document.getElementById("genLoraSelect").value,
+        lora_strength: parseFloat(document.getElementById("loraStrength").value || "0.85"),
+        aspect: document.getElementById("genAspect").value,
+        num_images: parseInt(document.getElementById("genNumImages").value || "1", 10),
+        seed: seedVal ? parseInt(seedVal, 10) : null
+      })
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: "出图启动失败" }));
+      alert(err.detail || "出图启动失败");
+    }
+    refreshStatus();
+  }
+
+  async function stopGenerate() {
+    await fetch("/api/stop_generate", { method: "POST" });
+    refreshStatus();
+  }
 
   function selectPreset(p) {
     currentPreset = p;
@@ -459,6 +645,40 @@
           <a class="btn btn-ok" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载到本地</a>
         </div>
       `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div>`;
+
+      // 出图 LoRA 下拉列表
+      const sel = document.getElementById("genLoraSelect");
+      const prevVal = sel.value;
+      const loras = data.loras || [];
+      const opts = [`<option value="">不使用 LoRA（纯底模生图）</option>`].concat(
+        loras.map(l => `<option value="${l.id}">[${l.tag}] ${l.name} (${l.size_mb} MB)</option>`)
+      );
+      if (sel.innerHTML !== opts.join("")) {
+        sel.innerHTML = opts.join("");
+        if (prevVal) sel.value = prevVal;
+      }
+
+      // 出图状态
+      const g = data.generate || {};
+      const gRunning = g.state === "running";
+      document.getElementById("btnGen").disabled = gRunning;
+      document.getElementById("btnStopGen").style.display = gRunning ? "inline-flex" : "none";
+      document.getElementById("genMsg").textContent = g.message || "";
+      if (g.logs && g.logs.length) {
+        document.getElementById("genLogs").textContent = g.logs.join("\n");
+      }
+
+      // 出图画廊
+      const gImgs = data.gen_images || [];
+      document.getElementById("genGallery").innerHTML = gImgs.length ? gImgs.map(im => `
+        <div class="gal-item">
+          <a href="${im.url}" target="_blank"><img src="${im.url}" loading="lazy" /></a>
+          <div class="gal-foot">
+            <span>${im.mtime}</span>
+            <a class="btn btn-ok" style="padding:4px 10px;font-size:12px;" href="${im.download_url}">📥 下载</a>
+          </div>
+        </div>
+      `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无生成图片，输入描述后点击「一键出图」吧！</div>`;
     } catch (e) {
       console.error(e);
     }
