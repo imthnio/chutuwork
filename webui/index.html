@@ -145,7 +145,29 @@
     .log-box:empty:before {content:"任务开始后，这里会显示运行记录。"}
     .check-item {padding:9px 12px;border-radius:8px;margin-top:8px;font-size:13px;background:#ecfaf6;color:var(--ok)}
     .check-item.error {background:#fff3f4;color:var(--danger)}
-    .model-row {font-size:13px;margin:10px 0}
+    /* Lucian #472 · 磁盘已用比例与剩余容量 */
+    .storage,.turbo-info {padding:12px 14px;border-radius:12px;background:#f6f5ff}
+    .storage+.storage {margin-top:8px}
+    .storage .line,.resource-heading {justify-content:space-between;gap:4px 10px}
+    .storage b {font-size:20px;letter-spacing:-.03em;color:var(--primary-hover)}
+    .storage progress {height:8px;background:#e5e2fa;margin:8px 0 6px}
+    .storage p {font-size:12px;margin-top:5px}
+    .storage.low {background:#fff7ed}
+    .storage.low progress,.storage.low b,.caution {color:var(--warn)}
+    .resource-heading {margin:16px 0 10px}
+    .resource-stats {font-size:13px;gap:7px;grid-template-columns: minmax(0,auto) 1fr}
+    .resource-stats dd {font-variant-numeric:tabular-nums}
+    .turbo-info {margin-top:14px;background:var(--surface)}
+    .turbo-info label:not([hidden]) + p {margin-top:5px}
+    #turboNote:not(.caution) {color:var(--sub)}
+    #modelCard p {text-wrap:pretty}
+    .model-row {font-size:13px;margin:10px 0;flex-wrap:wrap;gap:2px 6px}
+    .model-row b {font-weight:550;margin-left:auto}
+    .model-row small {font-size:12px;margin-right:6px}
+    @media(max-width:380px) {
+      .resource-stats {font-size:12px;grid-template-columns:1fr;gap:2px}
+      .resource-stats dd {text-align:left;margin-bottom:4px}
+    }
     #modelDetails .line,#dlBox,#verBadge,#presetModal .btn-soft {margin-top:14px}
     #modelDetails .line .btn {flex:auto}
     #paneGen {grid-template-columns:minmax(370px,1fr) 1.85fr}
@@ -650,13 +672,22 @@
       <div id="environmentSlot">
         <section id="modelCard">
           <div class="card-title"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span id="modelBadge" class="badge">检测中</span></div>
-          <strong id="gpuBadge">正在检测显卡…</strong>
+          <div id="disks">正在读取磁盘空间…</div>
+          <div class="line resource-heading"><strong id="gpuBadge">正在检测显卡…</strong><small id="gpuLoad"></small></div>
+          <dl class="resource-stats">
+            <dt>显存可用 / 总量</dt><dd id="gpuFree">检测中</dd>
+            <dt title="可用量包含系统可回收的文件缓存">内存可用 / 总量</dt><dd id="ramFree">检测中</dd>
+            <dt>CPU 配额</dt><dd id="cpuCores">检测中</dd>
+          </dl>
           <p id="gpuHelp"></p>
           <details id="modelDetails">
             <summary>模型检查与下载</summary>
-            <p>训练需要主底模、文本编码器、分词器和 VAE。已就绪的文件会跳过。</p>
+            <p>公盘模型只显示文件大小，不占个人盘。已就绪的文件会跳过。</p>
             <div id="modelList"></div>
-            <label class="chk-label"><input type="checkbox" id="includeTurbo"> 同时下载 Turbo（可选，约 25 GB，能加快出图）</label>
+            <div class="turbo-info">
+              <label class="chk-label" hidden><input type="checkbox" id="includeTurbo" aria-describedby="turboNote"> 同时下载 Turbo（可选，可加快出图）</label>
+              <p id="turboNote"></p>
+            </div>
             <div class="line">
               <button class="btn btn-primary" id="btnDownloadModels" onclick="startDownloadModels()">下载缺失模型</button>
               <button class="btn" onclick="refreshStatus(true)"><svg><use href="#refresh"/></svg>重新检测</button>
@@ -777,6 +808,7 @@
   <details><summary>选哪个目标？需要改参数吗？</summary>想认出这只猫选「人物角色」，学整套插画的笔触选「艺术风格」，学猫玩具的外形选「商品物件」。先用默认参数，切换目标会重设轮数、学习率等参数。每一轮是把整组图片学一次。</details>
   <details><summary>为什么暂时不能开始？</summary>点「训练前检查」查看原因。缺底模就在「运行环境」里补齐，Turbo 可以跳过。训练、生成和下载底模一次只能运行一项。显存不足可在进阶参数中把分辨率降到 768，批量大小设为 1。</details>
   <details><summary>怎么用成品？</summary>训练完成后在「图像生成」选择保存的模型，输入 sks_cat, sitting in a garden。固定随机种子后可以对比不同轮次的成品。若总是重复原图，试试较早保存的版本或降低 LoRA 强度。</details>
+  <details><summary>公盘模型为什么比我的剩余空间还大？</summary>公盘是平台提供的共享存储。标为「公盘」的模型只在实例里建立链接，列表显示的是文件大小，不会从个人盘再扣一次。标为「个人盘」的文件占用你自己的空间。训练图、缓存、成品和生成图片仍需个人盘空间。可用内存包括估计能回收的文件缓存。</details>
   <details><summary>传输时间怎么算？</summary>按最近的传输速度估算，网速波动时数字也会变化。图片按原文件大小统计。底模逐个下载，全部剩余时间还会计入后续缺失文件的估计大小。未收到总大小时只显示已传数据。上传和成品下载时请保持网页打开。</details>
 </dialog>
 <dialog id="question">
@@ -1819,20 +1851,87 @@
     }
   }
 
+  const gib = bytes => (bytes / 1024**3).toFixed(2) + " GiB";
+  const diskRoles = {models:"模型下载",dataset:"训练图片",outputs:"训练成品",generated:"生成图片",uploads:"上传的 LoRA"};
+  function diskPanel(disk) {
+    const roles = disk.roles.filter(r => r !== "system").map(r => diskRoles[r]);
+    const label = disk.system ? "系统盘" : roles.join("、") + "所在盘";
+    const uses = roles.length === 5 ? "本地模型、训练图片、成品和出图共用此盘。" : roles.join("、") + "使用此盘。";
+    if (!disk.total || !Number.isFinite(disk.free)) {
+      return `<div class="storage"><b>${label}</b><p>暂时无法读取可用空间，请检查挂载。</p></div>`;
+    }
+    const used = Math.round(100 * (1 - disk.free/disk.total));
+    const low = disk.free < 5*1024**3 || disk.free/disk.total < .1;
+    return `<div class="storage${low ? " low" : ""}">
+      <div class="line"><strong>${label}可用空间</strong><b>${gib(disk.free)}</b></div>
+      <progress aria-label="${label}已用比例" max="100" value="${used}"></progress>
+      <div class="line"><small>已用 ${used}%</small><small>总计 ${gib(disk.total)}</small></div>
+      ${disk.system && roles.length ? "<p>" + uses + "</p>" : ""}
+      ${low ? "<p class='caution'>空间紧张，下载或训练前请先备份并清理文件。</p>" : ""}
+    </div>`;
+  }
+
+  function renderResources(resources, hw) {
+    const {gpu, memory, cpu_cores: cores, disks=[]} = resources;
+    byId("disks").innerHTML = disks.map(diskPanel).join("");
+    setText("gpuBadge",(gpu?.name || hw.gpu_name || "未检测到显卡") + (!gpu && hw.vram_mb ? " · " + gib(hw.vram_mb * 1024**2) : ""));
+    setText("gpuLoad",gpu?.load != null ? "GPU 使用率 " + gpu.load + "%" : "");
+    setText("cpuCores",cores ? Number(cores.toFixed(2)) + " 核" : "暂不可用");
+    const freeOfTotal = r => r?.total && Number.isFinite(r.free)
+      ? gib(r.free) + " / " + gib(r.total) : "暂时无法读取";
+    setText("gpuFree",freeOfTotal(gpu));
+    setText("ramFree",freeOfTotal(memory));
+    setText("gpuHelp",gpu ? "" : hw.vram_mb ? "实时显存暂不可用，请稍后重新检测。" : "请检查训练机是否启用了 GPU。");
+  }
+
+  function renderTurbo(item, disks, running) {
+    const check = byId("includeTurbo");
+    const note = byId("turboNote");
+    const target = disks.find(d => d.roles.includes("models"));
+    const free = target?.free;
+    const disk = target?.system ? "系统盘" : "模型所在盘";
+    const source = item?.storage;
+    const available = source === "public_available";
+    const blocked = source === "broken_link" || source === "unknown";
+    check.parentElement.hidden = !!item?.exists || available || blocked;
+    check.disabled = running || check.parentElement.hidden;
+    if (check.parentElement.hidden) check.checked = false;
+    note.classList.remove("caution");
+    if (source === "public") {
+      note.textContent = "Turbo 已引用 AutoDL 公盘文件，不占个人盘空间。出图时会自动使用，无需下载。";
+    } else if (source === "local" && item?.exists) {
+      note.textContent = "Turbo 已保存在个人盘，占用约 " + item.size_gb + " GiB，无需重复下载。";
+    } else if (available) {
+      note.textContent = "公盘有可用的 Turbo。点击「下载缺失模型」将直接引用公盘文件，不占个人盘空间。";
+    } else if (blocked || item?.exists) {
+      note.textContent = "无法确认 Turbo 文件来源，请检查模型链接和挂载后重新检测。";
+      note.classList.add("caution");
+    } else {
+      const remaining = Number.isFinite(free) ? disk + "当前可用 " + gib(free) + "。" : "暂时无法读取磁盘空间。";
+      const insufficient = Number.isFinite(free) && free < 24.48 * 1024**3 && !item?.downloading;
+      note.textContent = "没有可直接引用的公盘文件。下载到个人盘后约占 25 GiB。" + remaining +
+        (insufficient ? "空间可能不足，建议先不选 Turbo。" : "不选也能训练和出图。");
+      note.classList.toggle("caution",insufficient);
+    }
+  }
+
   function renderModels(data) {
     const m = data.models || {}, hw = data.hardware || {};
     const dl = data.download || {};
     const missing = !m.ready;
-    setText("gpuBadge", (hw.gpu_name || "等待检测显卡") + (hw.vram_gb ? " · " + hw.vram_gb + " GB" : ""));
-    setText("gpuHelp",hw.vram_mb ? "默认自动选择显存策略，可在进阶参数中更改。" : "未检测到显卡，请检查训练机是否启用了 GPU。");
+    renderResources(data.resources || {}, hw);
+    renderTurbo(m.turbo_bf16, data.resources?.disks || [], dl.state === "running");
     setText("modelBadge",dl.state==="running" ? "下载中" : missing ? "缺少底模" : "底模已就绪");
     byId("modelBadge").className = "badge " + (missing ? "warn" : "ok");
     if ((missing && lastStatusData?.models?.ready !== false) || (dl.state==="error" && lastStatusData?.download?.state!=="error")) byId("modelDetails").open = true;
-    const items = [["主底模 · Krea 2 BF16",m.dit_bf16],["文本编码器 · Qwen3-VL",m.text_encoder],["图像编解码器 · VAE",m.vae],["分词器",{exists:m.tokenizer_ready}],["Turbo 出图模型（可选）",m.turbo_bf16]];
+    const items = [["主底模 · Krea 2 BF16",m.dit_bf16],["文本编码器 · Qwen3-VL",m.text_encoder],["图像编解码器 · VAE",m.vae],["分词器",{exists:m.tokenizer_ready,storage:m.tokenizer_storage}],["Turbo 出图模型（可选）",m.turbo_bf16]];
     byId("modelList").innerHTML = items.map(([name,item]) => {
       const ok = item?.exists;
-      const desc = ok ? (item.size_gb ? item.size_gb + " GB" : "已就绪") : item?.downloading ? "部分文件" : "未下载";
-      return `<div class="model-row"><span>${name}</span><b style="color:var(--${ok ? "ok" : "warn"})">${escapeHtml(desc)}</b></div>`;
+      const source = {public:"公盘", local:"个人盘"}[item?.storage] || "";
+      const desc = ok ? (item.size_gb ? item.size_gb + " GiB" : "已就绪") :
+        item?.storage === "public_available" ? "公盘可用" : item?.storage === "broken_link" ? "链接失效" :
+        item?.downloading ? "部分文件" : "未下载";
+      return `<div class="model-row"><span>${name}</span><b style="color:var(--${ok ? "ok" : "warn"})"><small>${source}</small>${escapeHtml(desc)}</b></div>`;
     }).join("");
     byId("dlBox").hidden = !dl.state || dl.state==="idle";
     setText("dlMsg",dl.state==="running" ? "正在准备模型，请查看传输任务" : dl.message || "");

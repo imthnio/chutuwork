@@ -32,15 +32,25 @@ from pydantic import BaseModel
 
 if TYPE_CHECKING or __package__:
     from .check_files import complete
+    from .resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from .transfers import ModelTransfer
 else:
     from check_files import complete
+    from resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from transfers import ModelTransfer
 
 
 logger = logging.getLogger(__name__)
 UI_DIR = Path(__file__).resolve().parent
 ALLOWED_IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+PUBLIC_ROOT = Path("/.autodl-model/data")
+# Keep these sources in sync with _link_autodl_models in download_models.sh.
+PUBLIC_MODELS = {
+    "krea2_raw_bf16.safetensors": "Krea-2-Raw/raw.safetensors",
+    "krea2_turbo_bf16.safetensors": "Krea-2-Turbo/turbo.safetensors",
+    "qwen3_vl_4b.safetensors": "Krea-2-Raw/text_encoder/model.safetensors",
+    "qwen_image_vae.safetensors": "Krea-2-Raw/vae/diffusion_pytorch_model.safetensors",
+}
 LORA_EXTS = {".safetensors"}
 MAX_LORA_BYTES = 2 * 1024**3
 MAX_SINGLE_IMG_BYTES = 30 * 1024 * 1024  # 30 MB
@@ -75,6 +85,21 @@ PRESETS: dict[str, dict[str, Any]] = {
         "discrete_flow_shift": 2.5,
     },
 }
+
+
+def model_storage(path: Path, ready: bool, minimum: int) -> str:
+    """Distinguish mounted public weights from private files and other links."""
+    try:
+        if ready:
+            return "public" if path.resolve(strict=True).is_relative_to(PUBLIC_ROOT) else "local"
+        if path.is_symlink():
+            return "broken_link"
+        source = PUBLIC_MODELS.get(path.name)
+        if source and not path.exists() and complete(PUBLIC_ROOT / "krea" / source, minimum):
+            return "public_available"
+        return "download"
+    except (OSError, RuntimeError):
+        return "unknown"
 
 
 def safe_filename(raw_name: str, fallback: str = "file") -> str:
@@ -239,6 +264,7 @@ class GeneratePayload(BaseModel):
 class AppState:
     def __init__(self, repo_root: Path) -> None:
         self.repo_root = repo_root.resolve()
+        self.gpu_monitor = GpuMonitor()
         self.models_dir = self.repo_root / "sd-models" / "krea2"
         self.datasets_root = self.repo_root / "data" / "krea2_easy"
         self.output_dir = self.repo_root / "output"
@@ -394,18 +420,9 @@ class AppState:
             except (OSError, ValueError, TypeError):
                 logger.debug("硬件报告无效，改为实时检测", exc_info=True)
         # 实时回退检测
-        gpu_name, vram_mb = "未检测到 NVIDIA GPU", 0
-        try:
-            out = subprocess.check_output(
-                ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-                text=True,
-                timeout=3,
-            ).strip().splitlines()[0]
-            parts = [p.strip() for p in out.split(",")]
-            gpu_name = parts[0]
-            vram_mb = int(float(parts[1]))
-        except (OSError, IndexError, ValueError, subprocess.SubprocessError):
-            logger.debug("无法读取显卡信息", exc_info=True)
+        gpu = self.gpu_monitor.read()
+        gpu_name = gpu["name"] if gpu else "未检测到 NVIDIA GPU"
+        vram_mb = gpu["total"] // 1024**2 if gpu else 0
         vram_gb = round(vram_mb / 1024)
         return {
             "gpu_name": gpu_name,
@@ -425,7 +442,9 @@ class AppState:
         te = d / "qwen3_vl_4b.safetensors"
         vae = d / "qwen_image_vae.safetensors"
         tok_dir = d / "qwen3-vl-tokenizer"
-        tok_ok = all(complete(tok_dir / f) for f in ("tokenizer.json", "tokenizer_config.json"))
+        tokens = [tok_dir / name for name in ("tokenizer.json", "tokenizer_config.json")]
+        tok_ok = all(complete(path) for path in tokens)
+        token_sources = {model_storage(path, True, 1) for path in tokens} if tok_ok else set()
 
         def file_info(p: Path, minimum: int) -> dict[str, Any]:
             part = Path(f"{p}.part")
@@ -435,7 +454,8 @@ class AppState:
                 size_gb = round((p if ok or not part.exists() else part).stat().st_size / (1024**3), 2)
             except OSError:
                 size_gb = 0.0
-            return {"exists": ok, "downloading": downloading and not ok, "size_gb": size_gb, "path": str(p)}
+            return {"exists": ok, "downloading": downloading and not ok, "size_gb": size_gb,
+                    "storage": model_storage(p, ok, minimum), "path": str(p)}
 
         dit_bf16 = file_info(bf16, 10_000_000_000)
         dit_fp8 = file_info(fp8, 5_000_000_000)
@@ -455,6 +475,7 @@ class AppState:
             "text_encoder": te_info,
             "vae": vae_info,
             "tokenizer_ready": tok_ok,
+            "tokenizer_storage": next(iter(token_sources)) if len(token_sources) == 1 else None,
         }
 
     def sanitize_name(self, name: str) -> str:
@@ -784,10 +805,23 @@ def create_app(repo_root: Path) -> FastAPI:
             gen = dict(state.gen_status)
             gen["logs"] = list(state.gen_status["logs"][-50:])
         loras = state.list_all_loras()
+        hardware = state.hardware_info()
+        disks = disk_usage({
+            "models": state.models_dir, "dataset": state.datasets_root,
+            "outputs": state.output_dir, "generated": state.gen_output_dir,
+            "uploads": state.custom_loras_dir, "system": Path("/"),
+        })
+        # Keep the old field usable for clients without the resource panel.
+        free = disks[0]["free"]
+        hardware["disk_free_gb"] = round(free / 1024**3, 2) if free is not None else None
         return JSONResponse({
             "ui_version": state.ui_version(),
             "pro_port": state.pro_port(),
-            "hardware": state.hardware_info(),
+            "hardware": hardware,
+            "resources": {
+                "disks": disks, "memory": memory_usage(),
+                "gpu": state.gpu_monitor.read(), "cpu_cores": cpu_capacity(),
+            },
             "models": state.check_models(),
             "train": train,
             "download": dl,
