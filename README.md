@@ -28,7 +28,7 @@ bash install.sh --no-self-update --start
 curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
 ```
 
-已安装的实例在仓库内执行 `bash ~/krea2xunlian/install.sh --start` 即可更新。已有环境通过检查时只同步程序文件，旧版音频包与 PyTorch 不匹配时单独修正。存在本地修改、分支不同或无法快进合并时不会强制覆盖。更新后以页面顶部显示的提交号为准。
+已安装的实例在仓库内执行 `bash ~/krea2xunlian/install.sh --start` 即可更新。已有环境通过检查时只同步程序文件，旧版音频包与 PyTorch 不匹配时单独修正。存在本地修改、分支不同或无法快进合并时不会强制覆盖。更新后以「运行环境 → 模型检查与下载」中的提交号为准。
 
 | 可选参数 | 作用 |
 | --- | --- |
@@ -62,8 +62,10 @@ ssh -N -L 16006:127.0.0.1:16006 -L 16007:127.0.0.1:16007 -p SSH端口 用户名@
 
 1. 检查模型。缺少文件时点击网页的下载按钮。训练和推理都从 BF16 底模启动，省显存模式由 Musubi 在加载时动态量化。预量化的 Comfy FP8 文件可保留，不能代替此训练器要求的 BF16 底模。Turbo 用于出图和训练预览，可选装。
 2. 上传 PNG、JPEG、WebP 或 BMP 图片，每张不超过 30 MB。重名自动编号。批量打标默认只补触发词，勾选覆盖并确认后才替换已有描述。
-3. 选择预设，点击开训前体检。显存块交换范围为 0 到 26。开启 Turbo 训练预览时设为 0，预览图保存在 `output/sample`。
-4. 在成品管理中下载、重命名或删除文件。重复训练同一项目时新模型会自动加后缀。出图可使用自训或上传的 LoRA，单个上传文件不超过 2 GB。一次最多出 20 张，按种子逐张生成。
+3. 选择预设，点击「训练前检查」。显存块交换范围为 0 到 26。开启 Turbo 训练预览时设为 0，预览图保存在 `output/sample`。
+4. 在「文件管理」中下载、重命名或删除文件。重复训练同一项目时新模型会自动加后缀。出图可使用自训或上传的 LoRA，单个上传文件不超过 2 GB。一次最多出 20 张，按种子逐张生成。
+
+上传图片或 LoRA、补齐底模、下载成品或图片时，右下角的「传输任务」会显示进度、速度和预计剩余时间。点击标题可收起列表。浏览器上传和下载时请保持网页打开。图片按整批原文件大小统计，服务器保存校验成功后才标记完成。底模按当前文件显示进度，全部剩余时间还会计入后续缺失文件的估计大小。速度不稳定或总大小未知时，暂不显示倒计时。
 
 默认工作目录为 `~/lora-scripts-next`。若使用 `LORA_NEXT_ROOT`，安装和启动时应设置相同的值。训练图片和缓存位于 `data/krea2_easy`，自训成品位于 `output`，手动上传的 LoRA 位于 `loras_uploaded`，生成图片位于 `output_images`。关闭或退租实例前请另行备份这些数据。
 
@@ -80,3 +82,5 @@ bash tests/test_scripts.sh
 ```
 
 `install.sh` 负责安装和更新，`start.sh` 负责启动。`webui/` 包含网页、接口和 Musubi 适配代码。`scripts/` 提供网络探测与模型下载。原始镜像的历史资料见 [部署手册](Musubi_Krea2_部署手册.md)。
+
+训练台交互参考 [Lucian UX/UI Prompt](https://lucianlabs.dev/uxui-prompt/) 的分段导航、选项卡片、上传面板、表单反馈和对话框。

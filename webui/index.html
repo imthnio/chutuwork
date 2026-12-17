@@ -3,471 +3,395 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Krea 2 LoRA 小白一键训练台</title>
+  <title>Krea 2 Studio · LoRA 训练台</title>
   <style>
-    /* 采用 lucianLabs UX/UI Light 主题设计规范 (--ux-* tokens) */
+    /* Lucian UX/UI Prompt · #015 #032 #075 #083 #416 #424 #432–440 #454
+       https://lucianlabs.dev/uxui-prompt/ · MIT (c) 2026 Seokwoooo */
     :root {
-      color-scheme: light;
-      --ux-page: #F4F2EE;
-      --ux-surface: #FFFFFF;
-      --ux-surface-2: #F5F3EF;
-      --ux-surface-3: #EAE7E1;
-      --ux-ink: #16151B;
-      --ux-ink-2: #57535F;
-      --ux-ink-3: #8E8A97;
-      --ux-line: rgba(22, 21, 27, 0.09);
-      --ux-line-2: rgba(22, 21, 27, 0.17);
-      --ux-accent: #6A57F2;
-      --ux-accent-hover: #5844E6;
-      --ux-accent-soft: rgba(106, 87, 242, 0.10);
-      --ux-accent-ink: #FFFFFF;
-      --ux-pill-on: #16151B;
-      --ux-pill-on-ink: #F7F6F3;
-      --ux-mint: #119C72;
-      --ux-mint-soft: rgba(17, 156, 114, 0.10);
-      --ux-warn: #D6731E;
-      --ux-warn-soft: rgba(214, 115, 30, 0.10);
-      --ux-danger: #D93A55;
-      --ux-danger-soft: rgba(217, 58, 85, 0.10);
-      --ux-glass: rgba(255, 255, 255, 0.72);
-      --ux-shadow: 0 2px 12px rgba(40, 30, 80, 0.05), 0 1px 2px rgba(22, 21, 27, 0.04);
-      --ux-shadow-lg: 0 14px 36px rgba(40, 30, 80, 0.12);
-      --ux-grad: linear-gradient(120deg, #7B61FF, #3D8BFF 55%, #1FB89A);
-      --ux-ease: cubic-bezier(.2, .8, .2, 1);
-      --ux-spring: cubic-bezier(.34, 1.45, .64, 1);
-      /* 兼容别名 */
-      --text: var(--ux-ink);
-      --text-sub: var(--ux-ink-2);
-      --muted: var(--ux-ink-3);
-      --border: var(--ux-line);
-      --primary-hover: var(--ux-accent);
-      --warn: var(--ux-warn);
+      color-scheme:light;
+      --ink:#191824; --sub:#555465; --muted:#6b6a7c;
+      --border:#e4e3ec; --surface:#f6f6fa; --primary:#6955ec; --primary-hover:#5541d1;
+      --tint:#f0edff; --ok:#067956; --warn:#a9530b; --danger:#bd2949;
+      --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.34,1.45,.64,1);
+      --gap:clamp(16px,1.4vw,28px); --pad:clamp(20px,1.7vw,34px); --edge:clamp(24px,3vw,72px);
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", "Microsoft YaHei", "Segoe UI", sans-serif;
-      background: var(--ux-page);
-      color: var(--ux-ink);
-      line-height: 1.58;
-      font-size: 14px;
-      letter-spacing: -0.01em;
-      -webkit-font-smoothing: antialiased;
+    * {box-sizing:border-box;min-width:0}
+    [hidden] {display:none!important}
+    body {margin:0;background:#f5f5f9;color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    h1,h2,p,dl,dd,pre {margin:0}
+    h1 {font-size:clamp(24px,1.85vw,34px);letter-spacing:-.04em}
+    h2 {font-size:clamp(17px,1.17vw,21px);line-height:1.4;letter-spacing:-.02em}
+    p,small,.adv-desc,.meta {font-size:13px;font-weight:400;color:var(--muted)}
+    p:empty,.upload-hint:empty {display:none}
+    button,input,select,textarea {font:inherit;color:inherit}
+    button,a,summary,input[type=checkbox],input[type=range],select {cursor:pointer;-webkit-tap-highlight-color:transparent}
+    button,a {background:transparent;text-decoration:none;border:0;padding:0;transition:background .18s,color .18s,box-shadow .18s,transform .2s var(--spring),border-color .2s}
+    button:disabled {opacity:.55;cursor:not-allowed}
+    button:active:not(:disabled),a.btn:active {transform:scale(.975)}
+    :focus-visible {outline:3px solid #9a8cf9;outline-offset:3px}
+    svg:not([viewBox]),svg.icon {width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .btn,.plain,.tools,.line,.tool-bar,.brand,nav,nav button,header,.heading,.card-title,h2,.bulk-bar,.out-row,summary,.model-row,.chk-label {display:flex;align-items:center;gap:9px}
+    .line,.tool-bar,.bulk-bar,.out-row,.card-title,.tools {flex-wrap:wrap}
+    header,.heading,.card-title,.bulk-bar,.out-row,.model-row {justify-content:space-between}
+    header {display:grid;grid-template-columns:1fr auto 1fr;padding:15px var(--edge);background:white;border-bottom:1px solid var(--border)}
+    .brand {font-size:21px;font-weight:760;letter-spacing:-.055em;white-space:nowrap;gap:10px}
+    .brand span {font-weight:500;letter-spacing:-.04em;margin-left:-5px;color:var(--muted)}
+    nav {position:relative;padding:4px;gap:0;border-radius:14px;background:#f2f2f7;box-shadow:inset 0 0 0 1px #17132d08}
+    nav button {position:relative;justify-content:center;min-height:36px;padding:0 clamp(14px,1.65vw,34px);font-weight:550;gap:7px;white-space:nowrap;color:var(--sub);border-radius:10px}
+    nav button[aria-selected=true],nav button:hover,.plain,em,output {color:var(--primary-hover);font-style:normal}
+    #tabTrack {position:absolute;inset-block:4px;background:white;border-radius:10px;box-shadow:0 1px 3px #2018461a,0 4px 10px -6px #38257538;transition:left .35s var(--spring),width .35s var(--ease)}
+    nav small {font-size:11px;line-height:18px;padding:0 6px;border-radius:6px;background:#1613350e}
+    .tools {justify-content:flex-end}
+    header .tools {gap:18px}
+    .plain,.btn {display:inline-flex;font-weight:550;justify-content:center;gap:7px;line-height:1.35;white-space:nowrap}
+    .plain {min-height:32px;font-size:13px}
+    .plain:hover {color:#352098}
+    header .plain {color:var(--sub);font-size:14px}
+    a.btn {color:var(--ink)}
+    .btn {padding:9px 14px;min-height:38px;border:1px solid #dfdee8;background:white;border-radius:10px;box-shadow:0 2px 3px #20183406}
+    .btn:not(:disabled):hover {border-color:#b9b3d2;background:var(--surface)}
+    .btn.btn-soft,.btn.btn-ok {color:var(--primary-hover);background:var(--tint);box-shadow:none;border-color:transparent}
+    .btn.btn-primary {color:white;background:var(--primary);border-color:#5f4bdb;box-shadow:inset 0 1px 0 #ffffff35,0 3px 6px #5039e525}
+    .btn.btn-primary:not(:disabled):hover {background:var(--primary-hover);border-color:transparent;box-shadow:0 4px 15px #523ecc38}
+    .btn.btn-danger {color:var(--danger);background:#fff3f6;border-color:transparent;box-shadow:none}
+    .btn.btn-danger:hover {background:#ffe5ed}
+    .btn-sm,.examples button {font-size:13px;min-height:32px;padding:6px 10px;border-radius:8px}
+    .btn-lg {width:100%;font-size:16px;min-height:46px;margin-top:14px;border-radius:12px}
+    .btn[aria-busy=true]::before {content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+    @keyframes spin {to{transform:rotate(360deg)}}
+    main {width:100%;padding:0 var(--edge) 36px}
+    .heading {margin:clamp(18px,1.65vw,36px) 0}
+    .workspace,.column {display:grid;align-items:start;gap:var(--gap);grid-template-columns:minmax(0,1fr)}
+    @media(min-width:851px) {header {position:sticky;top:0;z-index:5} html {scroll-padding-top:92px}}
+    .workspace {grid-template-columns:minmax(0,2.1fr) minmax(350px,1fr);animation:enter .32s var(--ease)}
+    @keyframes enter {from{opacity:0;transform:translateY(7px)}}
+    section,dialog,#transfers {padding:var(--pad);border:1px solid var(--border);background:white;border-radius:18px;box-shadow:0 2px 5px #1c183005,0 1px 1px #1c183003}
+    .card-title {margin-bottom:18px}
+    .num {display:grid;place-items:center;flex:none;width:27px;height:27px;color:var(--primary-hover);background:var(--tint);border-radius:9px;font:700 15px/1 system-ui}
+    h2 svg {color:var(--primary)}
+    .badge {display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);font-weight:550;background:var(--surface);padding:4px 10px;border-radius:40px}
+    .badge.ok {color:var(--ok);background:#e8f8f2}
+    .badge.warn,.check-item.warn,#offline {color:var(--warn);background:#fff6e8}
+    #modelBadge:before {content:"";height:6px;width:6px;background:currentColor;border-radius:50%}
+    #offline {padding:10px;margin-bottom:12px}
+    .pair,.presets,.thumb-grid,.gallery {display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+    label {display:block;font-weight:560;margin-bottom:6px}
+    input:not([type=checkbox],[type=range],[type=file]),select,textarea {width:100%;height:42px;padding:0 12px;border:1px solid #dcdbe5;border-radius:10px;background:white;outline:none;transition:border-color .2s,box-shadow .2s}
+    input:not([type=checkbox]):focus,select:focus,textarea:focus {border-color:var(--primary);box-shadow:0 0 0 3px #6a57f21c}
+    input:invalid:not(:focus),select:invalid {border-color:var(--danger)}
+    input+p,select+p,textarea+p,#gpuHelp,#trainMeta,.upload-hint,#genMsg {margin-top:6px}
+    input[type=checkbox],input[type=range] {accent-color:var(--primary);vertical-align:middle;margin:0;width:17px;height:17px;flex:none}
+    input[type=range] {width:100%}
+    #dropzone {display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;padding:16px;margin-top:19px;min-height:clamp(165px,20vh,260px);border:1.5px dashed #b6abee;border-radius:14px;background:radial-gradient(ellipse at center,#f8f7ff 12%,transparent 86%),radial-gradient(#7665dd1f .8px,transparent 1px) 0 0/14px 14px,#f9f8ff}
+    #dropzone strong {font-size:16px}
+    #dropzone span {margin-top:4px;color:var(--muted);font-size:13px}
+    svg.art {stroke:none;width:86px;height:69px;filter:drop-shadow(0 5px 5px #44339815);margin-bottom:6px;transition:transform .35s var(--spring)}
+    #dropzone:hover,#dropzone.drag {border-color:var(--primary);background-color:#efedff}
+    #dropzone:hover svg,#dropzone.drag svg {transform:translateY(-4px) rotate(-5deg)}
+    #captionTools {margin-top:14px}
+    .line label,.bulk-bar label,.chk-label {margin:0;font-size:13px;font-weight:500}
+    .thumb-grid {grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:12px;max-height:465px;overflow:auto}
+    .thumb-grid:not(:empty) {margin-top:14px;padding:4px}
+    .thumb,.gal-item {position:relative}
+    .thumb img,.gal-item img {width:100%;display:block;object-fit:cover;aspect-ratio:1;border-radius:11px;background:var(--surface)}
+    .thumb input[type=text] {height:34px;margin-top:5px;font-size:13px}
+    .del,.gal-chk {position:absolute;top:8px;right:8px;background:#fff;border-radius:50%;width:26px;height:26px;font-size:19px;line-height:1;box-shadow:0 2px 6px #0002}
+    .del:hover {background:var(--danger);color:white}
+    .presets {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    .preset-card {position:relative;display:grid;grid-template-columns:clamp(56px,5vw,99px) 1fr;align-items:center;column-gap:13px;padding:14px;text-align:left;background:white;border:1px solid var(--border);border-radius:13px}
+    .preset-card svg {grid-row:span 2;width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;align-self:center}
+    .preset-card b {font-size:15px;align-self:end;padding-right:14px}
+    .preset-card span {color:var(--muted);font-size:12.5px;align-self:start;margin-top:3px}
+    .preset-card:after {content:"";position:absolute;right:10px;top:10px;width:14px;height:14px;border:1px solid #ceccd8;border-radius:50%}
+    .preset-card:hover {border-color:#aba1ed;transform:translateY(-2px)}
+    .preset-card[aria-pressed=true] {border-color:var(--primary);box-shadow:0 0 0 1px var(--primary);background:#f7f6ff}
+    .preset-card[aria-pressed=true]:after {background:var(--primary);border-color:var(--primary);animation:enter .25s var(--spring)}
+    .preset-card[aria-pressed=true]:before {content:"";position:absolute;top:14px;right:14px;width:7px;height:4px;border:solid white;border-width:0 0 2px 2px;transform:rotate(-45deg);z-index:1}
+    .advice {margin:14px 0}
+    summary {list-style:none;min-height:32px;color:var(--sub);font-weight:550;gap:8px}
+    summary::-webkit-details-marker {display:none}
+    summary:after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:0 5px 3px auto;transition:transform .22s}
+    details[open]>summary:after {transform:rotate(225deg);margin-bottom:-3px}
+    details[open]>summary {margin-bottom:10px}
+    .adv-box,#modelDetails,.monitor,#help details {border-top:1px solid var(--border);margin-top:16px;padding-top:14px}
+    .adv-section {padding-top:15px}
+    .adv-section-title {font-weight:650;font-size:15px;background:var(--surface);padding:10px 12px;border-radius:9px;margin-bottom:10px}
+    .adv-row {display:grid;gap:16px;align-items:center;grid-template-columns:1fr minmax(245px,33%);padding:14px 0}
+    .adv-row+.adv-row,.out-row+.out-row {border-top:1px solid var(--border)}
+    .adv-name {font-weight:600;margin-bottom:4px}
+    .adv-key {font:12px ui-monospace,monospace;color:var(--muted);padding-left:6px}
+    .switch {position:relative;display:inline-flex;margin:0}
+    .switch input {position:absolute;inset:0;opacity:0}
+    .slider {width:40px;height:23px;background:#c6c5d2;border-radius:30px;transition:background .2s}
+    .slider:before {content:"";display:block;width:17px;height:17px;margin:3px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .27s var(--spring)}
+    input:checked+.slider {background:var(--primary)}
+    input:checked+.slider:before {transform:translateX(17px)}
+    input:focus-visible+.slider {outline:3px solid #a798ff}
+    dl {display:grid;grid-template-columns:auto 1fr;row-gap:12px}
+    dt {color:var(--muted)}
+    dd {text-align:right;font-weight:570}
+    .next {background:#f6f5ff;color:#594e89;font-size:13px;padding:10px 13px;border-radius:9px;margin-top:18px}
+    .next button {text-align:left;color:var(--primary-hover);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+    .monitor .line {justify-content:space-between;font-size:13px}
+    .monitor .line strong {flex:1}
+    .monitor details,#paneGen details {margin-top:8px;font-size:13px}
+    progress {appearance:none;display:block;width:100%;height:7px;border-radius:20px;margin-top:10px;border:0;overflow:hidden;background:#ececf3;color:var(--primary);accent-color:var(--primary)}
+    progress::-webkit-progress-bar {background:transparent}
+    progress::-webkit-progress-value {background:currentColor;border-radius:20px;transition:width .25s var(--ease)}
+    progress::-moz-progress-bar {background:currentColor;border-radius:20px}
+    progress:indeterminate {background:linear-gradient(100deg,#eeedf8 25%,#a294ff 45%,#eeedf8 65%) 100% 0/240% 100%;animation:loading 1.4s linear infinite}
+    @keyframes loading {to{background-position:-80% 0}}
+    .log-box {white-space:pre-wrap;overflow:auto;background:#1a1926;color:#e3e1ff;max-height:290px;font:12px/1.55 ui-monospace,monospace;padding:14px;border-radius:10px;margin-top:10px}
+    .log-box:empty:before {content:"任务开始后，这里会显示运行记录。"}
+    .check-item {padding:9px 12px;border-radius:8px;margin-top:8px;font-size:13px;background:#ecfaf6;color:var(--ok)}
+    .check-item.error {background:#fff3f4;color:var(--danger)}
+    .model-row {font-size:13px;margin:10px 0}
+    #modelDetails .line,#dlBox,#verBadge,#presetModal .btn-soft {margin-top:14px}
+    #modelDetails .line .btn {flex:auto}
+    #paneGen {grid-template-columns:minmax(370px,1fr) 1.85fr}
+    #paneFiles {grid-template-columns:minmax(360px,1fr) 1.4fr}
+    #paneFiles section,.canvas {min-height:calc(100dvh - 205px)}
+    #paneGen .pair,.range,#deleteUploaded {margin-top:16px}
+    textarea {height:118px;padding:12px;resize:vertical;display:block}
+    .examples {margin:10px 0 20px;gap:6px}
+    .examples button {color:var(--sub);background:var(--surface);border-radius:18px}
+    .examples button:hover {color:var(--primary-hover);background:var(--tint)}
+    .bulk-bar {margin:18px 0;background:var(--surface);padding:8px 12px;border-radius:10px}
+    .gallery {grid-template-columns:repeat(auto-fill,minmax(min(228px,100%),1fr))}
+    .gal-item {border:1px solid var(--border);border-radius:13px;overflow:hidden}
+    .gal-item img {border-radius:0;object-fit:contain}
+    .gal-foot {padding:10px;display:grid;gap:7px}
+    .gal-foot strong {font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .gal-foot .line {gap:5px}
+    .gal-foot .btn {flex:1;padding-inline:5px}
+    .out-row {padding:12px 0}
+    .out-row>div:first-child,.out-row>label {flex:1 1 152px}
+    .out-row .line {gap:6px}
+    .empty {grid-column:1/-1;text-align:center;padding:clamp(42px,12vh,160px) 0;display:grid;justify-items:center;gap:8px}
+    .empty strong {font-size:16px}
+    #outputList {max-height:350px;overflow:auto;margin-bottom:8px}
+    dialog {color:var(--ink);width:min(540px,94vw);max-height:88dvh;box-shadow:0 20px 70px #17113333}
+    dialog[open] {animation:enter .24s var(--ease)}
+    dialog::backdrop {background:#18142b55;backdrop-filter:blur(4px)}
+    dialog h2 {margin-right:30px}
+    dialog p,dialog .tools {margin-top:14px}
+    dialog input {margin-top:12px}
+    dialog .close {position:absolute;right:15px;top:15px;width:30px;height:30px;background:var(--surface);border-radius:50%;font-size:19px}
+    #envDialog {padding:0}
+    #envDialog section {border:0}
+    #envDialog .card-title {padding-right:34px}
+    .toast,#transfers {position:fixed;z-index:10;box-shadow:0 12px 45px #25195224,0 2px 6px #1514280b}
+    .toast {bottom:26px;left:50%;transform:translate(-50%,14px);border-radius:12px;padding:12px 20px;background:#211e33;color:white;max-width:92vw;opacity:0;pointer-events:none;transition:.24s var(--ease)}
+    .toast.show {transform:translate(-50%,0);opacity:1}
+    #transfers {bottom:18px;right:18px;padding:12px 17px;width:min(410px,calc(100vw - 36px))}
+    #envDialog #transfers {position:static;width:auto;box-shadow:none;margin:0 12px 12px}
+    #transfers summary {margin:0;color:var(--ink)}
+    #transferCount {color:var(--primary-hover);font-size:12px}
+    #transferList {max-height:41dvh;overflow:auto}
+    .transfer {padding:10px 1px;border-top:1px solid var(--border);margin-top:6px}
+    .transfer .line {flex-wrap:nowrap;font-size:13px}
+    .transfer .line strong {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .transfer .line button {font-size:18px;line-height:1;width:24px}
+    .transfer p {margin-top:6px;font-size:12px}
+    .transfer.done progress,.transfer.done b {color:var(--ok)}
+    .transfer.error progress,.transfer.error b {color:var(--danger)}
+    @media(min-width:1650px) {
+      body {font-size:16px}
+      p,.adv-desc,.preset-card span,#dropzone span,.next,.plain {font-size:14px}
+      .preset-card b,#dropzone strong {font-size:18px}
+      .preset-card {padding:20px}
+      #dropzone {min-height:clamp(230px,24vh,380px)}
+      dl {row-gap:16px}
     }
-    .wrap { max-width: 940px; margin: 0 auto; padding: 28px 18px 80px; }
-
-    /* 顶部极简玻璃感头部 */
-    header {
-      display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;
-      margin-bottom: 22px; padding: 16px 20px;
-      background: var(--ux-glass);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.85);
-      box-shadow: var(--ux-shadow);
-      border-radius: 20px;
+    @media(max-width:1250px) {
+      .preset-card {grid-template-columns:1fr;gap:4px;padding:12px}
+      .preset-card svg {width:62px;grid-row:auto}
+      .preset-card span {margin:0}
+      .preset-card b {padding:0}
     }
-    .brand-row { display: flex; align-items: center; gap: 12px; }
-    .brand-mark {
-      width: 38px; height: 38px; border-radius: 12px;
-      background: var(--ux-pill-on); color: var(--ux-pill-on-ink);
-      display: flex; align-items: center; justify-content: center;
-      font-weight: 800; font-size: 14px; letter-spacing: -0.02em;
-      box-shadow: 0 4px 12px rgba(22, 21, 27, 0.18);
+    @media(max-width:1000px) {
+      .brand span {display:none}
+      header .tools {gap:10px}
+      nav button {padding:0 10px}
+      .workspace,#paneFiles {grid-template-columns:minmax(0,1fr) 325px}
+      #paneFiles {grid-template-columns:1fr}
+      #paneFiles section {min-height:0}
+      .adv-row {grid-template-columns:1fr;gap:8px}
+      .adv-ctrl {justify-content:start!important}
+      .presets {gap:8px}
+      .preset-card {padding:9px}
+      .preset-card svg {width:48px}
     }
-    h1 { font-size: 19px; font-weight: 700; margin: 0; letter-spacing: -0.02em; color: var(--ux-ink); }
-    .sub { color: var(--ux-ink-2); font-size: 12.5px; margin-top: 2px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .badge {
-      display: inline-flex; align-items: center; gap: 6px;
-      font-size: 12px; padding: 5px 11px; border-radius: 999px; font-weight: 500;
-      background: var(--ux-surface-2); border: 1px solid var(--ux-line); color: var(--ux-ink-2);
+    @media(max-width:850px) {
+      :root {--edge:16px;--pad:18px}
+      header {grid-template-columns:1fr auto;gap:14px;padding-block:12px}
+      .brand span {display:inline}
+      nav {grid-row:2;grid-column:1/-1}
+      nav button {flex:1;padding:0}
+      .workspace,#paneGen {grid-template-columns:1fr}
+      .canvas {min-height:0}
+      .preset-card {padding:14px}
+      .preset-card svg {width:66px}
+      .heading .btn {padding:7px 10px}
+      #transfers {bottom:10px}
     }
-    .badge.ok { background: var(--ux-mint-soft); border-color: rgba(17, 156, 114, 0.22); color: var(--ux-mint); }
-    .badge.warn { background: var(--ux-warn-soft); border-color: rgba(214, 115, 30, 0.22); color: var(--ux-warn); }
-
-    /* 卡片：温暖石色背景上的纯净白浮层 */
-    .card {
-      background: var(--ux-surface);
-      border: 1px solid var(--ux-line);
-      border-radius: 20px;
-      padding: 22px 24px;
-      margin-bottom: 16px;
-      box-shadow: var(--ux-shadow);
-      transition: border-color .2s var(--ux-ease);
+    @media(max-width:580px) {
+      :root {--edge:12px;--pad:16px;--gap:12px}
+      h1 {font-size:21px}
+      h2 {font-size:16px}
+      .brand {font-size:18px;gap:7px}
+      .brand span,nav small,.heading .tools svg {display:none}
+      .brand svg {width:30px;height:30px}
+      .tools {gap:6px}
+      .btn,header .plain {font-size:13px}
+      nav button {font-size:13px;gap:4px}
+      nav button svg:not([viewBox]) {width:16px}
+      .heading {flex-wrap:wrap;margin:15px 0}
+      .heading .btn {padding:6px 9px;min-height:32px}
+      .pair {grid-template-columns:1fr}
+      input,textarea,select,.thumb input[type=text] {font-size:16px}
+      .presets {grid-template-columns:1fr}
+      .preset-card {grid-template-columns:58px 1fr;column-gap:12px;row-gap:0;padding:9px}
+      .preset-card svg {grid-row:span 2;width:58px}
+      .preset-card:after {top:calc(50% - 8px);right:14px}
+      .preset-card[aria-pressed=true]:before {top:calc(50% - 4px);right:18px}
+      .card-title {margin-bottom:14px;gap:6px}
+      .card-title p,.adv-box small {font-size:12px}
+      #dropzone {padding:15px 12px}
+      #dropzone span {font-size:12px}
+      .thumb-grid {grid-template-columns:1fr 1fr}
+      .toast {width:max-content;bottom:15px}
     }
-    .card-title {
-      font-size: 15.5px; font-weight: 700; margin: 0 0 14px; letter-spacing: -0.015em;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-    }
-    .step-num {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 24px; height: 24px; border-radius: 8px;
-      background: var(--ux-pill-on); color: var(--ux-pill-on-ink);
-      font-size: 12px; font-weight: 700; margin-right: 9px;
-    }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
-
-    label { display: block; font-size: 12.5px; font-weight: 600; color: var(--ux-ink-2); margin-bottom: 6px; }
-    .tip { font-size: 12px; color: var(--ux-ink-3); margin-top: 5px; line-height: 1.5; }
-
-    input[type="text"], input[type="number"], select, textarea {
-      width: 100%; padding: 10px 13px; border-radius: 12px;
-      border: 1px solid var(--ux-line-2);
-      background: var(--ux-surface-2); color: var(--ux-ink);
-      font-size: 13.5px; outline: none; font-family: inherit;
-      transition: background .18s var(--ux-ease), border-color .18s var(--ux-ease), box-shadow .18s var(--ux-ease);
-    }
-    input:hover, select:hover, textarea:hover { background: #FFFFFF; border-color: rgba(22, 21, 27, 0.28); }
-    input:focus, select:focus, textarea:focus {
-      background: #FFFFFF; border-color: var(--ux-accent);
-      box-shadow: 0 0 0 3.5px var(--ux-accent-soft);
-    }
-    textarea { resize: vertical; min-height: 92px; }
-
-    /* LucianLabs 精致微交互按钮 */
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 9px 16px; border-radius: 12px; border: 1px solid transparent;
-      font-size: 13.5px; font-weight: 600; cursor: pointer; text-decoration: none;
-      transition: transform .18s var(--ux-spring), background .18s var(--ux-ease), border-color .18s var(--ux-ease), box-shadow .18s var(--ux-ease);
-      background: var(--ux-surface-2); color: var(--ux-ink);
-    }
-    .btn:active:not(:disabled) { transform: scale(0.97); }
-    .btn:disabled { opacity: .45; cursor: not-allowed; }
-    .btn-primary {
-      background: var(--ux-pill-on); color: var(--ux-pill-on-ink);
-      box-shadow: 0 4px 14px rgba(22, 21, 27, 0.16);
-    }
-    .btn-primary:hover:not(:disabled) {
-      background: #272530; transform: translateY(-1px);
-      box-shadow: 0 6px 18px rgba(22, 21, 27, 0.22);
-    }
-    .btn-soft {
-      background: var(--ux-accent-soft); color: var(--ux-accent);
-      border-color: rgba(106, 87, 242, 0.16);
-    }
-    .btn-soft:hover:not(:disabled) { background: rgba(106, 87, 242, 0.16); }
-    .btn-ghost {
-      background: var(--ux-surface-2); color: var(--ux-ink-2);
-      border-color: var(--ux-line);
-    }
-    .btn-ghost:hover:not(:disabled) { background: var(--ux-surface-3); color: var(--ux-ink); }
-    .btn-danger {
-      background: var(--ux-danger-soft); color: var(--ux-danger);
-      border-color: rgba(217, 58, 85, 0.18);
-    }
-    .btn-danger:hover:not(:disabled) { background: rgba(217, 58, 85, 0.16); }
-    .btn-ok {
-      background: var(--ux-mint-soft); color: var(--ux-mint);
-      border-color: rgba(17, 156, 114, 0.2);
-    }
-    .btn-ok:hover:not(:disabled) { background: rgba(17, 156, 114, 0.17); }
-    .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 10px; }
-    .btn-lg { padding: 13px 24px; font-size: 15px; width: 100%; border-radius: 14px; }
-
-    /* LucianLabs 分段胶囊切换栏（3 分类） */
-    .tabs {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
-      padding: 5px; margin-bottom: 18px;
-      background: var(--ux-surface-3);
-      border-radius: 16px;
-      border: 1px solid var(--ux-line);
-    }
-    .tab-btn {
-      padding: 11px 16px; border-radius: 12px; border: none;
-      background: transparent; color: var(--ux-ink-2);
-      font-size: 14px; font-weight: 600; cursor: pointer;
-      transition: all .22s var(--ux-ease);
-    }
-    .tab-btn:hover:not(.active) { color: var(--ux-ink); background: rgba(255, 255, 255, 0.45); }
-    .tab-btn.active {
-      background: var(--ux-surface); color: var(--ux-ink);
-      box-shadow: 0 2px 10px rgba(22, 21, 27, 0.08);
-    }
-
-    /* 拖拽上传区 */
-    .dropzone {
-      margin-top: 14px; border: 1.5px dashed var(--ux-line-2); border-radius: 16px;
-      padding: 28px 18px; text-align: center; cursor: pointer; background: var(--ux-surface-2);
-      transition: all .2s var(--ux-ease);
-    }
-    .dropzone:hover, .dropzone.drag {
-      border-color: var(--ux-accent); background: var(--ux-accent-soft);
-      transform: translateY(-1px);
-    }
-    .thumb-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 12px; margin-top: 14px; max-height: 360px; overflow-y: auto;
-    }
-    .thumb {
-      background: var(--ux-surface); border: 1px solid var(--ux-line); border-radius: 14px;
-      overflow: hidden; position: relative; box-shadow: var(--ux-shadow);
-      transition: transform .2s var(--ux-spring);
-    }
-    .thumb:hover { transform: translateY(-2px); }
-    .thumb img { width: 100%; height: 118px; object-fit: cover; display: block; }
-    .thumb input {
-      width: 100%; border: none; border-top: 1px solid var(--ux-line); border-radius: 0;
-      padding: 7px 9px; font-size: 12px; background: var(--ux-surface);
-    }
-    .thumb .del {
-      position: absolute; top: 6px; right: 6px; width: 24px; height: 24px;
-      border-radius: 50%; border: none; background: rgba(22, 21, 27, 0.72); color: #fff;
-      cursor: pointer; font-size: 13px; backdrop-filter: blur(6px);
-    }
-
-    /* 场景预设卡（LucianLabs 精致选中态） */
-    .preset-card {
-      background: var(--ux-surface-2); border: 1.5px solid transparent; border-radius: 16px;
-      padding: 16px; cursor: pointer;
-      transition: all .22s var(--ux-ease);
-    }
-    .preset-card:hover { background: #FFFFFF; border-color: var(--ux-line-2); transform: translateY(-2px); box-shadow: var(--ux-shadow); }
-    .preset-card.active {
-      background: #FFFFFF; border-color: var(--ux-accent);
-      box-shadow: 0 0 0 3.5px var(--ux-accent-soft), var(--ux-shadow);
-    }
-    .preset-card h3 { margin: 0 0 5px; font-size: 14.5px; color: var(--ux-ink); }
-    .preset-card p { margin: 0; font-size: 12px; color: var(--ux-ink-2); line-height: 1.5; }
-
-    /* 进阶折叠区块 */
-    .adv-box {
-      margin-top: 16px; border: 1px solid var(--ux-line); border-radius: 16px;
-      background: var(--ux-surface-2); padding: 14px 16px;
-    }
-    .adv-box > summary {
-      cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--ux-ink-2);
-      display: flex; align-items: center; justify-content: space-between; list-style: none;
-    }
-    .adv-box > summary::-webkit-details-marker { display: none; }
-    .adv-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--ux-line); }
-    .adv-section-title { font-size: 12.5px; font-weight: 700; color: var(--ux-accent); margin-bottom: 10px; letter-spacing: 0.01em; }
-    .adv-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      padding: 10px 0; border-bottom: 1px solid var(--ux-line);
-    }
-    .adv-row:last-child { border-bottom: none; }
-    .adv-info { flex: 1; min-width: 0; }
-    .adv-name { font-size: 13px; font-weight: 600; color: var(--ux-ink); }
-    .adv-key {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ux-ink-3);
-      background: var(--ux-surface-3); padding: 1.5px 6px; border-radius: 6px; margin-left: 6px; font-weight: 400;
-    }
-    .adv-desc { font-size: 12px; color: var(--ux-ink-2); margin-top: 3px; line-height: 1.5; }
-    .adv-ctrl { width: 205px; flex-shrink: 0; }
-
-    /* 弹性开关 */
-    .switch { position: relative; display: inline-block; width: 42px; height: 24px; }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider {
-      position: absolute; cursor: pointer; inset: 0; background: var(--ux-surface-3);
-      border: 1px solid var(--ux-line); border-radius: 999px; transition: .22s var(--ux-ease);
-    }
-    .slider:before {
-      position: absolute; content: ""; height: 18px; width: 18px; left: 2px; bottom: 2px;
-      background: #fff; border-radius: 50%; transition: .25s var(--ux-spring);
-      box-shadow: 0 2px 5px rgba(22, 21, 27, 0.18);
-    }
-    .switch input:checked + .slider { background: var(--ux-accent); border-color: var(--ux-accent); }
-    .switch input:checked + .slider:before { transform: translateX(18px); }
-
-    .tool-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-
-    /* 进度条、日志、体检清单 */
-    .progress-bar {
-      width: 100%; height: 9px; background: var(--ux-surface-3); border-radius: 999px;
-      overflow: hidden; margin: 12px 0;
-    }
-    .progress-fill {
-      height: 100%; width: 0%; background: var(--ux-grad); border-radius: 999px;
-      transition: width .35s var(--ux-ease);
-    }
-    .log-box {
-      background: var(--ux-surface-2); border: 1px solid var(--ux-line); border-radius: 12px;
-      padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
-      color: var(--ux-ink-2); max-height: 220px; overflow-y: auto; white-space: pre-wrap;
-    }
-    .check-list { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
-    .check-item { font-size: 12.5px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--ux-line); }
-    .check-item.ok { background: var(--ux-mint-soft); border-color: rgba(17, 156, 114, 0.22); color: #0B6E50; }
-    .check-item.warn { background: var(--ux-warn-soft); border-color: rgba(214, 115, 30, 0.22); color: #9A4E10; }
-    .check-item.error { background: var(--ux-danger-soft); border-color: rgba(217, 58, 85, 0.22); color: #A62038; }
-
-    .model-row {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--ux-line); font-size: 13px;
-    }
-    .model-row:last-child { border-bottom: none; }
-    .out-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      padding: 12px 14px; background: var(--ux-surface-2); border: 1px solid var(--ux-line);
-      border-radius: 14px; margin-top: 8px;
-    }
-    .pill {
-      display: inline-block; font-size: 12px; padding: 5px 12px; border-radius: 999px;
-      background: var(--ux-surface-2); border: 1px solid var(--ux-line); color: var(--ux-ink-2);
-      cursor: pointer; margin: 8px 6px 0 0; transition: all .18s var(--ux-ease);
-    }
-    .pill:hover { border-color: var(--ux-accent); color: var(--ux-accent); background: var(--ux-accent-soft); }
-
-    .gallery {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
-      gap: 14px; margin-top: 14px;
-    }
-    .gal-item {
-      background: var(--ux-surface); border: 1px solid var(--ux-line); border-radius: 16px;
-      overflow: hidden; box-shadow: var(--ux-shadow); transition: transform .22s var(--ux-spring);
-      position: relative;
-    }
-    .gal-chk {
-      position: absolute; top: 9px; left: 9px; width: 20px; height: 20px;
-      accent-color: var(--ux-accent); cursor: pointer; z-index: 2;
-    }
-    .bulk-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      padding: 10px 14px; border-radius: 12px; background: var(--ux-surface-2); border: 1px solid var(--ux-line);
-      margin-bottom: 12px; font-size: 13px;
-    }
-    .chk-label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; margin: 0; font-weight: 600; color: var(--ux-ink); }
-    .chk-label input { width: 16px; height: 16px; accent-color: var(--ux-accent); margin: 0; }
-    .gal-item:hover { transform: translateY(-3px); box-shadow: var(--ux-shadow-lg); }
-    .gal-item img { width: 100%; height: 230px; object-fit: cover; display: block; cursor: pointer; }
-    .gal-foot {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 9px 12px; font-size: 12px; color: var(--ux-ink-3);
-    }
-    .upload-hint { font-size: 12px; color: var(--ux-accent); margin-top: 8px; min-height: 18px; }
-
-    /* 弹窗 */
-    .modal-mask {
-      position: fixed; inset: 0; background: rgba(22, 21, 27, 0.36);
-      backdrop-filter: blur(6px);
-      display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
-    }
-    .modal-mask.show { display: flex; }
-    .modal-box {
-      background: var(--ux-surface); border-radius: 20px; border: 1px solid var(--ux-line);
-      width: 100%; max-width: 540px; max-height: 80vh; overflow-y: auto;
-      padding: 22px 24px; box-shadow: var(--ux-shadow-lg);
-    }
-    .toast {
-      position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 14px);
-      background: var(--ux-pill-on); color: var(--ux-pill-on-ink);
-      padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 500; z-index: 200;
-      opacity: 0; transition: all .24s var(--ux-spring); pointer-events: none;
-      box-shadow: 0 10px 28px rgba(22, 21, 27, 0.25);
-    }
-    .toast.show { opacity: 1; transform: translate(-50%, 0); }
-
-    @media (max-width: 680px) {
-      .adv-row { flex-direction: column; align-items: stretch; }
-      .adv-ctrl { width: 100%; }
+    @media(prefers-reduced-motion:reduce) {
+      *,*:before,*:after {animation:none!important;transition:none!important}
     }
   </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand-row">
-      <div class="brand-mark">K2</div>
-      <div>
-        <h1>Krea 2 LoRA 一键训练台</h1>
-        <div class="sub">上传图片 → 选类型 → 一键训练并出图 <span id="verBadge" style="margin-left:6px; opacity:.8;"></span></div>
-      </div>
-    </div>
-    <div class="badges">
-      <span id="gpuBadge" class="badge">正在检测显卡...</span>
-      <span id="modelBadge" class="badge warn">模型检查中...</span>
-      <a id="proLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">专业版 (6007) ↗</a>
-    </div>
-  </header>
-
-  <!-- 模型准备卡片 -->
-  <section class="card" id="modelCard">
-    <div class="card-title" style="margin-bottom:8px;">
-      <span>📦 环境与 Krea 2 底模准备</span>
-      <div style="display:flex; gap:8px;">
-        <button class="btn btn-ghost btn-sm" onclick="refreshStatus(true); showToast('已重新探测本地模型');">🔍 重新探测</button>
-        <button class="btn btn-primary btn-sm" id="btnDownloadModels" onclick="startDownloadModels()">⚡ 一键极速下载缺失模型</button>
-      </div>
-    </div>
-    <div id="modelList"></div>
-    <label class="chk-label"><input type="checkbox" id="includeTurbo" /> 同时下载 Turbo 出图模型（可选，约 25 GB）</label>
-    <div id="dlBox" style="display:none; margin-top:10px;">
-      <div style="font-size:12.5px; color:var(--warn); margin-bottom:6px;" id="dlMsg">准备下载...</div>
-      <div class="log-box" id="dlLogs"></div>
-    </div>
-  </section>
-
-  <!-- 模式切换栏 -->
-  <div class="tabs">
-    <button class="tab-btn active" id="tabBtnTrain" onclick="switchTab('train')">🔥 训练 LoRA（三步小白）</button>
-    <button class="tab-btn" id="tabBtnGen" onclick="switchTab('gen')">🎨 一键出图</button>
-    <button class="tab-btn" id="tabBtnFiles" onclick="switchTab('files')">🗂️ 成品与文件管理 <span id="filesCountBadge" style="opacity:.7; font-size:12px;">(0)</span></button>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M2 7a3 3 0 0 1 3-3h5l3 3h6a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3zM2 11h20"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></symbol>
+    <symbol id="tune" viewBox="0 0 24 24"><path d="M3 6h3m5 0h10M3 18h10m5 0h3"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5q0-2 2-1l12 7q1.5 1 0 2L8 20q-2 1-2-1z"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 16V3m-6 6 6-6 6 6M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9zM19 2v6m-3-3h6"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M4 9a8.6 8.6 0 0 1 16 1m0 5a8.6 8.6 0 0 1-16-1"/></symbol>
+    <symbol id="tag" viewBox="0 0 24 24"><path d="M3 4h9l10 10-8 8L3 11z"/><circle cx="8" cy="9" r="1"/></symbol>
+    <symbol id="stack" viewBox="0 0 96 76">
+      <g transform="rotate(-16 43 40)"><rect x="12" y="10" width="55" height="51" rx="9" fill="#c6bcff"/><rect x="15" y="13" width="49" height="45" rx="7" fill="#dfd9ff"/></g>
+      <g transform="rotate(10 54 37)"><rect x="25" y="7" width="56" height="54" rx="9" fill="#fff" stroke="#d7d1fc"/><rect x="30" y="12" width="46" height="40" rx="6" fill="#e1dcff"/><circle cx="61" cy="23" r="5" fill="#fff"/><path d="M30 39 42 27Q44 25 46 27L69 52H36Q30 52 30 46Z" fill="#a296f9"/><path d="M43 52 64 32Q66 30 68 32L76 40V46Q76 52 70 52Z" fill="#7662ef"/></g>
+      <circle cx="72" cy="55" r="14" fill="#694ff1" stroke="#fff" stroke-width="3"/><path d="M72 49v12m-5-7 5-5 5 5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+<header>
+  <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#6954ef"/><path fill="#fff" d="M8 8h6v20H8zm6 10L23 8h7L20 19l10 9h-8z"/><path fill="#c6bbff" d="M14 18l6 1 10 9h-8z"/></svg>Krea 2 <span>Studio</span></div>
+  <nav role="tablist" aria-label="工作区">
+    <i id="tabTrack"></i>
+    <button role="tab" id="tabBtnTrain" aria-controls="paneTrain" aria-selected="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
+    <button role="tab" id="tabBtnGen" aria-controls="paneGen" aria-selected="false"><svg><use href="#photo"/></svg>图像生成</button>
+    <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false"><svg><use href="#folder"/></svg>文件管理 <small id="filesCountBadge">0</small></button>
+  </nav>
+  <div class="tools">
+    <button class="plain" onclick="byId('help').showModal()"><svg><use href="#book"/></svg>新手指南</button>
+    <a class="btn" id="proLink" target="_blank" rel="noopener noreferrer">专业版 <svg><use href="#arrow"/></svg></a>
   </div>
+</header>
 
-  <!-- ==================== 面板 1：三步小白训练 ==================== -->
-  <div id="paneTrain">
-    <!-- 第 1 步：上传图片 -->
-    <section class="card">
-      <div class="card-title">
-        <span><span class="step-num">1</span>上传训练图片 &amp; 设置触发词</span>
-        <span id="imgCount" class="badge ok">已上传 0 张</span>
-      </div>
-      <div class="grid-2">
-        <div>
-          <label>给你的 LoRA 起个名字（英文/数字，例如 my_role）</label>
-          <input type="text" id="projectName" value="my_krea2_lora" onchange="refreshStatus(true); renderTomlPreview();" />
-        </div>
-        <div>
-          <label>触发词（生图时用来唤醒这个 LoRA，例如 sks_girl）</label>
-          <div style="display:flex; gap:8px;">
-            <input type="text" id="triggerWord" placeholder="例如 sks_style" value="sks_krea" />
-            <button class="btn btn-soft" style="white-space:nowrap;" onclick="applyTriggerAll()" title="把触发词自动写入所有图片描述">🏷️ 批量打标</button>
+<main>
+  <div class="heading">
+    <h1 id="pageTitle">LoRA 训练台</h1>
+    <div class="tools" id="trainTools">
+      <button class="btn" onclick="openHistoryModal()"><svg><use href="#history"/></svg>训练历史</button>
+      <button class="btn" onclick="openPresetModal()"><svg><use href="#folder"/></svg>参数方案</button>
+    </div>
+    <button class="btn" id="envBtn" hidden onclick="openEnvironment()"><svg><use href="#cpu"/></svg>运行环境</button>
+  </div>
+  <div id="offline" role="alert" hidden>连接中断，正在重试。显示的是上次同步的状态。</div>
+  <div id="paneTrain" class="workspace" role="tabpanel" aria-labelledby="tabBtnTrain">
+    <div class="column">
+      <section>
+        <div class="card-title"><h2><i class="num">1</i>训练图片</h2><span class="badge" id="imgCount">已上传 0 张</span></div>
+        <div class="pair">
+          <div>
+            <label for="projectName">项目名称</label>
+            <input id="projectName" type="text" value="my_krea2_lora" maxlength="64" aria-describedby="projectHelp" onchange="refreshStatus(true)">
+            <p id="projectHelp">换名字会切换图片集，填回原名可找回原图。</p>
+          </div>
+          <div>
+            <label for="triggerWord">触发词</label>
+            <input id="triggerWord" type="text" value="sks_krea" placeholder="例如 sks_cat" aria-describedby="triggerHelp">
+            <p id="triggerHelp">上传时自动写入描述，出图时用它唤起特征。</p>
           </div>
         </div>
-      </div>
-
-      <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
-        <div style="font-size:15px; font-weight:600; color:var(--text);">📁 点击选择图片，或直接把图片拖到这里</div>
-        <div style="font-size:12px; color:var(--muted); margin-top:4px;">支持 PNG / JPG / WEBP，单张最多 30 MB，同名自动编号</div>
-        <input type="file" id="fileInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files); this.value='';" />
-      </div>
-      <label class="chk-label"><input type="checkbox" id="overwriteCaptions" /> 批量打标时覆盖已有描述（默认只补充触发词）</label>
-    <div id="imgUploadMsg" class="upload-hint"></div>
-      <div class="thumb-grid" id="thumbGrid"></div>
-    </section>
-
-    <!-- 第 2 步：选择训练类型 -->
-    <section class="card">
-      <div class="card-title">
-        <span><span class="step-num">2</span>选择你想训练的类型（已为小白调好最佳参数）</span>
-      </div>
-      <div class="grid-3">
-        <div class="preset-card active" data-preset="character" onclick="selectPreset('character')">
-          <h3>🎭 人物 / 角色</h3>
-          <p>适合固定人物长相、二次元角色、虚拟偶像（默认 14 轮）</p>
+        <input type="file" id="fileInput" multiple accept=".png,.jpg,.jpeg,.webp,.bmp" hidden onchange="handleFiles(this.files); this.value=''">
+        <button id="dropzone" onclick="byId('fileInput').click()">
+          <svg class="art"><use href="#stack"/></svg>
+          <strong><em>点击上传</em> 或拖放图片到这里</strong>
+          <span>建议 10–30 张清晰图片 · JPG / PNG / WebP / BMP · 每张 ≤ 30 MB</span>
+        </button>
+        <div class="upload-hint" id="imgUploadMsg" role="status"></div>
+        <div class="line" id="captionTools" hidden>
+          <button class="btn btn-soft btn-sm" onclick="applyTriggerAll()"><svg><use href="#tag"/></svg>批量写入触发词</button>
+          <label><input type="checkbox" id="overwriteCaptions"> 覆盖已有描述</label>
+          <p>默认只补充新词，不移除旧词。也可以逐张编辑，移开焦点自动保存。</p>
         </div>
-        <div class="preset-card" data-preset="style" onclick="selectPreset('style')">
-          <h3>🎨 画风 / 艺术风格</h3>
-          <p>适合插画风格、摄影色调、特定材质纹理（默认 16 轮）</p>
+        <div class="thumb-grid" id="thumbGrid"></div>
+      </section>
+      <section>
+        <div class="card-title"><h2><i class="num">2</i>训练目标</h2><p>选择后自动应用推荐参数</p></div>
+        <div class="presets">
+          <button class="preset-card" data-preset="character" aria-pressed="true" onclick="selectPreset('character')">
+            <svg viewBox="0 0 100 88" aria-hidden="true">
+              <rect width="100" height="88" fill="#dfdaff"/><circle cx="51" cy="43" r="36" fill="#f3efff"/>
+              <path d="M12 88C26 62 8 32 32 14Q54-2 72 19C88 36 75 54 92 88" fill="#453584"/>
+              <path d="M45 52v14L27 80h48L58 65V50" fill="#efa68b"/>
+              <path d="M42 25C40 36 27 33 33 45Q39 60 53 60C65 59 69 44 68 32L51 19Z" fill="#ffceb0"/>
+              <path d="M50 20C54 32 68 33 72 44L71 22 58 13 40 19 29 28 26 54Q40 50 50 20" fill="#453584"/>
+              <path d="M24 58Q23 15 49 14C29 20 38 41 24 58M62 15Q85 38 75 56Q74 37 62 15" fill="#7e68ca"/>
+              <path d="M20 88Q22 73 42 67Q51 76 61 67Q81 73 83 88" fill="#846deb"/>
+              <path d="M43 41q3-2 5 0m10 0q3-2 5 0" fill="none" stroke="#432f68" stroke-linecap="round" stroke-width="2"/>
+              <path d="M50 52q4 3 7-1" fill="none" stroke="#c76c66" stroke-width="1.5"/><circle cx="34" cy="50" r="2" fill="#fff"/>
+            </svg>
+            <b>人物角色</b><span>固定长相与角色特征</span>
+          </button>
+          <button class="preset-card" data-preset="style" aria-pressed="false" onclick="selectPreset('style')">
+            <svg viewBox="0 0 100 88" aria-hidden="true">
+              <rect width="100" height="88" fill="#ffe2cb"/><circle cx="63" cy="31" r="18" fill="#ff9666"/>
+              <path d="M0 37Q8 39 20 32T44 35Q62 47 83 38L100 31V88H0" fill="#fcb68a"/>
+              <path d="M0 51Q19 37 43 51T96 48L100 45V88H0" fill="#e98063"/>
+              <path d="M0 69q13-8 30-7t43-4l27-7v37H0" fill="#ad5360"/>
+              <path d="M9 88Q98 58 47 57Q41 55 58 54Q49 55 54 56Q103 59 45 88" fill="#ffddb4"/>
+              <path d="M0 72Q13 59 42 70L8 88H0M68 88Q82 71 100 67V88" fill="#623c5c"/>
+              <path d="M20 21q4-1 6 2 1-4 6-4m-2-5q3 0 4 2 2-3 5-3" stroke="#855271" stroke-width="1.6" fill="none"/>
+            </svg>
+            <b>艺术风格</b><span>学习笔触、光影和色调</span>
+          </button>
+          <button class="preset-card" data-preset="object" aria-pressed="false" onclick="selectPreset('object')">
+            <svg viewBox="0 0 100 88" aria-hidden="true">
+              <rect width="100" height="88" fill="#cff1ec"/><path d="M0 63 100 44v44H0" fill="#a9e3db"/>
+              <ellipse cx="57" cy="73" rx="31" ry="5" fill="#74c3bd"/>
+              <path d="M20 33 54 39 52 76 15 69Z" fill="#3ba89e"/><path d="M54 39 77 30 84 67 52 76Z" fill="#176965"/>
+              <path d="M20 33 43 26 77 30 54 39Z" fill="#238580"/>
+              <path d="M32 39V26C32 8 51 9 49 29V42M44 27C43 5 64 5 63 30" stroke="#206965" fill="none" stroke-width="3"/>
+              <path d="M30 39V26C30 8 49 9 47 29V42" stroke="#fff0ba" fill="none" stroke-width="3"/>
+              <path d="M35 46q1 8 8 9-8 0-9 8-1-8-8-9 8-1 9-8" fill="#ffefbb"/>
+            </svg>
+            <b>商品物件</b><span>保留产品造型与材质</span>
+          </button>
         </div>
-        <div class="preset-card" data-preset="object" onclick="selectPreset('object')">
-          <h3>📦 产品 / 物体 / 服装</h3>
-          <p>适合商品包装、特定道具、服饰款式（默认 12 轮）</p>
-        </div>
-      </div>
-
-      <!-- 折叠的进阶参数（包含 Next Trainer 全部专业功能 + 大白话说明） -->
-      <details class="adv-box">
-        <summary>
-          <span>⚙️ 进阶参数与专业工具（新手不用点，直接跳过即可！）</span>
-          <span style="font-size:12px; color:var(--primary-hover);">点击展开全部参数 ▾</span>
-        </summary>
-
-        <!-- A. 常用微调 -->
+        <p class="advice" id="advice"></p>
+        <details class="adv-box" id="advanced">
+          <summary><svg><use href="#tune"/></svg>进阶参数 <small>初次训练可保留默认值</small></summary>
+                  <!-- A. 常用微调 -->
         <div class="adv-section">
           <div class="adv-section-title">1. 训练轮数、画质与保存设置</div>
           <div class="adv-row">
@@ -525,7 +449,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">保存精度 <span class="adv-key">save_precision</span></div>
-              <div class="adv-desc">成品 LoRA 文件的数据精度，推荐 bf16（体积适中且画质无损）。</div>
+              <div class="adv-desc">成品 LoRA 文件的数据精度，一般保留 bf16，文件比 fp32 小。</div>
             </div>
             <div class="adv-ctrl">
               <select id="savePrecision" onchange="renderTomlPreview()">
@@ -538,7 +462,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">保存断点续训状态 <span class="adv-key">save_state</span></div>
-              <div class="adv-desc">打开后如果中途断电/停掉可以接着练，但会多占几百 MB 硬盘，平时保持关闭即可。</div>
+              <div class="adv-desc">额外保存供续训使用的状态，会明显增加磁盘占用。本页不会自动恢复断点。</div>
             </div>
             <div class="adv-ctrl" style="display:flex; justify-content:flex-end;">
               <label class="switch"><input type="checkbox" id="saveState" onchange="renderTomlPreview()" /><span class="slider"></span></label>
@@ -547,7 +471,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">单步同时看几张图 / 梯度累积 <span class="adv-key">batch / grad_accum</span></div>
-              <div class="adv-desc">一次同时处理的图片数量；普通 24G～32G 显卡保持 1 和 1 最稳，不容易爆显存。</div>
+              <div class="adv-desc">第一个值是同时处理的图片数，越大越占显存。第二个值是累积几批再更新一次。初次均填 1。</div>
             </div>
             <div class="adv-ctrl" style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
               <input type="number" id="batchSize" value="1" min="1" max="8" title="Batch Size" onchange="renderTomlPreview()" />
@@ -571,7 +495,7 @@
               <div class="adv-name">学习率（学习步子大小） <span class="adv-key">learning_rate</span></div>
               <div class="adv-desc">数字越大改得越猛、越容易学崩；太小则学不动。人物/物体默认 1e-4，画风默认 8e-5。</div>
             </div>
-            <div class="adv-ctrl"><input type="text" id="learningRate" value="1e-4" onchange="renderTomlPreview()" /></div>
+            <div class="adv-ctrl"><input type="text" id="learningRate" required pattern="[+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+\-]?[0-9]+)?" title="请输入正数，例如 1e-4" value="1e-4" onchange="renderTomlPreview()" /></div>
           </div>
           <div class="adv-row">
             <div class="adv-info">
@@ -597,7 +521,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">优化器 &amp; 梯度安全阀 <span class="adv-key">optimizer / max_grad_norm</span></div>
-              <div class="adv-desc">AdamW8bit 既省显存效果又好；右侧 1.0 是防止学坏的安全阀，保持默认即可。</div>
+              <div class="adv-desc">AdamW8bit 可节省显存。第二个值限制单次更新幅度，建议保留 1，设为 0 会关闭限制。</div>
             </div>
             <div class="adv-ctrl" style="display:grid; grid-template-columns:1.4fr 1fr; gap:6px;">
               <select id="optimizerType" onchange="renderTomlPreview()">
@@ -611,7 +535,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">LoRA 脑容量 (Dim) / 强度系数 (Alpha) <span class="adv-key">dim / alpha</span></div>
-              <div class="adv-desc">Dim 越大能记住的细节越多，但文件也越大（人物推荐 32/32，画风 32/16，物体 24/24）。</div>
+              <div class="adv-desc">第一个值控制能学习的细节量，越大文件越大。第二个值会影响更新强度，先用预设搭配。</div>
             </div>
             <div class="adv-ctrl" style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
               <input type="number" id="networkDim" value="32" min="4" max="256" step="4" title="Rank (Dim)" onchange="renderTomlPreview()" />
@@ -626,7 +550,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">显存策略 <span class="adv-key">vram_mode</span></div>
-              <div class="adv-desc">自动适配：32G 以上显卡跑高画质 BF16，24G 显卡自动切省显存 FP8 模式。</div>
+              <div class="adv-desc">自动模式按显卡推荐设置运行。显存不足可尝试 FP8，把部分模型暂存到内存，会慢一些。</div>
             </div>
             <div class="adv-ctrl">
               <select id="vramMode" onchange="renderTomlPreview()">
@@ -639,7 +563,7 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">梯度检查点 &amp; 显存块交换 <span class="adv-key">ckpt / blocks_to_swap</span></div>
-              <div class="adv-desc">左开关省显存必开；右框留空自动分配（爆显存时可手动填 12～20 把部分模型暂存到内存）。</div>
+              <div class="adv-desc">开关用额外计算换取较低显存占用。交换块数留空自动分配，显存不足时可尝试 12–20。</div>
             </div>
             <div class="adv-ctrl" style="display:flex; align-items:center; gap:8px;">
               <label class="switch" style="flex-shrink:0;"><input type="checkbox" id="gradCkpt" checked onchange="renderTomlPreview()" /><span class="slider"></span></label>
@@ -681,104 +605,105 @@
         <div class="adv-section">
           <div class="adv-section-title">4. 配置方案与参数工具（保存 / 导出 / 历史记录）</div>
           <div class="tool-bar">
-            <button class="btn btn-soft btn-sm" onclick="saveCurrentConfig()">💾 保存当前参数</button>
-            <button class="btn btn-ghost btn-sm" onclick="openPresetModal()">📂 载入已保存方案</button>
-            <button class="btn btn-ghost btn-sm" onclick="openHistoryModal()">🕘 历史训练记录</button>
-            <button class="btn btn-ghost btn-sm" onclick="exportToml()">📥 导出 TOML</button>
-            <button class="btn btn-ghost btn-sm" onclick="document.getElementById('importCfgInput').click()">📤 导入配置</button>
-            <button class="btn btn-ghost btn-sm" onclick="resetDefaults()">🔄 恢复默认</button>
+            <button class="btn btn-soft btn-sm" onclick="saveCurrentConfig()">保存当前参数</button>
+            <button class="btn btn-ghost btn-sm" onclick="openPresetModal()">载入已保存方案</button>
+            <button class="btn btn-ghost btn-sm" onclick="openHistoryModal()">历史训练记录</button>
+            <button class="btn btn-ghost btn-sm" onclick="exportToml()">导出 TOML</button>
+            <button class="btn btn-ghost btn-sm" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
+            <button class="btn btn-ghost btn-sm" onclick="resetDefaults()">恢复人物默认参数</button>
           </div>
           <input type="file" id="importCfgInput" accept=".json,.toml" style="display:none" onchange="importConfigFile(this.files[0]); this.value='';" />
 
           <details style="margin-top:10px;">
-            <summary style="cursor:pointer; font-size:12.5px; color:var(--muted);">📄 查看 / 复制当前 TOML 参数代码 (<span id="tomlCount">0 项</span>)</summary>
+            <summary style="cursor:pointer; font-size:12.5px; color:var(--muted);">查看 / 复制当前 TOML 参数代码 (<span id="tomlCount">0 项</span>)</summary>
             <div style="margin-top:6px; display:flex; justify-content:flex-end;">
-              <button class="btn btn-ghost btn-sm" onclick="copyToml()">📋 一键复制 TOML</button>
+              <button class="btn btn-ghost btn-sm" onclick="copyToml()">一键复制 TOML</button>
             </div>
             <div class="log-box" id="tomlPreview" style="margin-top:6px; max-height:200px;"></div>
           </details>
         </div>
-      </details>
-    </section>
-
-    <!-- 第 3 步：开始训练 & 下载结果 -->
-    <section class="card">
-      <div class="card-title">
-        <span><span class="step-num">3</span>一键开始训练 &amp; 下载 LoRA</span>
-        <button class="btn btn-soft btn-sm" onclick="validateCurrentParams()">🩺 开训前一键体检</button>
-      </div>
-      <div id="validateBox" class="check-list" style="display:none; margin-bottom:12px;"></div>
-
-      <div style="display:flex; gap:10px;">
-        <button class="btn btn-primary btn-lg" id="btnTrain" onclick="startTrain()">🚀 一键开始训练</button>
-        <button class="btn btn-danger" id="btnStop" onclick="stopTrain()" style="display:none; min-width:120px;">⏹️ 停止</button>
-      </div>
-
-      <div style="margin-top:14px;">
-        <div style="display:flex; justify-content:space-between; font-size:13px;">
-          <span id="trainMsg" style="font-weight:600;">等待开始训练</span>
-          <span id="trainMeta" style="color:var(--muted);"></span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-        <details>
-          <summary style="cursor:pointer; font-size:13px; color:var(--muted);">📜 查看实时训练日志</summary>
-          <div class="log-box" id="trainLogs" style="margin-top:8px;">暂无日志</div>
         </details>
-      </div>
+      </section>
+    </div>
 
-      <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
-        <div style="font-size:14px; font-weight:700; margin-bottom:6px;">📥 已生成的 LoRA 模型文件</div>
-        <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">
-          用法提示：下载 <code>.safetensors</code> 后，放入 ComfyUI 的 <code>models/loras/</code> 目录，或直接切到上方 <b>「🎨 一键出图」</b> 选中它立刻画图！
+    <aside class="column">
+      <section id="task">
+        <div class="card-title"><h2><i class="num">3</i>训练概览</h2><button class="plain" id="validate" onclick="validateCurrentParams()"><svg><use href="#pulse"/></svg>训练前检查</button></div>
+        <dl>
+          <dt>训练目标</dt><dd id="target"></dd>
+          <dt>图片数量</dt><dd id="imageTotal">0 张</dd>
+          <dt>训练分辨率</dt><dd id="dimensions"></dd>
+          <dt>训练轮数</dt><dd id="rounds"></dd>
+          <dt>保存频率</dt><dd id="frequency"></dd>
+        </dl>
+        <div id="validateBox" role="status" hidden></div>
+        <div class="next" id="next"></div>
+        <button class="btn btn-primary btn-lg" id="btnTrain" onclick="startTrain()" disabled><svg><use href="#play"/></svg>开始训练</button>
+        <button class="btn btn-danger btn-lg" id="btnStop" onclick="stopTrain()" hidden>停止训练</button>
+        <div class="monitor">
+          <div class="line"><strong id="trainMsg">等待开始训练</strong><b id="percent">0%</b></div>
+          <progress id="progressFill" value="0" max="100" aria-label="训练进度"></progress>
+          <p id="trainMeta"></p>
+          <details><summary>实时训练日志</summary><pre class="log-box" id="trainLogs"></pre></details>
         </div>
-        <div id="outputList"><div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div></div>
+      </section>
+      <div id="environmentSlot">
+        <section id="modelCard">
+          <div class="card-title"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span id="modelBadge" class="badge">检测中</span></div>
+          <strong id="gpuBadge">正在检测显卡…</strong>
+          <p id="gpuHelp"></p>
+          <details id="modelDetails">
+            <summary>模型检查与下载</summary>
+            <p>训练需要主底模、文本编码器、分词器和 VAE。已就绪的文件会跳过。</p>
+            <div id="modelList"></div>
+            <label class="chk-label"><input type="checkbox" id="includeTurbo"> 同时下载 Turbo（可选，约 25 GB，能加快出图）</label>
+            <div class="line">
+              <button class="btn btn-primary" id="btnDownloadModels" onclick="startDownloadModels()">下载缺失模型</button>
+              <button class="btn" onclick="refreshStatus(true)"><svg><use href="#refresh"/></svg>重新检测</button>
+            </div>
+            <div id="dlBox" hidden><strong id="dlMsg"></strong><pre class="log-box" id="dlLogs"></pre></div>
+            <p id="verBadge"></p>
+          </details>
+        </section>
       </div>
-    </section>
-  </div><!-- /paneTrain -->
-
-  <!-- ==================== 面板 2：一键出图 ==================== -->
-  <div id="paneGen" style="display:none;">
-    <section class="card">
-      <div class="card-title">
-        <span><span class="step-num">1</span>选择或上传你的 LoRA 模型（可选）</span>
-        <div>
-          <input type="file" id="loraFileInput" accept=".safetensors" style="display:none" onchange="uploadCustomLora(this.files[0]); this.value='';" />
-          <button class="btn btn-soft btn-sm" onclick="document.getElementById('loraFileInput').click()">📤 上传自己的 LoRA (.safetensors)</button>
+      <section id="results">
+        <div class="card-title"><h2><svg><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="switchTab('files')">查看全部</button></div>
+        <div id="outputList"></div>
+        <p>下载 .safetensors 文件放入 ComfyUI 的 models/loras/，或在「图像生成」里直接试用。</p>
+      </section>
+    </aside>
+  </div>
+  <div id="paneGen" class="workspace" role="tabpanel" aria-labelledby="tabBtnGen" hidden>
+    <div class="column">
+      <section>
+        <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 模型</h2>
+          <input type="file" id="loraFileInput" accept=".safetensors" hidden onchange="uploadCustomLora(this.files[0]); this.value=''">
+          <button class="btn btn-soft btn-sm" id="uploadLora" onclick="byId('loraFileInput').click()"><svg><use href="#up"/></svg>上传 LoRA</button>
         </div>
-      </div>
-      <div class="grid-2">
-        <div>
-          <label>选择要使用的 LoRA（包含你刚训练的 &amp; 手动上传的）</label>
-          <select id="genLoraSelect">
-            <option value="">不使用 LoRA（纯底模生图）</option>
-          </select>
+        <label for="genLoraSelect">选择训练成品或上传的文件</label>
+        <select id="genLoraSelect"><option value="">不使用 LoRA（仅底模）</option></select>
+        <p>想先看看底模效果可以不选。上传仅支持 .safetensors，最大 2 GB。</p>
+        <button class="btn btn-danger btn-sm" id="deleteUploaded" hidden onclick="deleteUploadedLora()">删除所选上传文件</button>
+        <div id="loraUploadMsg" class="upload-hint" role="status"></div>
+        <div class="range">
+          <label for="loraStrength">LoRA 强度 <output id="loraStrengthVal">0.85</output></label>
+          <input type="range" id="loraStrength" min="0.1" max="1.5" step="0.05" value="0.85" oninput="byId('loraStrengthVal').value=this.value">
+          <p>选择 LoRA 后生效。越高越像训练图，画面失真时试着降到 0.7。</p>
         </div>
-        <div>
-          <label>LoRA 强度：<span id="loraStrengthVal" style="color:var(--primary-hover);">0.85</span>（推荐 0.7 ~ 1.0）</label>
-          <input type="range" id="loraStrength" min="0.1" max="1.5" step="0.05" value="0.85"
-            oninput="document.getElementById('loraStrengthVal').textContent=this.value" style="width:100%; margin-top:10px;" />
+      </section>
+      <section>
+        <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2>
+          <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
         </div>
-      </div>
-      <button class="btn btn-danger btn-sm" id="deleteUploaded" style="display:none; margin-top:10px;" onclick="deleteUploadedLora()">删除当前上传的 LoRA</button>
-    <div id="loraUploadMsg" class="upload-hint"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-title">
-        <span><span class="step-num">2</span>输入画面描述 &amp; 一键出图</span>
-      </div>
-      <label>你想画什么？（如果选了 LoRA，记得把触发词写进去！）</label>
-      <textarea id="genPrompt" placeholder="例如：sks_krea, a cinematic portrait of a girl in golden hour sunlight, ultra detailed, 8k"></textarea>
-      <div>
-        <span class="pill" onclick="fillPrompt('a cute cat sitting on a sunlit windowsill, warm cozy photography, ultra detailed')">🐱 阳光窗台小猫</span>
-        <span class="pill" onclick="fillPrompt('cinematic portrait of a young woman in rain with neon reflections, cyberpunk city night, 8k')">🌃 赛博霓虹人像</span>
-        <span class="pill" onclick="fillPrompt('watercolor illustration of a quiet mountain village in autumn, soft pastel colors')">🎨 秋日水彩插画</span>
-      </div>
-
-      <div class="grid-3" style="margin-top:14px;">
-        <div>
-          <label>画幅比例</label>
-          <select id="genAspect">
+        <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light"></textarea>
+        <p>使用 LoRA 时加上它的触发词。下方示例会替换描述。</p>
+        <div class="line examples">
+          <button onclick="fillPrompt('a cute cat sitting on a sunlit windowsill, warm cozy photography, ultra detailed')">窗台小猫</button>
+          <button onclick="fillPrompt('cinematic portrait of a young woman in rain with neon reflections, cyberpunk city night, 8k')">霓虹人像</button>
+          <button onclick="fillPrompt('watercolor illustration of a quiet mountain village in autumn, soft pastel colors')">秋日水彩</button>
+        </div>
+        <label for="genAspect">画幅与尺寸</label>
+        <select id="genAspect">
             <option value="1024x1024" selected>1:1 正方形 / 头像主图 (1024×1024)</option>
             <option value="896x1152">3:4 竖图 / 小红书人像 (896×1152)</option>
             <option value="1152x896">4:3 横图 / 常规摄影 (1152×896)</option>
@@ -790,10 +715,8 @@
             <option value="1344x768">16:9 电脑壁纸 / B站封面 (1344×768)</option>
             <option value="1536x640">21:9 电影超宽银幕 (1536×640)</option>
           </select>
-        </div>
-        <div>
-          <label>生成张数（最多 20 张）</label>
-          <select id="genNumImages">
+        <div class="pair">
+          <div><label for="genNumImages">生成张数</label><select id="genNumImages">
             <option value="1" selected>1 张</option>
             <option value="2">2 张</option>
             <option value="4">4 张</option>
@@ -803,80 +726,71 @@
             <option value="12">12 张</option>
             <option value="16">16 张</option>
             <option value="20">20 张</option>
-          </select>
+          </select></div>
+          <div><label for="genSeed">随机种子</label><input type="number" id="genSeed" placeholder="留空随机"></div>
         </div>
-        <div>
-          <label>随机种子（选填，不懂就留空）</label>
-          <input type="number" id="genSeed" placeholder="留空 = 每次随机抽新图" />
-          <div class="tip">💡 就像“抽卡编号”：<b>留空</b>每次画出不同构图；<b>填固定数字</b>（如 12345）配合相同提示词会反复画出几乎一样的图，方便微调词句或对比 LoRA 强度。</div>
-        </div>
-      </div>
-
-      <div style="display:flex; gap:10px; margin-top:16px;">
-        <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()">🎨 一键出图</button>
-        <button class="btn btn-danger" id="btnStopGen" onclick="stopGenerate()" style="display:none; min-width:120px;">⏹️ 停止</button>
-      </div>
-
-      <div style="margin-top:12px;">
-        <div style="font-size:13px; color:var(--text-sub);" id="genMsg">等待开始出图</div>
-        <details style="margin-top:6px;">
-          <summary style="cursor:pointer; font-size:12.5px; color:var(--muted);">📜 查看出图日志</summary>
-          <div class="log-box" id="genLogs" style="margin-top:8px;">暂无日志</div>
-        </details>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-title"><span>🖼️ 出图画廊（点击图片可看大图 / 下载）</span></div>
-      <div class="gallery" id="genGallery"><div style="font-size:13px; color:var(--ux-ink-3);">暂无生成图片</div></div>
+        <p>先生成 1 张看看。想对比不同强度，可填同一个整数来固定随机起点。</p>
+        <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()" disabled><svg><use href="#spark"/></svg>生成图片</button>
+        <button class="btn btn-danger btn-lg" id="btnStopGen" onclick="stopGenerate()" hidden>停止生成</button>
+        <p id="genMsg" role="status"></p>
+        <details><summary>生成日志</summary><pre class="log-box" id="genLogs"></pre></details>
+      </section>
+    </div>
+    <section class="canvas">
+      <div class="card-title"><h2><svg><use href="#photo"/></svg>生成画廊</h2><p>点击图片查看原图</p></div>
+      <div class="gallery" id="genGallery"></div>
     </section>
   </div>
-
-  <!-- ==================== 面板 3：成品与文件管理（单删 / 多选彻底删除） ==================== -->
-  <div id="paneFiles" style="display:none;">
-    <section class="card">
-      <div class="card-title">
-        <span>📦 已生成的 LoRA 成品（.safetensors）</span>
-        <span id="mgrLoraSummary" class="badge">共 0 个</span>
-      </div>
+  <div id="paneFiles" class="workspace" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
+    <section>
+      <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
+      <p>这里列出训练生成的模型。手动上传的模型请在「图像生成」中管理。</p>
       <div class="bulk-bar">
-        <label class="chk-label"><input type="checkbox" id="chkAllLoras" onchange="toggleSelectAll('lora', this.checked)" /> 全选 LoRA</label>
-        <button class="btn btn-danger btn-sm" onclick="batchDeleteSelected('lora')">🗑️ 彻底删除所选 LoRA</button>
+        <label><input type="checkbox" id="chkAllLoras" onchange="toggleSelectAll('lora',this.checked)"> 全选模型</label>
+        <button class="btn btn-danger btn-sm" onclick="batchDeleteSelected('lora')">删除所选</button>
       </div>
-      <div id="mgrLoraList"><div style="font-size:13px; color:var(--ux-ink-3);">暂无已生成的 LoRA 成品。</div></div>
+      <div id="mgrLoraList"></div>
     </section>
-
-    <section class="card">
-      <div class="card-title">
-        <span>🖼️ 已生成的图片作品</span>
-        <span id="mgrImgSummary" class="badge">共 0 张</span>
-      </div>
+    <section>
+      <div class="card-title"><h2><svg><use href="#photo"/></svg>生成图片</h2><small id="mgrImgSummary"></small></div>
+      <p>点击图片打开原图。删除会移除训练机上的文件，请先下载需要保留的作品。</p>
       <div class="bulk-bar">
-        <label class="chk-label"><input type="checkbox" id="chkAllGenImgs" onchange="toggleSelectAll('genimg', this.checked)" /> 全选图片</label>
-        <button class="btn btn-danger btn-sm" onclick="batchDeleteSelected('genimg')">🗑️ 彻底删除所选图片</button>
+        <label><input type="checkbox" id="chkAllGenImgs" onchange="toggleSelectAll('genimg',this.checked)"> 全选图片</label>
+        <button class="btn btn-danger btn-sm" onclick="batchDeleteSelected('genimg')">删除所选</button>
       </div>
-      <div class="gallery" id="mgrImgGallery"><div style="font-size:13px; color:var(--ux-ink-3);">暂无生成的图片。</div></div>
+      <div class="gallery" id="mgrImgGallery"></div>
     </section>
   </div>
-</div>
-
-<!-- 已保存参数方案弹窗 -->
-<div class="modal-mask" id="presetModal" onclick="if(event.target===this) closeModal('presetModal')">
-  <div class="modal-box">
-    <div class="card-title"><span>📂 我保存的参数方案</span><button class="btn btn-ghost btn-sm" onclick="closeModal('presetModal')">关闭</button></div>
-    <div id="savedConfigList"><div style="font-size:13px; color:var(--muted);">暂无保存方案</div></div>
-  </div>
-</div>
-
-<!-- 历史训练记录弹窗 -->
-<div class="modal-mask" id="historyModal" onclick="if(event.target===this) closeModal('historyModal')">
-  <div class="modal-box">
-    <div class="card-title"><span>🕘 历史训练记录（点击可一键恢复参数）</span><button class="btn btn-ghost btn-sm" onclick="closeModal('historyModal')">关闭</button></div>
-    <div id="historyList"><div style="font-size:13px; color:var(--muted);">暂无历史记录</div></div>
-  </div>
-</div>
-
-<div class="toast" id="toast"></div>
+</main>
+<dialog id="envDialog"></dialog>
+<dialog id="presetModal">
+  <h2>参数方案</h2><p>保存项目名、触发词和进阶设置，不含图片或模型。载入方案会切换项目。</p>
+  <button class="btn btn-soft" onclick="saveCurrentConfig()">保存当前参数</button>
+  <div id="savedConfigList"></div>
+</dialog>
+<dialog id="historyModal"><h2>训练历史</h2><p>载入只会恢复当时的设置，不会立即训练。</p><div id="historyList"></div></dialog>
+<dialog id="help">
+  <h2>第一次训练 LoRA</h2>
+  <p>LoRA 是一个小模型，让 Krea 2 学会你指定的角色、画风或物件。以训练一只猫为例：</p>
+  <details open><summary>怎样选图和起名？</summary>项目名填 my_cat，触发词填 sks_cat。选同一只猫的 10–30 张清晰照片，换角度、距离和背景，去掉水印和重复图。用原项目名可找回之前的图片。</details>
+  <details><summary>什么是触发词和图片描述？</summary>触发词是你给特征起的名字。上传后可在缩略图下面补充变化的细节，例如 sks_cat, sitting on a sofa。修改上方触发词只影响新图，旧图可以批量补写。勾选覆盖会清空原有描述，只留下新词。</details>
+  <details><summary>选哪个目标？需要改参数吗？</summary>想认出这只猫选「人物角色」，学整套插画的笔触选「艺术风格」，学猫玩具的外形选「商品物件」。先用默认参数，切换目标会重设轮数、学习率等参数。每一轮是把整组图片学一次。</details>
+  <details><summary>为什么暂时不能开始？</summary>点「训练前检查」查看原因。缺底模就在「运行环境」里补齐，Turbo 可以跳过。训练、生成和下载底模一次只能运行一项。显存不足可在进阶参数中把分辨率降到 768，批量大小设为 1。</details>
+  <details><summary>怎么用成品？</summary>训练完成后在「图像生成」选择保存的模型，输入 sks_cat, sitting in a garden。固定随机种子后可以对比不同轮次的成品。若总是重复原图，试试较早保存的版本或降低 LoRA 强度。</details>
+  <details><summary>传输时间怎么算？</summary>按最近的传输速度估算，网速波动时数字也会变化。图片按原文件大小统计。底模逐个下载，全部剩余时间还会计入后续缺失文件的估计大小。未收到总大小时只显示已传数据。上传和成品下载时请保持网页打开。</details>
+</dialog>
+<dialog id="question">
+  <form method="dialog">
+    <h2 id="questionTitle"></h2><p id="questionText"></p>
+    <input type="text" id="answer" aria-labelledby="questionText">
+    <div class="tools"><button class="btn" type="button" onclick="byId('question').close('cancel')">取消</button><button class="btn" id="accept" value="ok">确定</button></div>
+  </form>
+</dialog>
+<details id="transfers" open hidden>
+  <summary><svg><use href="#up"/></svg>传输任务 <span id="transferCount"></span></summary>
+  <div id="transferList"></div>
+</details>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
   let currentPreset = "character";
@@ -906,10 +820,11 @@
 
   function showToast(msg) {
     const el = document.getElementById("toast");
+    (Array.from(document.querySelectorAll("dialog[open]")).pop() || document.body).append(el);
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove("show"), 2500);
+    el._t = setTimeout(() => el.classList.remove("show"), 4200);
   }
 
   function escapeHtml(str) {
@@ -930,50 +845,276 @@
     if (nearBottom) box.scrollTop = box.scrollHeight;
   }
 
-  function updateProLink(port) {
-    const p = Number(port) || 6007;
-    const link = document.getElementById("proLink");
-    link.href = `${location.protocol}//${location.hostname}:${p}`;
-    link.textContent = `🔧 专业版 (${p})`;
+  const byId = id => document.getElementById(id);
+  function setText(id, value) {
+    const node = byId(id);
+    if (node.textContent !== String(value)) node.textContent = value;
   }
-  updateProLink(6007);
+  const labels = {character:"人物角色", style:"艺术风格", object:"商品物件"};
+  const tips = {
+    character:"选同一个人或角色的不同角度、表情和背景，避免每张图都是同一个姿势。",
+    style:"选择画风一致、主体不同的作品，减少模型把某个角色当成画风的可能。",
+    object:"拍清同一件物品的正面、侧面和细节，搭配不同背景，避免遮挡和反光。"
+  };
+  let online = false;
+  let uploading = false;
+  let uploadingLora = false;
+  let currentProject = null;
+  let modelJob = null;
 
-  function switchTab(tab) {
-    document.getElementById("paneTrain").style.display = tab === "train" ? "block" : "none";
-    document.getElementById("paneGen").style.display = tab === "gen" ? "block" : "none";
-    document.getElementById("paneFiles").style.display = tab === "files" ? "block" : "none";
-    document.getElementById("tabBtnTrain").classList.toggle("active", tab === "train");
-    document.getElementById("tabBtnGen").classList.toggle("active", tab === "gen");
-    document.getElementById("tabBtnFiles").classList.toggle("active", tab === "files");
+  function formatBytes(n) {
+    const unit = Math.min(3, Math.floor(Math.log2(Math.max(1,n)) / 10));
+    return (n / 1024**unit).toFixed(unit ? 1 : 0) + " " + ["B","KB","MB","GB"][unit];
   }
 
+  function duration(seconds) {
+    const n = Math.max(1, Math.ceil(seconds));
+    if (n < 60) return n + " 秒";
+    if (n < 3600) return Math.floor(n/60) + " 分 " + n%60 + " 秒";
+    return Math.floor(n/3600) + " 小时 " + Math.floor(n/60)%60 + " 分";
+  }
+
+  const jobs = new Set();
+  function updateTransfers() {
+    const active = [...jobs].filter(job => !job.finished);
+    byId("transfers").hidden = !jobs.size;
+    const single = active.length === 1 && !byId("transfers").open;
+    setText("transferCount", single ? active[0].compact || "正在连接" : active.length ? active.length + " 项进行中" : "已结束");
+  }
+
+  byId("transfers").ontoggle = updateTransfers;
+
+  class Transfer {
+    constructor(title, total = 0) {
+      this.el = document.createElement("div");
+      this.el.className = "transfer";
+      this.el.innerHTML = '<div class="line"><strong></strong><b></b><button aria-label="关闭记录" hidden>×</button></div><progress max="100" aria-label="传输进度"></progress><p></p>';
+      this.title = this.el.querySelector("strong");
+      this.percent = this.el.querySelector("b");
+      this.bar = this.el.querySelector("progress");
+      this.info = this.el.querySelector("p");
+      this.close = this.el.querySelector("button");
+      this.close.onclick = () => this.remove();
+      this.name(title);
+      this.total = total;
+      this.loaded = this.rate = this.sampleBytes = 0;
+      this.sampleTime = this.lastChange = performance.now();
+      byId("transferList").prepend(this.el);
+      byId("transfers").open = true;
+      jobs.add(this);
+      updateTransfers();
+      this.paint();
+    }
+    name(title) { this.title.title = this.title.textContent = title; }
+    report(loaded, total, rate, later = 0) {
+      const now = performance.now();
+      if (loaded !== this.loaded) this.lastChange = now;
+      this.loaded = loaded;
+      this.total = total;
+      this.later = later;
+      this.phase = "";
+      if (rate !== undefined) this.rate = rate;
+      else if (now - this.sampleTime >= 300) {
+        const speed = (loaded - this.sampleBytes) * 1000 / (now - this.sampleTime);
+        this.rate = this.rate ? .65 * this.rate + .35 * speed : speed;
+        this.sampleTime = now;
+        this.sampleBytes = loaded;
+      }
+      this.paint();
+    }
+    paint() {
+      if (this.finished) return;
+      const {loaded, total, rate} = this;
+      const pct = total ? Math.min(99, Math.floor(100 * loaded / total)) : null;
+      if (pct === null) this.bar.removeAttribute("value");
+      else this.bar.value = pct;
+      this.percent.textContent = pct === null ? (loaded ? "传输中" : "连接中") : pct + "%";
+      const size = formatBytes(loaded) + (total ? " / " + formatBytes(total) : "");
+      const stalled = performance.now() - this.lastChange > 5000;
+      let status = stalled ? "等待数据，正在重新估算" : "正在估算剩余时间…";
+      if (!stalled && rate > 0) {
+        status = formatBytes(rate) + "/s";
+        if (total) {
+          status += " · 剩余约 " + duration((total-loaded)/rate);
+          if (this.later) status += "（全部约 " + duration((total-loaded+this.later)/rate) + "）";
+        } else status += " · 总大小未知";
+      }
+      if (total && loaded >= total) status = "传输已结束，等待校验…";
+      this.info.textContent = size + " · " + (this.phase || status);
+      const eta = !stalled && rate > 0 && total > loaded ? " · 约剩 " + duration((total-loaded+(this.later || 0))/rate) : "";
+      this.compact = this.percent.textContent + eta;
+      if (!byId("transfers").open) updateTransfers();
+    }
+    finish(message, failed=false) {
+      this.finished = true;
+      this.el.classList.add(failed ? "error" : "done");
+      this.bar.value = failed ? this.bar.value : 100;
+      this.percent.textContent = failed ? "未完成" : "100%";
+      this.info.textContent = message;
+      this.close.hidden = false;
+      updateTransfers();
+      if (!failed) setTimeout(() => this.remove(), 6500);
+    }
+    remove() { jobs.delete(this); this.el.remove(); updateTransfers(); }
+  }
+  setInterval(() => { for (const job of jobs) job.paint(); }, 1000);
+
+  function modelProgress(dl) {
+    if (dl.state !== "running") {
+      if (modelJob) modelJob.finish(dl.message, dl.state !== "done");
+      modelJob = null;
+      return;
+    }
+    if (!modelJob) modelJob = new Transfer("正在准备底模下载");
+    const t = dl.transfer;
+    if (t) {
+      if (modelJob.file !== t.name) modelJob.lastChange = performance.now();
+      modelJob.file = t.name;
+      modelJob.name("下载 · " + t.name);
+      modelJob.report(t.loaded, t.total, t.speed, t.later_bytes);
+    }
+  }
+
+  // XHR exposes upload progress as well as downloaded bytes. Image batches
+  // are sent as base64 JSON. Map wire progress to the original file sizes.
+  function transferRequest(url, job, body=null, offset=0, batchBytes=0) {
+    return new Promise((resolve,reject) => {
+      const xhr = new XMLHttpRequest();
+      const upload = body !== null;
+      xhr.open(upload ? "POST" : "GET", url);
+      xhr.responseType = upload ? "json" : "blob";
+      if (upload) {
+        xhr.setRequestHeader("Content-Type", typeof body === "string" ? "application/json" : "application/octet-stream");
+        xhr.upload.onprogress = e => {
+          if (e.lengthComputable && e.total) job.report(offset + Math.round(batchBytes * e.loaded/e.total), job.total);
+        };
+        xhr.upload.onload = () => {
+          job.report(offset + batchBytes, job.total);
+          job.phase = "服务器正在保存并校验…";
+          job.paint();
+        };
+      } else {
+        xhr.onprogress = e => job.report(e.loaded, e.lengthComputable ? e.total : 0);
+      }
+      xhr.onload = async () => {
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.response) return resolve(xhr.response);
+        let detail = xhr.response?.detail;
+        if (!upload) {
+          try { detail = JSON.parse(await xhr.response.text()).detail; } catch {}
+        }
+        reject(new Error(typeof detail === "string" ? detail : "传输失败，请检查大小和格式（" + xhr.status + "）"));
+      };
+      xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new Error("连接中断，请检查网络后重试"));
+      xhr.send(body);
+    });
+  }
+
+  async function downloadFile(button) {
+    const job = new Transfer("下载 · " + button.download);
+    button.setAttribute("aria-busy","true");
+    try {
+      const blob = await transferRequest(button.href, job);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = button.download;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      job.finish(formatBytes(blob.size) + " · 已交给浏览器保存");
+    } catch (e) { job.finish(e.message,true); }
+    finally { button.removeAttribute("aria-busy"); }
+  }
+  document.addEventListener("click", e => {
+    const button = e.target.closest("a[download]");
+    if (!button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (!button.hasAttribute("aria-busy")) downloadFile(button);
+  });
+
+  async function handleFiles(fileList) {
+    if (uploading || byId("dropzone").disabled) return;
+    const all = Array.from(fileList || []);
+    if (!all.length) return;
+    const files = all.filter(f => f.size && f.size <= 30*1024**2 && /\.(png|jpe?g|webp|bmp)$/i.test(f.name));
+    const hint = byId("imgUploadMsg");
+    if (!files.length) { hint.textContent = "请选择格式正确且每张不超过 30 MB 的图片。"; return; }
+    const {project, trigger_word} = collectTrainPayload();
+    const size = group => group.reduce((sum,f) => sum + f.size, 0);
+    const job = new Transfer("上传训练图片", size(files));
+    uploading = true;
+    byId("dropzone").disabled = byId("projectName").disabled = true;
+    overview();
+    let saved = 0, offset = 0;
+    try {
+      for (let i=0; i<files.length; i+=3) {
+        const group = files.slice(i,i+3);
+        job.name("上传图片 · " + (i+1) + (group.length > 1 ? "–" + (i+group.length) : "") + " / " + files.length);
+        hint.textContent = "正在上传到「" + project + "」，请保持页面打开。";
+        const body = JSON.stringify({project,trigger_word,files:await Promise.all(group.map(readFileAsDataUrl))});
+        const data = await transferRequest("/api/upload_images",job,body,offset,size(group));
+        saved += data.saved;
+        offset += size(group);
+      }
+      hint.textContent = "已保存 " + saved + " 张" + (saved === all.length ? "，同名图片会自动编号。" : "，跳过 " + (all.length-saved) + " 张，请检查格式、大小或文件是否损坏。");
+      job.finish(hint.textContent, saved !== all.length);
+    } catch (e) {
+      hint.textContent = "已确认保存 " + saved + " 张。" + e.message + "。重试前请核对图片列表，避免重复。";
+      job.finish(hint.textContent,true);
+    } finally {
+      uploading = false;
+      byId("dropzone").disabled = byId("projectName").disabled = false;
+      invalidateChecks();
+      await refreshStatus(true);
+    }
+  }
+
+  async function uploadCustomLora(file) {
+    if (!file || uploadingLora) return;
+    const msg = byId("loraUploadMsg");
+    if (!/\.safetensors$/i.test(file.name) || !file.size || file.size > 2*1024**3) {
+      msg.textContent = "请选择不超过 2 GB 的 .safetensors 文件。";
+      return;
+    }
+    const job = new Transfer("上传 · " + file.name,file.size);
+    uploadingLora = byId("uploadLora").disabled = true;
+    overview();
+    msg.textContent = "上传中，请保持页面打开。";
+    try {
+      const data = await transferRequest("/api/upload_lora?filename=" + encodeURIComponent(file.name),job,file,0,file.size);
+      job.finish("已保存 " + formatBytes(file.size));
+      await refreshStatus(true);
+      byId("genLoraSelect").value = data.id;
+      updateUploadedAction();
+      msg.textContent = byId("genLoraSelect").value ? "已上传并选中 " + file.name : "已上传，请刷新后选择模型。";
+    } catch (e) { msg.textContent = e.message; job.finish(e.message,true); }
+    finally { uploadingLora = byId("uploadLora").disabled = false; overview(); }
+  }
   function toggleSelectAll(kind, checked) {
     const cls = kind === "lora" ? ".chk-lora" : ".chk-genimg";
     document.querySelectorAll(cls).forEach(el => { el.checked = checked; });
   }
 
   async function deleteSingleOutput(name) {
-    if (!confirm(`确定要从实例硬盘彻底删除 LoRA 文件「${name}」吗？删除后无法恢复！`)) return;
+    if (!await ask(`确定要从实例硬盘彻底删除 LoRA 文件「${name}」吗？删除后无法恢复！`)) return;
     try {
       await request(`/api/outputs/${encodeURIComponent(name)}`, { method: "DELETE" });
       showToast(`已彻底删除 ${name}`);
       refreshStatus(true);
-    } catch (e) { alert("删除失败：" + e); }
+    } catch (e) { showToast("删除失败：" + e); }
   }
 
   async function deleteSingleGenImg(name) {
-    if (!confirm(`确定要从实例硬盘彻底删除图片「${name}」吗？删除后无法恢复！`)) return;
+    if (!await ask(`确定要从实例硬盘彻底删除图片「${name}」吗？删除后无法恢复！`)) return;
     try {
       await request(`/api/gen_images/${encodeURIComponent(name)}`, { method: "DELETE" });
       showToast(`已彻底删除 ${name}`);
       refreshStatus(true);
-    } catch (e) { alert("删除失败：" + e); }
+    } catch (e) { showToast("删除失败：" + e); }
   }
 
   async function renameFile(kind, oldName) {
     const stem = oldName.replace(/\.[^.]+$/, "");
     const label = kind === "lora" ? "LoRA 文件" : "图片";
-    const input = prompt(`请输入新的${label}名称（无需手动写后缀名）：`, stem);
+    const input = await ask(`请输入新的${label}名称（无需手动写后缀名）：`, stem, "重命名");
     if (!input || !input.trim() || input.trim() === stem || input.trim() === oldName) return;
     const url = kind === "lora" ? "/api/outputs/rename" : "/api/gen_images/rename";
     try {
@@ -984,7 +1125,7 @@
       const data = await resp.json().catch(() => ({}));
       showToast(`已重命名为 ${data.name}`);
       refreshStatus(true);
-    } catch (e) { alert("重命名失败：" + e); }
+    } catch (e) { showToast("重命名失败：" + e); }
   }
 
   async function batchDeleteSelected(kind) {
@@ -992,7 +1133,7 @@
     const names = Array.from(document.querySelectorAll(cls)).map(el => el.dataset.name).filter(Boolean);
     if (!names.length) { showToast("请先勾选要删除的文件"); return; }
     const label = kind === "lora" ? "LoRA 文件" : "图片";
-    if (!confirm(`确定要从实例硬盘彻底删除选中的 ${names.length} 个${label}吗？删除后无法恢复！`)) return;
+    if (!await ask(`确定要从实例硬盘彻底删除选中的 ${names.length} 个${label}吗？删除后无法恢复！`)) return;
     const url = kind === "lora" ? "/api/outputs/batch_delete" : "/api/gen_images/batch_delete";
     try {
       const resp = await request(url, {
@@ -1004,7 +1145,7 @@
       else document.getElementById("chkAllGenImgs").checked = false;
       showToast(`已彻底删除 ${data.deleted ?? 0} 个${label}`);
       refreshStatus(true);
-    } catch (e) { alert("批量删除失败：" + e); }
+    } catch (e) { showToast("批量删除失败：" + e); }
   }
 
   function collectTrainPayload() {
@@ -1044,10 +1185,11 @@
   }
 
   function applyConfigToForm(cfg) {
+    invalidateChecks();
     if (!cfg || typeof cfg !== "object") return;
+
     if (Object.hasOwn(PRESET_DEFAULTS, cfg.preset)) {
       currentPreset = cfg.preset;
-      document.querySelectorAll(".preset-card").forEach(el => el.classList.toggle("active", el.dataset.preset === currentPreset));
     }
     const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = v; };
     const setChk = (id, v) => { if (v !== undefined) document.getElementById(id).checked = Boolean(v); };
@@ -1085,6 +1227,7 @@
   }
 
   function renderTomlPreview() {
+    overview();
     const p = collectTrainPayload();
     document.getElementById("turboCacheWrap").style.display = p.use_turbo_dit ? "inline-flex" : "none";
     const lines = [
@@ -1125,8 +1268,8 @@
   }
 
   function selectPreset(p) {
+    invalidateChecks();
     currentPreset = p;
-    document.querySelectorAll(".preset-card").forEach(el => el.classList.toggle("active", el.dataset.preset === p));
     const d = PRESET_DEFAULTS[p] || PRESET_DEFAULTS.character;
     document.getElementById("epochs").value = d.epochs;
     document.getElementById("saveEvery").value = d.save_every_n_epochs;
@@ -1185,6 +1328,7 @@
 
   async function importConfigFile(file) {
     if (!file) return;
+    if (uploading) return showToast("请等图片上传完成再导入配置");
     try {
       if (file.size > 1024 * 1024) throw new Error("配置文件不能超过 1 MB");
       const text = await file.text();
@@ -1199,10 +1343,8 @@
       if (!Object.keys(cfg).some(key => Object.hasOwn(collectTrainPayload(), key))) throw new Error("没有可用的训练参数");
       applyConfigToForm(cfg);
       showToast("已导入参数配置");
-    } catch (e) { alert("导入失败：" + e); }
+    } catch (e) { showToast("导入失败：" + e); }
   }
-
-  function closeModal(id) { document.getElementById(id).classList.remove("show"); }
 
   function openPresetModal() {
     const cfgs = lastStatusData?.saved_configs || {};
@@ -1219,7 +1361,7 @@
         </div>
       </div>
     `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无保存方案，可点「保存当前参数」存下当前配置。</div>`;
-    document.getElementById("presetModal").classList.add("show");
+    if (!byId("presetModal").open) byId("presetModal").showModal();
   }
 
   function openHistoryModal() {
@@ -1227,65 +1369,75 @@
     document.getElementById("historyList").innerHTML = hist.length ? hist.map((h, i) => `
       <div class="out-row">
         <div>
-          <div style="font-weight:600; font-size:13.5px;">${escapeHtml(h.project)} · ${escapeHtml(h.preset || "")}</div>
-          <div style="font-size:12px; color:var(--muted);">${escapeHtml(h.time)} · ${escapeHtml(h.epochs)}轮 · ${escapeHtml(h.resolution)}px · LR ${escapeHtml(h.lr)}</div>
+          <div style="font-weight:600; font-size:13.5px;">${escapeHtml(h.project)} · ${escapeHtml(labels[h.preset] || h.preset || "")}</div>
+          <div style="font-size:12px; color:var(--muted);">${escapeHtml(h.time)} · ${escapeHtml(h.epochs)}轮 · ${escapeHtml(h.resolution)}px · 学习率 ${escapeHtml(h.lr)}</div>
         </div>
         <button class="btn btn-soft btn-sm" onclick="restoreHistory(${i})">载入参数</button>
       </div>
     `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无历史记录</div>`;
-    document.getElementById("historyModal").classList.add("show");
+    byId("historyModal").showModal();
   }
 
   function loadSavedConfig(name) {
+    if (uploading) return showToast("请等图片上传完成再切换项目");
     const item = lastStatusData?.saved_configs?.[name];
     if (item?.config) { applyConfigToForm(item.config); closeModal("presetModal"); showToast(`已载入：${name}`); }
   }
 
   function restoreHistory(idx) {
+    if (uploading) return showToast("请等图片上传完成再切换项目");
     const item = lastStatusData?.history?.[idx];
     if (item?.config) { applyConfigToForm(item.config); closeModal("historyModal"); showToast(`已恢复历史参数：${item.project}`); }
   }
 
   async function saveCurrentConfig() {
-    const name = prompt("给这套参数起个名字（如：人物高清版）：", document.getElementById("projectName").value || "my_preset");
+    const name = await ask("为这组参数起个名字，例如「人物高清版」。", document.getElementById("projectName").value || "my_preset","保存方案");
     if (!name || !name.trim()) return;
+    if (Object.hasOwn(lastStatusData?.saved_configs || {}, name.trim()) &&
+        !await ask("已有同名方案。覆盖后无法恢复原参数。",null,"覆盖")) return;
     try {
       await request("/api/configs/save", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), config: collectTrainPayload() })
       });
+      await refreshStatus(true);
+      if (byId("presetModal").open) openPresetModal();
       showToast(`已保存参数方案：${name.trim()}`);
-      refreshStatus(true);
-    } catch (e) { alert("保存失败：" + e); }
+    } catch (e) { showToast("保存失败：" + e); }
   }
 
   async function deleteSavedConfig(name) {
+    if (!await ask("删除参数方案「" + name + "」？不会删除训练图片和模型。")) return;
     try {
       await request(`/api/configs/${encodeURIComponent(name)}`, { method: "DELETE" });
       await refreshStatus(true);
       openPresetModal();
       showToast("已删除方案");
-    } catch (e) { alert("删除失败：" + e); }
+    } catch (e) { showToast("删除失败：" + e); }
   }
 
   async function validateCurrentParams() {
-    const box = document.getElementById("validateBox");
-    box.style.display = "flex";
-    box.innerHTML = `<div class="check-item">正在体检检查中...</div>`;
+    if (!validParams()) return;
+    const id = ++checkId;
+    const box = byId("validateBox");
+    box.hidden = false;
+    box.innerHTML = `<div class="check-item">正在检查图片、参数和运行环境…</div>`;
     try {
       const resp = await request("/api/validate_train", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(collectTrainPayload())
       });
       const data = await resp.json();
+      if (id !== checkId) return;
       box.innerHTML = (data.checks || []).map(c => `
         <div class="check-item ${escapeHtml(c.level)}">
-          <b>${c.level === "ok" ? "✅" : c.level === "warn" ? "⚠️" : "❌"} ${escapeHtml(c.title)}</b> — ${escapeHtml(c.detail)}
+          <b>${c.level === "ok" ? "通过 ·" : c.level === "warn" ? "建议 ·" : "待处理 ·"} ${escapeHtml(c.title)}</b> — ${escapeHtml(c.detail)}
         </div>
       `).join("");
-      showToast(data.ok ? "体检通过，可以直接点开始训练！" : "发现待完善项，请看下方提示");
+      showToast(data.ok ? "检查通过，请查看各项建议" : "请查看训练概览中的待处理项");
     } catch (e) {
-      box.innerHTML = `<div class="check-item error">体检失败：${escapeHtml(e)}</div>`;
+      if (id !== checkId) return;
+      box.innerHTML = `<div class="check-item error">检查失败：${escapeHtml(e)}</div>`;
     }
   }
 
@@ -1304,40 +1456,10 @@
     });
   }
 
-  async function handleFiles(fileList) {
-    const files = Array.from(fileList || []);
-    if (!files.length) return;
-    const hint = document.getElementById("imgUploadMsg");
-    const project = document.getElementById("projectName").value;
-    const trigger_word = document.getElementById("triggerWord").value;
-    const batchSize = 3;
-    let totalSaved = 0;
-    try {
-      for (let i = 0; i < files.length; i += batchSize) {
-        const batch = files.slice(i, i + batchSize);
-        hint.textContent = `正在上传图片 ${Math.min(i + batch.length, files.length)} / ${files.length} ...`;
-        const payloadFiles = await Promise.all(batch.filter(f => f.size <= 30 * 1024**2).map(readFileAsDataUrl));
-        if (!payloadFiles.length) continue;
-        const resp = await request("/api/upload_images", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            project, trigger_word,
-            files: payloadFiles
-          })
-        });
-        const data = await resp.json();
-        totalSaved += data.saved || 0;
-      }
-      hint.textContent = totalSaved === files.length ? `✅ 已成功上传 ${totalSaved} 张图片！`
-        : `已上传 ${totalSaved} 张，跳过 ${files.length - totalSaved} 张，请检查文件格式、大小或是否损坏。`;
-    } catch (e) { hint.textContent = `❌ 上传失败：${e.message || e}`; }
-    refreshStatus(true);
-  }
-
   async function applyTriggerAll() {
     if (!document.getElementById("triggerWord").value.trim()) return showToast("请先填写触发词");
     const overwrite = document.getElementById("overwriteCaptions").checked;
-    if (overwrite && !confirm("要用触发词替换所有图片的已有描述吗？")) return;
+    if (overwrite && !await ask("现有图片描述将全部被替换为当前触发词，无法撤销。",null,"覆盖")) return;
     try {
       const resp = await request("/api/captions/batch", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -1348,8 +1470,8 @@
         })
       });
       const data = await resp.json();
-      document.getElementById("imgUploadMsg").textContent = `✅ 已为 ${data.updated || 0} 张图片写入触发词`;
-    } catch (e) { alert("批量打标失败：" + (e.message || e)); }
+      document.getElementById("imgUploadMsg").textContent = `已为 ${data.updated || 0} 张图片写入触发词`;
+    } catch (e) { showToast("批量打标失败：" + (e.message || e)); }
     refreshStatus(true);
   }
 
@@ -1359,42 +1481,22 @@
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ project, filename, caption: val })
       });
-    } catch (e) { lastImagesSig = ""; alert("保存图片描述失败：" + (e.message || e)); refreshStatus(true); }
+    } catch (e) { lastImagesSig = ""; showToast("保存图片描述失败：" + (e.message || e)); refreshStatus(true); }
   }
 
   async function deleteImage(filename, project) {
-    if (!confirm(`删除图片「${filename}」和对应描述？`)) return;
+    if (!await ask(`删除图片「${filename}」和对应描述？`)) return;
     try {
       const proj = encodeURIComponent(project);
       await request(`/api/images/${proj}/${encodeURIComponent(filename)}`, { method: "DELETE" });
-    } catch (e) { alert("删除图片失败：" + (e.message || e)); }
+    } catch (e) { showToast("删除图片失败：" + (e.message || e)); }
     refreshStatus(true);
   }
 
   // ==================== 下载 / 训练 / 出图 ====================
-  async function startDownloadModels() {
-    try {
-      await request("/api/download_models", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ variant: "auto", include_turbo: document.getElementById("includeTurbo").checked })
-      });
-    } catch (e) { alert("请求下载失败：" + e); }
-    refreshStatus(true);
-  }
-
-  async function startTrain() {
-    try {
-      await request("/api/start_train", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(collectTrainPayload())
-      });
-      showToast("🚀 训练已开始！");
-    } catch (e) { alert(e.message); }
-    refreshStatus(true);
-  }
-
   async function stopTrain() {
-    try { await request("/api/stop_train", { method: "POST" }); showToast("已发送停止信号"); } catch (e) { alert(e.message); }
+    if (!await ask("本次训练将中断。已经保存的成品会保留，尚未保存的进度可能丢失。",null,"停止训练")) return;
+    try { await request("/api/stop_train", { method: "POST" }); showToast("已发送停止信号"); } catch (e) { showToast(e.message); }
     refreshStatus(true);
   }
 
@@ -1402,7 +1504,8 @@
 
   function updateUploadedAction() {
     const id = document.getElementById("genLoraSelect").value;
-    document.getElementById("deleteUploaded").style.display = id.startsWith("uploaded:") ? "inline-flex" : "none";
+    byId("deleteUploaded").hidden = !id.startsWith("uploaded:");
+    byId("loraStrength").disabled = !id;
   }
   document.getElementById("genLoraSelect").addEventListener("change", updateUploadedAction);
 
@@ -1410,61 +1513,29 @@
     const id = document.getElementById("genLoraSelect").value;
     if (!id.startsWith("uploaded:")) return;
     const name = id.slice("uploaded:".length);
-    if (!confirm(`确定删除上传的 LoRA「${name}」吗？`)) return;
+    if (!await ask(`确定删除上传的 LoRA「${name}」吗？`)) return;
     try {
       await request(`/api/loras/uploaded/${encodeURIComponent(name)}`, { method: "DELETE" });
       document.getElementById("loraUploadMsg").textContent = "";
       await refreshStatus(true);
       showToast("已删除上传的 LoRA");
-    } catch (e) { alert(e.message); }
-  }
-
-  async function uploadCustomLora(file) {
-    if (!file) return;
-    const msg = document.getElementById("loraUploadMsg");
-    msg.textContent = `正在上传 ${file.name} (${(file.size / 1048576).toFixed(1)} MB)...`;
-    try {
-      const resp = await request(`/api/upload_lora?filename=${encodeURIComponent(file.name)}`, {
-        method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
-      });
-      const data = await resp.json().catch(() => ({}));
-      msg.textContent = `✅ 已上传 ${file.name} (${data.size_mb} MB)，已自动选中！`;
-      await refreshStatus(true);
-      document.getElementById("genLoraSelect").value = data.id;
-      updateUploadedAction();
-    } catch (e) { msg.textContent = `上传异常：${e}`; }
-  }
-
-  async function startGenerate() {
-    try {
-      const seedVal = document.getElementById("genSeed").value.trim();
-      await request("/api/generate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: document.getElementById("genPrompt").value,
-          lora_id: document.getElementById("genLoraSelect").value,
-          lora_strength: parseFloat(document.getElementById("loraStrength").value || "0.85"),
-          aspect: document.getElementById("genAspect").value,
-          num_images: parseInt(document.getElementById("genNumImages").value || "1", 10),
-          seed: seedVal ? parseInt(seedVal, 10) : null
-        })
-      });
-    } catch (e) { alert(e.message); }
-    refreshStatus(true);
+    } catch (e) { showToast(e.message); }
   }
 
   async function stopGenerate() {
-    try { await request("/api/stop_generate", { method: "POST" }); } catch (e) { alert(e.message); }
+    try { await request("/api/stop_generate", { method: "POST" }); } catch (e) { showToast(e.message); }
     refreshStatus(true);
   }
 
   function renderImages(images) {
-    document.getElementById("imgCount").textContent = `已上传 ${images.length} 张`;
-    const grid = document.getElementById("thumbGrid");
-    if (document.activeElement && grid.contains(document.activeElement)) return;
-    const project = collectTrainPayload().project;
+    byId("captionTools").hidden = !images.length;
+    const grid = byId("thumbGrid");
+    const project = currentProject;
+    if (grid.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && grid.dataset.project === project) return;
+    grid.dataset.project = project;
     const sig = JSON.stringify([project, images]);
     if (sig === lastImagesSig) return;
+    invalidateChecks();
     lastImagesSig = sig;
     grid.innerHTML = "";
     const frag = document.createDocumentFragment();
@@ -1475,188 +1546,342 @@
       delBtn.addEventListener("click", () => deleteImage(img.name, project));
       const inputEl = document.createElement("input"); inputEl.type = "text"; inputEl.value = img.caption || "";
       inputEl.addEventListener("change", () => saveSingleCaption(img.name, inputEl.value, project));
+      delBtn.setAttribute("aria-label","删除 " + img.name);
+      inputEl.setAttribute("aria-label",img.name + " 的描述");
       card.append(imageEl, delBtn, inputEl);
       frag.appendChild(card);
     }
     grid.appendChild(frag);
   }
 
-  function fmtModelDesc(item, suffix) {
-    if (!item) return "未下载";
-    if (item.downloading) return `下载中 (${item.size_gb || 0} GB)...`;
-    if (item.exists) return suffix ? `${item.size_gb} GB (${suffix})` : `${item.size_gb} GB`;
-    return "未下载";
+  const tabs = Array.from(document.querySelectorAll("nav button"));
+  const names = ["train","gen","files"];
+  function positionTab() {
+    const active = tabs.find(el => el.getAttribute("aria-selected")==="true");
+    byId("tabTrack").style.left = active.offsetLeft + "px";
+    byId("tabTrack").style.width = active.offsetWidth + "px";
+  }
+  function switchTab(tab) {
+    tabs.forEach((el,i) => {
+      const active = tab === names[i];
+      el.setAttribute("aria-selected",active);
+      el.tabIndex = active ? 0 : -1;
+      byId(el.getAttribute("aria-controls")).hidden = !active;
+    });
+    byId("trainTools").hidden = tab !== "train";
+    byId("envBtn").hidden = tab === "train";
+    setText("pageTitle", {train:"LoRA 训练台",gen:"图像生成",files:"文件管理"}[tab]);
+    positionTab();
+    window.scrollTo(0,0);
+  }
+  tabs.forEach((tab,i) => {
+    tab.onclick = () => switchTab(names[i]);
+    tab.onkeydown = e => {
+      const next = {ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3,Home:0,End:2}[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      switchTab(names[next]);
+      tabs[next].focus();
+    };
+  });
+  new ResizeObserver(positionTab).observe(document.querySelector("nav"));
+  switchTab("train");
+
+  function updateProLink(port) {
+    const url = new URL(location.origin);
+    url.port = Number(port) || 6007;
+    byId("proLink").href = url.href;
+    byId("proLink").title = "打开 Next Trainer · 端口 " + url.port;
+  }
+  function openEnvironment() {
+    byId("envDialog").append(byId("modelCard"));
+    byId("envDialog").append(byId("transfers"));
+    byId("envDialog").showModal();
+  }
+  byId("envDialog").onclose = () => {
+    byId("environmentSlot").append(byId("modelCard"));
+    document.body.append(byId("transfers"));
+  };
+  document.querySelectorAll("dialog:not(#question)").forEach(dialog => {
+    const button = document.createElement("button");
+    button.className = "close";
+    button.textContent = "×";
+    button.setAttribute("aria-label","关闭");
+    button.onclick = () => dialog.close();
+    dialog.prepend(button);
+  });
+  function closeModal(id) { byId(id).close(); }
+  function ask(message, initial=null, action="删除") {
+    const dialog = byId("question");
+    setText("questionTitle", initial === null ? "确认" + action : action);
+    setText("questionText", message);
+    const input = byId("answer");
+    input.hidden = initial === null;
+    input.value = initial || "";
+    const ok = byId("accept");
+    ok.className = initial === null ? "btn btn-danger" : "btn btn-primary";
+    ok.textContent = action;
+    dialog.returnValue = "";
+    dialog.showModal();
+    if (!input.hidden) input.select();
+    return new Promise(resolve => {
+      dialog.onclose = () => resolve(dialog.returnValue === "ok" ? (input.hidden ? true : input.value) : false);
+    });
   }
 
-  async function refreshStatus(force = false) {
+  function insertTrigger() {
+    const word = byId("triggerWord").value.trim();
+    const el = byId("genPrompt");
+    if (!word) return showToast("请先在训练页填写触发词");
+    if (!el.value.split(",").some(s => s.trim() === word)) el.value = word + ", " + el.value;
+    el.focus();
+  }
+  document.querySelectorAll(".adv-row").forEach(row => {
+    const title = row.querySelector(".adv-name").firstChild.textContent.trim();
+    row.querySelectorAll("select,input").forEach((el,i) => {
+      const extra = {maxGradNorm:"最大梯度范数",gradCkpt:"梯度检查点",blocksToSwap:"交换块数",flowShift:"流偏移",guidanceScale:"引导系数",turboDitCache:"缓存加速"};
+      el.setAttribute("aria-label",extra[el.id] || el.title || title);
+    });
+  });
+
+  let checkId = 0;
+  function invalidateChecks() {
+    checkId++;
+    byId("validateBox").hidden = true;
+  }
+  function validParams() {
+    const lr = byId("learningRate");
+    lr.setCustomValidity(Number.isFinite(Number(lr.value)) && Number(lr.value)>0 ? "" : "学习率必须是正数，例如 1e-4");
+    const invalid = byId("advanced").querySelector(":invalid");
+    if (invalid) {
+      byId("advanced").open = true;
+      invalid.focus();
+      invalid.reportValidity();
+      return false;
+    }
+    return true;
+  }
+  byId("paneTrain").addEventListener("input", e => {
+    invalidateChecks();
+    if (e.target.id==="learningRate") e.target.setCustomValidity("");
+    if (e.target.id==="projectName") {
+      setText("imgUploadMsg","");
+      lastImagesSig = "";
+      byId("thumbGrid").replaceChildren();
+      byId("captionTools").hidden = true;
+    }
+    renderTomlPreview();
+  });
+  function showNextStep(html) {
+    const hint = byId("next");
+    if (hint.dataset.step !== html) {
+      hint.innerHTML = html;
+      hint.dataset.step = html;
+    }
+  }
+  function overview() {
+    const p = collectTrainPayload();
+    const data = lastStatusData || {};
+    const count = currentProject === p.project ? (data.images || []).length : 0;
+    document.querySelectorAll(".preset-card").forEach(el => el.setAttribute("aria-pressed",el.dataset.preset===currentPreset));
+    setText("target",labels[currentPreset]);
+    setText("advice",tips[currentPreset]);
+    setText("imageTotal",count + " 张");
+    setText("imgCount","已上传 " + count + " 张");
+    setText("dimensions",p.resolution + " × " + p.resolution);
+    setText("rounds",p.epochs + " 轮");
+    const save = Math.min(p.epochs,p.save_every_n_epochs || Math.max(1,Math.floor(p.epochs/4)));
+    setText("frequency","每 " + save + " 轮保存一次");
+    const isBusy = task => ["running","stopping"].includes(task?.state);
+    const training = isBusy(data.train), generating = isBusy(data.generate), downloading = isBusy(data.download);
+    const busy = training || generating || downloading || !online;
+    byId("btnGen").disabled = busy || uploadingLora || uploading;
+    if (training || downloading || uploading || uploadingLora) {
+      setText("genMsg", training ? "请等训练结束再生成。" : downloading ? "请等底模下载完成再生成。" : "请等上传完成再生成。");
+    } else setText("genMsg",data.generate?.message || "等待生成");
+    byId("btnTrain").disabled = busy || uploading || !count || !data.models?.ready;
+    byId("btnDownloadModels").disabled = busy;
+    byId("btnTrain").hidden = training;
+    byId("btnGen").hidden = generating;
+    byId("btnStop").hidden = data.train?.state !== "running";
+    byId("btnStopGen").hidden = data.generate?.state !== "running";
+    byId("dropzone").disabled = training || generating || uploading;
+    byId("triggerWord").disabled = uploading;
+    byId("captionTools").querySelector("button").disabled = uploading || training || generating;
+    if (!online) showNextStep("正在连接训练机…");
+    else if (training) showNextStep("正在训练，修改参数只会影响下一次任务。");
+    else if (generating) showNextStep("正在生成图片，结束后就可以训练。");
+    else if (downloading) showNextStep("底模下载中，文件校验完成后就能继续。");
+    else if (!data.models?.ready) showNextStep('缺少必要模型。<button onclick="focusModels()">前往运行环境下载</button>');
+    else if (uploading) showNextStep("请等待图片保存完成。");
+    else if (!count) showNextStep('先<button onclick="byId(\'dropzone\').click()">上传训练图片</button>，再选择要学习的特征。');
+    else if (count < 5) showNextStep("图片较少，可以试训。建议补充到 10–30 张，让特征更稳定。");
+    else if (p.trigger_word && data.images.some(im => !(im.caption || "").split(",").some(v=>v.trim()===p.trigger_word))) {
+      showNextStep("部分图片描述没有当前触发词。可在缩略图上方批量写入。");
+    } else showNextStep("可先点「训练前检查」核对显卡、图片和参数，不会启动训练。");
+  }
+  function focusModels() {
+    byId("modelDetails").open = true;
+    byId("modelCard").scrollIntoView({block:"center"});
+  }
+  async function submitTask(button, url, body) {
+    if (button.hasAttribute("aria-busy")) return;
+    button.setAttribute("aria-busy","true");
+    try {
+      await request(url, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      await refreshStatus(true);
+    } catch (e) { showToast(e.message); }
+    finally {button.removeAttribute("aria-busy");}
+  }
+  function startDownloadModels() {
+    if (byId("envDialog").open) byId("envDialog").close();
+    return submitTask(byId("btnDownloadModels"),"/api/download_models",{variant:"auto",include_turbo:byId("includeTurbo").checked});
+  }
+  function startTrain() {
+    if (validParams()) return submitTask(byId("btnTrain"),"/api/start_train",collectTrainPayload());
+  }
+  function startGenerate() {
+    if (!byId("genPrompt").value.trim()) {
+      byId("genPrompt").focus();
+      return showToast("先写下画面描述，或选择一个示例");
+    }
+    if (!byId("genSeed").reportValidity()) return;
+    return submitTask(byId("btnGen"),"/api/generate",{
+      prompt:byId("genPrompt").value,lora_id:byId("genLoraSelect").value,lora_strength:Number(byId("loraStrength").value),
+      aspect:byId("genAspect").value,num_images:Number(byId("genNumImages").value),seed:byId("genSeed").value ? Number(byId("genSeed").value) : null
+    });
+  }
+
+  function empty(title, action, tab) {
+    return `<div class="empty"><svg class="art"><use href="#stack"/></svg><strong>${title}</strong>
+      <button class="btn btn-soft" onclick="switchTab('${tab}')">${action}</button></div>`;
+  }
+  function downloadLink(path, name) {
+    return `<a class="btn btn-ok btn-sm" href="${escapeHtml(path)}" download="${escapeHtml(name)}">下载</a>`;
+  }
+  function fileActions(kind,name) {
+    const arg = escapeHtml(JSON.stringify(name));
+    const remove = kind === "lora" ? "deleteSingleOutput" : "deleteSingleGenImg";
+    return `<button class="btn btn-sm" onclick='renameFile("${kind}",${arg})'>重命名</button>
+            <button class="btn btn-sm btn-danger" onclick='${remove}(${arg})'>删除</button>`;
+  }
+  function loraRow(o, manage) {
+    const name = escapeHtml(o.name);
+    const select = manage ? `<input type="checkbox" class="chk-lora" data-name="${name}">` : "";
+    const use = `<button class="btn btn-sm" onclick='useLora(${escapeHtml(JSON.stringify(o.name))})'>试用</button>`;
+    return `<div class="out-row">
+      <label class="chk-label">${select}<span><b>${name}</b><br><small>${escapeHtml(o.size_mb)} MB · ${escapeHtml(o.mtime)}</small></span></label>
+      <div class="line">${downloadLink("/api/download_lora/"+encodeURIComponent(o.name),o.name)}${manage ? fileActions("lora",o.name) : use}</div></div>`;
+  }
+  function useLora(name) {
+    byId("genLoraSelect").value = "output:" + name;
+    updateUploadedAction();
+    switchTab("gen");
+    byId("genPrompt").focus();
+  }
+  function imageCard(im, manage) {
+    const name = escapeHtml(im.name);
+    return `<div class="gal-item">
+      ${manage ? `<input type="checkbox" class="gal-chk chk-genimg" aria-label="选择 ${name}" data-name="${name}">` : ""}
+      <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${name}"></a>
+      <div class="gal-foot"><strong title="${name}">${manage ? name : escapeHtml(im.mtime)}</strong>
+        <div class="line">${downloadLink(im.download_url,im.name)}${manage ? fileActions("genimg",im.name) :
+          `<button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${escapeHtml(JSON.stringify(im.name))})'>删除</button>`}</div>
+      </div></div>`;
+  }
+  function renderFiles(data) {
+    const outs = data.outputs || [], images = data.gen_images || [], loras = data.loras || [];
+    setText("filesCountBadge",outs.length + images.length);
+    setText("mgrLoraSummary",outs.length + " 个 · " + outs.reduce((s,o)=>s+Number(o.size_mb),0).toFixed(1) + " MB");
+    setText("mgrImgSummary",images.length + " 张");
+    const outsSig = JSON.stringify(outs);
+    if (outsSig !== lastOutputsSig) {
+      lastOutputsSig = outsSig;
+      byId("chkAllLoras").checked = false;
+      byId("outputList").innerHTML = outs.length ? outs.map(o=>loraRow(o,false)).join("") : "<p>训练保存的模型会出现在这里。</p>";
+      byId("mgrLoraList").innerHTML = outs.length ? outs.map(o=>loraRow(o,true)).join("") : empty("还没有训练成品","去训练","train");
+    }
+    const lorasSig = JSON.stringify(loras);
+    if (lorasSig !== lastLorasSig) {
+      lastLorasSig = lorasSig;
+      const sel = byId("genLoraSelect"), prev = sel.value;
+      sel.replaceChildren(new Option("不使用 LoRA（仅底模）",""),...loras.map(l=>new Option("[" + l.tag + "] " + l.name + " (" + l.size_mb + " MB)",l.id)));
+      if (loras.some(item=>item.id===prev)) sel.value = prev;
+      updateUploadedAction();
+    }
+    const sig = JSON.stringify(images);
+    if (sig !== lastGenGallerySig) {
+      lastGenGallerySig = sig;
+      byId("chkAllGenImgs").checked = false;
+      byId("genGallery").innerHTML = images.length ? images.map(im=>imageCard(im,false)).join("") :
+        '<div class="empty"><svg class="art"><use href="#stack"/></svg><strong>在这里查看生成的图片</strong><p>先写一段画面描述，再点击「生成图片」。</p></div>';
+      byId("mgrImgGallery").innerHTML = images.length ? images.map(im=>imageCard(im,true)).join("") : empty("还没有生成图片","去生成","gen");
+    }
+  }
+
+  function renderModels(data) {
+    const m = data.models || {}, hw = data.hardware || {};
+    const dl = data.download || {};
+    const missing = !m.ready;
+    setText("gpuBadge", (hw.gpu_name || "等待检测显卡") + (hw.vram_gb ? " · " + hw.vram_gb + " GB" : ""));
+    setText("gpuHelp",hw.vram_mb ? "默认自动选择显存策略，可在进阶参数中更改。" : "未检测到显卡，请检查训练机是否启用了 GPU。");
+    setText("modelBadge",dl.state==="running" ? "下载中" : missing ? "缺少底模" : "底模已就绪");
+    byId("modelBadge").className = "badge " + (missing ? "warn" : "ok");
+    if ((missing && lastStatusData?.models?.ready !== false) || (dl.state==="error" && lastStatusData?.download?.state!=="error")) byId("modelDetails").open = true;
+    const items = [["主底模 · Krea 2 BF16",m.dit_bf16],["文本编码器 · Qwen3-VL",m.text_encoder],["图像编解码器 · VAE",m.vae],["分词器",{exists:m.tokenizer_ready}],["Turbo 出图模型（可选）",m.turbo_bf16]];
+    byId("modelList").innerHTML = items.map(([name,item]) => {
+      const ok = item?.exists;
+      const desc = ok ? (item.size_gb ? item.size_gb + " GB" : "已就绪") : item?.downloading ? "部分文件" : "未下载";
+      return `<div class="model-row"><span>${name}</span><b style="color:var(--${ok ? "ok" : "warn"})">${escapeHtml(desc)}</b></div>`;
+    }).join("");
+    byId("dlBox").hidden = !dl.state || dl.state==="idle";
+    setText("dlMsg",dl.state==="running" ? "正在准备模型，请查看传输任务" : dl.message || "");
+    updateLogBox("dlLogs",dl.logs);
+    modelProgress(dl);
+  }
+
+  async function refreshStatus(force=false) {
     if (!force && (isRefreshing || document.hidden)) return;
     const id = ++refreshId;
     isRefreshing = true;
     try {
-      const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
-      const resp = await request(`/api/status?project=${proj}`);
-      const data = await resp.json();
-      if (id !== refreshId || proj !== encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora")) return;
+      const project = collectTrainPayload().project;
+      const data = await (await request("/api/status?project=" + encodeURIComponent(project))).json();
+      if (id !== refreshId || project !== collectTrainPayload().project) return;
+      online = true;
+      byId("offline").hidden = true;
+      updateProLink(data.pro_port);
+      setText("verBadge","版本 " + data.ui_version);
+      renderModels(data);
+      currentProject = project;
       lastStatusData = data;
-
-      if (data.pro_port) updateProLink(data.pro_port);
-      if (data.ui_version) document.getElementById("verBadge").textContent = `· 版本 ${data.ui_version}`;
-
-      const hw = data.hardware || {};
-      document.getElementById("gpuBadge").textContent = `${hw.gpu_name || "GPU"} · ${hw.vram_gb || "?"}GB`;
-      document.getElementById("gpuBadge").className = hw.vram_mb ? "badge ok" : "badge warn";
-
-      const m = data.models || {};
-      const mb = document.getElementById("modelBadge");
-      mb.textContent = m.ready ? "✅ 模型已就绪" : "⚠️ 缺少底模，请点击下载";
-      mb.className = "badge " + (m.ready ? "ok" : "warn");
-
-      const ditOk = Boolean(m.dit_bf16?.exists);
-      const ditDesc = !ditOk && m.dit_fp8?.exists ? "请补充 BF16 底模，用于动态 FP8" : fmtModelDesc(m.dit_bf16, "BF16");
-      document.getElementById("modelList").innerHTML = [
-        ["Krea 2 主底模", ditOk, ditDesc],
-        ["Turbo 出图模型（可选）", Boolean(m.turbo_bf16?.exists), fmtModelDesc(m.turbo_bf16)],
-        ["文本编码器 (Qwen3-VL-4B)", Boolean(m.text_encoder?.exists), fmtModelDesc(m.text_encoder)],
-        ["VAE (qwen_image_vae)", Boolean(m.vae?.exists), fmtModelDesc(m.vae)],
-        ["分词器 (qwen3-vl-tokenizer)", Boolean(m.tokenizer_ready), m.tokenizer_ready ? "已就绪" : "未下载"],
-      ].map(([name, ok, desc]) => `
-        <div class="model-row">
-          <span>${ok ? "✅" : "⏳"} ${escapeHtml(name)}</span>
-          <span style="color:${ok ? "var(--ux-mint)" : "var(--ux-warn)"}; font-weight:600;">${escapeHtml(desc)}</span>
-        </div>
-      `).join("");
-
-      const dl = data.download || {};
-      const dlBox = document.getElementById("dlBox");
-      if (dl.state === "running" || dl.state === "error" || (dl.logs && dl.logs.length > 0)) {
-        dlBox.style.display = "block";
-        document.getElementById("dlMsg").textContent = dl.message || "";
-        updateLogBox("dlLogs", dl.logs || []);
-      }
-      const busy = [dl, data.train, data.generate].some(task => ["running", "stopping"].includes(task?.state));
-      document.getElementById("btnDownloadModels").disabled = busy;
-
       renderImages(data.images || []);
-
-      const t = data.train || {};
-      const running = t.state === "running";
-      document.getElementById("btnTrain").disabled = busy;
-      document.getElementById("btnStop").style.display = running ? "inline-flex" : "none";
-      document.getElementById("trainMsg").textContent = t.message || "";
-      document.getElementById("trainMeta").textContent =
-        t.total_epochs ? `Epoch ${t.epoch}/${t.total_epochs}${t.loss ? ` · Loss ${t.loss}` : ""}` : "";
-      document.getElementById("progressFill").style.width = `${t.progress || 0}%`;
-      updateLogBox("trainLogs", t.logs || []);
-
-      const outs = data.outputs || [];
-      const gImgs = data.gen_images || [];
-      document.getElementById("filesCountBadge").textContent = `(${outs.length + gImgs.length})`;
-      const totalLoraMb = outs.reduce((s, o) => s + Number(o.size_mb || 0), 0).toFixed(1);
-      document.getElementById("mgrLoraSummary").textContent = `共 ${outs.length} 个 · ${totalLoraMb} MB`;
-      document.getElementById("mgrImgSummary").textContent = `共 ${gImgs.length} 张`;
-
-      const outsSig = JSON.stringify(outs);
-      if (outsSig !== lastOutputsSig) {
-        lastOutputsSig = outsSig;
-        document.getElementById("chkAllLoras").checked = false;
-        document.getElementById("outputList").innerHTML = outs.length ? outs.map(o => `
-          <div class="out-row">
-            <div>
-              <div style="font-weight:600; font-size:14px;">🎉 ${escapeHtml(o.name)}</div>
-              <div style="font-size:12px; color:var(--ux-ink-3);">${escapeHtml(o.size_mb)} MB · ${escapeHtml(o.mtime)}</div>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <a class="btn btn-ok btn-sm" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载</a>
-              <button class="btn btn-ghost btn-sm" onclick='renameFile("lora", ${escapeHtml(JSON.stringify(o.name))})'>✏️ 重命名</button>
-              <button class="btn btn-danger btn-sm" onclick='deleteSingleOutput(${escapeHtml(JSON.stringify(o.name))})'>🗑️ 删除</button>
-            </div>
-          </div>
-        `).join("") : `<div style="font-size:13px; color:var(--ux-ink-3);">暂无成品，训练完成后会出现在这里。</div>`;
-
-        document.getElementById("mgrLoraList").innerHTML = outs.length ? outs.map(o => `
-          <div class="out-row">
-            <label class="chk-label" style="flex:1; min-width:180px;">
-              <input type="checkbox" class="chk-lora" data-name="${escapeHtml(o.name)}" />
-              <span>
-                <div style="font-weight:600; font-size:13.5px;">${escapeHtml(o.name)}</div>
-                <div style="font-size:12px; color:var(--ux-ink-3); font-weight:400;">${escapeHtml(o.size_mb)} MB · ${escapeHtml(o.mtime)}</div>
-              </span>
-            </label>
-            <div style="display:flex; gap:6px;">
-              <a class="btn btn-ok btn-sm" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载</a>
-              <button class="btn btn-ghost btn-sm" onclick='renameFile("lora", ${escapeHtml(JSON.stringify(o.name))})'>✏️ 重命名</button>
-              <button class="btn btn-danger btn-sm" onclick='deleteSingleOutput(${escapeHtml(JSON.stringify(o.name))})'>🗑️ 删除</button>
-            </div>
-          </div>
-        `).join("") : `<div style="font-size:13px; color:var(--ux-ink-3);">暂无已生成的 LoRA 成品。</div>`;
-      }
-
-      const loras = data.loras || [];
-      const lorasSig = JSON.stringify(loras);
-      if (lorasSig !== lastLorasSig) {
-        lastLorasSig = lorasSig;
-        const sel = document.getElementById("genLoraSelect");
-        const prevVal = sel.value;
-        sel.innerHTML = [`<option value="">不使用 LoRA（纯底模生图）</option>`].concat(
-          loras.map(l => `<option value="${escapeHtml(l.id)}">[${escapeHtml(l.tag)}] ${escapeHtml(l.name)} (${escapeHtml(l.size_mb)} MB)</option>`)
-        ).join("");
-        if (loras.some(item => item.id === prevVal)) sel.value = prevVal;
-        updateUploadedAction();
-      }
-
-      const g = data.generate || {};
-      const gRunning = g.state === "running";
-      document.getElementById("btnGen").disabled = busy;
-      document.getElementById("btnStopGen").style.display = gRunning ? "inline-flex" : "none";
-      document.getElementById("genMsg").textContent = g.message || "";
-      updateLogBox("genLogs", g.logs || []);
-
-      const gSig = JSON.stringify(gImgs);
-      if (gSig !== lastGenGallerySig) {
-        lastGenGallerySig = gSig;
-        document.getElementById("chkAllGenImgs").checked = false;
-        document.getElementById("genGallery").innerHTML = gImgs.length ? gImgs.map(im => `
-          <div class="gal-item">
-            <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${escapeHtml(im.name)}" /></a>
-            <div class="gal-foot">
-              <span>${escapeHtml(im.mtime)}</span>
-              <div style="display:flex; gap:5px;">
-                <a class="btn btn-ok btn-sm" href="${escapeHtml(im.download_url)}">📥</a>
-                <button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${escapeHtml(JSON.stringify(im.name))})'>🗑️</button>
-              </div>
-            </div>
-          </div>
-        `).join("") : `<div style="font-size:13px; color:var(--ux-ink-3);">暂无生成图片，输入描述后点击「一键出图」吧！</div>`;
-
-        document.getElementById("mgrImgGallery").innerHTML = gImgs.length ? gImgs.map(im => `
-          <div class="gal-item">
-            <input type="checkbox" class="gal-chk chk-genimg" data-name="${escapeHtml(im.name)}" />
-            <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${escapeHtml(im.name)}" /></a>
-            <div style="padding:7px 12px 0; font-size:12px; font-weight:600; color:var(--ux-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(im.name)}">${escapeHtml(im.name)}</div>
-            <div class="gal-foot">
-              <span>${escapeHtml(im.mtime)}</span>
-              <div style="display:flex; gap:5px;">
-                <a class="btn btn-ok btn-sm" href="${escapeHtml(im.download_url)}" title="下载">📥</a>
-                <button class="btn btn-ghost btn-sm" onclick='renameFile("genimg", ${escapeHtml(JSON.stringify(im.name))})' title="重命名">✏️</button>
-                <button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${escapeHtml(JSON.stringify(im.name))})' title="彻底删除">🗑️</button>
-              </div>
-            </div>
-          </div>
-        `).join("") : `<div style="font-size:13px; color:var(--ux-ink-3);">暂无生成的图片。</div>`;
-      }
-      renderTomlPreview();
+      renderFiles(data);
+      const t = data.train || {}, g = data.generate || {};
+      setText("trainMsg",t.message || "等待开始训练");
+      setText("percent",(t.progress || 0) + "%");
+      byId("progressFill").value = t.progress || 0;
+      setText("trainMeta",t.total_epochs ? "第 " + t.epoch + " / " + t.total_epochs + " 轮" + (t.loss ? " · 训练误差 " + t.loss : "") : "");
+      updateLogBox("trainLogs",t.logs);
+      updateLogBox("genLogs",g.logs);
+      overview();
     } catch (e) {
-      if (id === refreshId) {
-        document.getElementById("modelBadge").className = "badge warn";
-        document.getElementById("modelBadge").textContent = "连接失败，正在重试…";
-        if (force) showToast(e.message);
-      }
-    } finally { if (id === refreshId) isRefreshing = false; }
+      if (id !== refreshId) return;
+      online = false;
+      byId("offline").hidden = false;
+      overview();
+      if (force) showToast(e.message);
+    } finally { if (id===refreshId) isRefreshing = false; }
   }
 
   renderTomlPreview();
   refreshStatus(true);
-  setInterval(() => refreshStatus(false), 2500);
+  document.addEventListener("visibilitychange",()=>{ if (!document.hidden) refreshStatus(true); });
+  async function poll() {
+    await refreshStatus();
+    setTimeout(poll, modelJob ? 850 : 2500);
+  }
+  setTimeout(poll,1500);
 </script>
 </body>
 </html>

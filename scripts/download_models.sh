@@ -138,7 +138,8 @@ fast_download() {
         --disable-ipv6=true --connect-timeout=15 --timeout=45 \
         --lowest-speed-limit=100K --max-tries=2 --retry-wait=2 \
         --file-allocation=none --auto-file-renaming=false --allow-overwrite=true \
-        --console-log-level=warn --summary-interval=5 \
+        --console-log-level=warn --summary-interval=0 --human-readable=false \
+        --show-console-readout=true --truncate-console-readout=false \
         -d "$(dirname "$part")" -o "$(basename "$part")" "$url"; then
         success=1
       fi
@@ -146,8 +147,21 @@ fast_download() {
     if (( ! success )); then
       # 多线程留下的稀疏文件不能让 curl 顺序续传。
       if [[ -f "${part}.aria2" ]]; then rm -f -- "$part" "${part}.aria2"; fi
-      if curl -4 -fSL -C - --connect-timeout 15 --max-time 14400 --speed-limit 102400 \
-        --speed-time 20 --retry 2 --retry-delay 2 -o "$part" "$url"; then
+      echo "KREA_CURL $(_file_size "$part")"
+      # 只输出文件长度，不把重定向中的临时下载地址写入日志。
+      local status="" length="" header
+      if curl -4 -fSL -D - -C - --connect-timeout 15 --max-time 14400 --speed-limit 102400 \
+        --speed-time 20 --retry 2 --retry-delay 2 -o "$part" "$url" |
+        while IFS= read -r header; do
+          header=${header%$'\r'}
+          case "$header" in
+            HTTP/*) length=""; status=${header#* }; status=${status%% *} ;;
+            [Cc]ontent-[Ll]ength:*) length=${header#*:} ;;
+            "") if [[ "$status" =~ ^20[06]$ && "$length" =~ ^[[:space:]]*([0-9]+)$ ]]; then
+                  printf '\nKREA_LENGTH %s\n' "${BASH_REMATCH[1]}"
+                fi ;;
+          esac
+        done; then
         success=1
       fi
     fi

@@ -32,8 +32,10 @@ from pydantic import BaseModel
 
 if TYPE_CHECKING or __package__:
     from .check_files import complete
+    from .transfers import ModelTransfer
 else:
     from check_files import complete
+    from transfers import ModelTransfer
 
 
 logger = logging.getLogger(__name__)
@@ -261,6 +263,7 @@ class AppState:
         self.files_lock = threading.Lock()
         self.train_proc: subprocess.Popen | None = None
         self.download_proc: subprocess.Popen | None = None
+        self.transfer: ModelTransfer | None = None
         self.gen_proc: subprocess.Popen | None = None
 
         self.gen_status: dict[str, Any] = {
@@ -775,6 +778,8 @@ def create_app(repo_root: Path) -> FastAPI:
             train = dict(state.train_status)
             train["logs"] = list(state.train_status["logs"][-80:])
             dl = dict(state.download_status)
+            if state.transfer and dl["state"] == "running":
+                dl["transfer"] = state.transfer.snapshot()
             dl["logs"] = list(state.download_status["logs"][-40:])
             gen = dict(state.gen_status)
             gen["logs"] = list(state.gen_status["logs"][-50:])
@@ -833,7 +838,7 @@ def create_app(repo_root: Path) -> FastAPI:
             checks.append({"level": "ok", "title": "底模文件完整", "detail": f"DiT={Path(plan['dit_path']).name}，VAE、Qwen3-VL、分词器均已就绪"})
         else:
             has_error = True
-            checks.append({"level": "error", "title": "缺少 Krea 2 必要底模", "detail": "请先在模型卡片点击【一键下载缺失模型】"})
+            checks.append({"level": "error", "title": "缺少 Krea 2 必要底模", "detail": "请在「运行环境」里点击「下载缺失模型」"})
 
         if len(images) >= 5:
             checks.append({"level": "ok", "title": f"训练图片充足（{len(images)} 张）", "detail": f"重复次数 {plan['num_repeats']}，共 {len(images) * plan['num_repeats']} 张次/轮"})
@@ -841,13 +846,13 @@ def create_app(repo_root: Path) -> FastAPI:
             checks.append({"level": "warn", "title": f"训练图片偏少（仅 {len(images)} 张）", "detail": "可以训练，但建议准备 10~30 张清晰无水印图片效果更稳"})
         else:
             has_error = True
-            checks.append({"level": "error", "title": "尚未上传训练图片", "detail": "请先在「数据集」上传至少 1 张训练图片"})
+            checks.append({"level": "error", "title": "尚未上传训练图片", "detail": "请先在「训练图片」上传至少 1 张训练图片"})
 
         empty_caps = sum(1 for im in images if not im.get("caption"))
         if images and empty_caps == 0:
             checks.append({"level": "ok", "title": "图片描述 (Caption) 完整", "detail": "所有训练图片都已写入触发词/描述"})
         elif images:
-            checks.append({"level": "warn", "title": f"有 {empty_caps} 张图片未填描述", "detail": "建议点一下「批量打标」，把触发词自动写入每张图"})
+            checks.append({"level": "warn", "title": f"有 {empty_caps} 张图片未填描述", "detail": "建议点一下「批量写入」，把触发词自动写入每张图"})
 
         vram_gb = round(plan["vram_mb"] / 1024)
         if not plan["use_fp8"] and plan["vram_mb"] < 30000:
@@ -879,6 +884,7 @@ def create_app(repo_root: Path) -> FastAPI:
             script = state.repo_root / "krea2_easy_scripts" / "download_models.sh"
             if not script.is_file():
                 raise HTTPException(status_code=500, detail=f"找不到下载脚本: {script}")
+            state.transfer = ModelTransfer(state.check_models(), variant == "both", payload.include_turbo)
             state.download_status = {
                 "state": "running",
                 "message": "正在启动 16 线程极速下载...",
@@ -910,6 +916,8 @@ def create_app(repo_root: Path) -> FastAPI:
                     clean = line.rstrip("\n")
                     if clean:
                         with state.lock:
+                            if state.transfer and state.transfer.feed(clean):
+                                continue
                             state.download_status["logs"].append(clean)
                             state.download_status["logs"] = state.download_status["logs"][-200:]
                             state.download_status["message"] = clean
@@ -1040,7 +1048,7 @@ def create_app(repo_root: Path) -> FastAPI:
             proj = plan["proj"]
             images = state.list_images(proj)
             if len(images) < 1:
-                raise HTTPException(status_code=400, detail="请先在「数据集」上传至少 1 张训练图片（建议 10~30 张）")
+                raise HTTPException(status_code=400, detail="请先在「训练图片」上传至少 1 张训练图片（建议 10~30 张）")
 
             missing = state.missing_runtime()
             if missing:
