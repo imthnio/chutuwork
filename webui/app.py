@@ -161,6 +161,11 @@ class BatchDeletePayload(BaseModel):
     filenames: list[str]
 
 
+class RenameFilePayload(BaseModel):
+    old_name: str
+    new_name: str
+
+
 class GeneratePayload(BaseModel):
     prompt: str
     negative_prompt: str = ""
@@ -1123,6 +1128,24 @@ num_repeats = {plan["num_repeats"]}
                 deleted += 1
         return JSONResponse({"ok": True, "deleted": deleted})
 
+    @app.post("/api/outputs/rename")
+    def rename_output_lora(payload: RenameFilePayload) -> JSONResponse:
+        src = safe_child_path(state.output_dir, payload.old_name)
+        if not src.is_file():
+            raise HTTPException(status_code=404, detail="原文件不存在")
+        raw_new = safe_filename(payload.new_name, fallback="")
+        if not raw_new:
+            raise HTTPException(status_code=400, detail="新文件名不能为空")
+        if not raw_new.lower().endswith(".safetensors"):
+            raw_new = f"{raw_new}.safetensors"
+        dst = safe_child_path(state.output_dir, raw_new)
+        if dst == src:
+            return JSONResponse({"ok": True, "name": dst.name})
+        if dst.exists():
+            raise HTTPException(status_code=400, detail=f"已存在同名文件：{dst.name}")
+        src.rename(dst)
+        return JSONResponse({"ok": True, "name": dst.name})
+
     @app.post("/api/upload_lora")
     async def upload_lora(request: Request, filename: str = "custom_lora.safetensors") -> JSONResponse:
         safe_name = safe_filename(filename, fallback="custom_lora.safetensors")
@@ -1350,6 +1373,25 @@ num_repeats = {plan["num_repeats"]}
                 target.unlink()
                 deleted += 1
         return JSONResponse({"ok": True, "deleted": deleted})
+
+    @app.post("/api/gen_images/rename")
+    def rename_gen_image(payload: RenameFilePayload) -> JSONResponse:
+        src = safe_child_path(state.gen_output_dir, payload.old_name)
+        if not src.is_file():
+            raise HTTPException(status_code=404, detail="原图片不存在")
+        raw_new = safe_filename(payload.new_name, fallback="")
+        if not raw_new:
+            raise HTTPException(status_code=400, detail="新文件名不能为空")
+        orig_ext = src.suffix.lower() or ".png"
+        if Path(raw_new).suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+            raw_new = f"{raw_new}{orig_ext}"
+        dst = safe_child_path(state.gen_output_dir, raw_new)
+        if dst == src:
+            return JSONResponse({"ok": True, "name": dst.name})
+        if dst.exists():
+            raise HTTPException(status_code=400, detail=f"已存在同名图片：{dst.name}")
+        src.rename(dst)
+        return JSONResponse({"ok": True, "name": dst.name})
 
     return app
 

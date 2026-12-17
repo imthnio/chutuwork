@@ -958,6 +958,24 @@
     } catch (e) { alert("删除失败：" + e); }
   }
 
+  async function renameFile(kind, oldName) {
+    const stem = oldName.replace(/\.[^.]+$/, "");
+    const label = kind === "lora" ? "LoRA 文件" : "图片";
+    const input = prompt(`请输入新的${label}名称（无需手动写后缀名）：`, stem);
+    if (!input || !input.trim() || input.trim() === stem || input.trim() === oldName) return;
+    const url = kind === "lora" ? "/api/outputs/rename" : "/api/gen_images/rename";
+    try {
+      const resp = await fetch(url, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ old_name: oldName, new_name: input.trim() })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) { alert(data.detail || "重命名失败"); return; }
+      showToast(`已重命名为 ${data.name}`);
+      refreshStatus(true);
+    } catch (e) { alert("重命名失败：" + e); }
+  }
+
   async function batchDeleteSelected(kind) {
     const cls = kind === "lora" ? ".chk-lora:checked" : ".chk-genimg:checked";
     const names = Array.from(document.querySelectorAll(cls)).map(el => el.dataset.name).filter(Boolean);
@@ -1516,6 +1534,7 @@
             </div>
             <div style="display:flex; gap:6px;">
               <a class="btn btn-ok btn-sm" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载</a>
+              <button class="btn btn-ghost btn-sm" onclick='renameFile("lora", ${JSON.stringify(o.name)})'>✏️ 重命名</button>
               <button class="btn btn-danger btn-sm" onclick='deleteSingleOutput(${JSON.stringify(o.name)})'>🗑️ 删除</button>
             </div>
           </div>
@@ -1532,6 +1551,7 @@
             </label>
             <div style="display:flex; gap:6px;">
               <a class="btn btn-ok btn-sm" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载</a>
+              <button class="btn btn-ghost btn-sm" onclick='renameFile("lora", ${JSON.stringify(o.name)})'>✏️ 重命名</button>
               <button class="btn btn-danger btn-sm" onclick='deleteSingleOutput(${JSON.stringify(o.name)})'>🗑️ 删除</button>
             </div>
           </div>
@@ -1577,11 +1597,13 @@
           <div class="gal-item">
             <input type="checkbox" class="gal-chk chk-genimg" data-name="${escapeHtml(im.name)}" />
             <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${escapeHtml(im.name)}" /></a>
+            <div style="padding:7px 12px 0; font-size:12px; font-weight:600; color:var(--ux-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(im.name)}">${escapeHtml(im.name)}</div>
             <div class="gal-foot">
               <span>${escapeHtml(im.mtime)}</span>
               <div style="display:flex; gap:5px;">
-                <a class="btn btn-ok btn-sm" href="${escapeHtml(im.download_url)}">📥</a>
-                <button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${JSON.stringify(im.name)})'>🗑️</button>
+                <a class="btn btn-ok btn-sm" href="${escapeHtml(im.download_url)}" title="下载">📥</a>
+                <button class="btn btn-ghost btn-sm" onclick='renameFile("genimg", ${JSON.stringify(im.name)})' title="重命名">✏️</button>
+                <button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${JSON.stringify(im.name)})' title="彻底删除">🗑️</button>
               </div>
             </div>
           </div>
