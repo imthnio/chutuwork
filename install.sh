@@ -162,6 +162,93 @@ _json_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
+# 工具函数：读取网卡累计接收字节数（排除 lo，用于实时统计下载速度与预计剩余时间）
+_net_rx_bytes() {
+  if [[ -r /proc/net/dev ]]; then
+    awk 'NR>2 {
+      gsub(/:/, " ", $0);
+      if ($1 != "lo") sum += $2;
+    } END { printf "%.0f\n", sum + 0 }' /proc/net/dev 2>/dev/null || echo "0"
+  else
+    echo "0"
+  fi
+}
+
+# 工具函数：运行耗时下载/安装命令，每 5 秒打印实时下载速度、已下载量与预计剩余时间 (ETA)
+_run_with_speed_eta() {
+  local label="$1"
+  local est_mb="$2"
+  shift 2
+
+  local start_rx start_ts
+  start_rx=$(_net_rx_bytes)
+  start_ts=$(date +%s)
+
+  echo "  ▶ 开始: ${label}（预计需下载约 ${est_mb} MB，每 5 秒更新实时速度与预计耗时）"
+
+  "$@" &
+  local cmd_pid=$!
+
+  (
+    local prev_rx="$start_rx"
+    local prev_ts="$start_ts"
+    while kill -0 "$cmd_pid" 2>/dev/null; do
+      sleep 5
+      kill -0 "$cmd_pid" 2>/dev/null || break
+      local now_rx now_ts dt total_dt
+      now_rx=$(_net_rx_bytes)
+      now_ts=$(date +%s)
+      dt=$(( now_ts - prev_ts ))
+      [[ "$dt" -lt 1 ]] && dt=1
+      total_dt=$(( now_ts - start_ts ))
+      [[ "$total_dt" -lt 1 ]] && total_dt=1
+
+      if [[ "$now_rx" -gt "$start_rx" ]]; then
+        local status_line
+        status_line=$(awk -v drx="$((now_rx - prev_rx))" -v dt="$dt" \
+          -v trx="$((now_rx - start_rx))" -v tdt="$total_dt" -v est="$est_mb" 'BEGIN {
+            cur_mb = drx / dt / 1048576.0;
+            avg_mb = trx / tdt / 1048576.0;
+            dl_mb  = trx / 1048576.0;
+            if (cur_mb < 0) cur_mb = 0;
+            if (dl_mb < est && avg_mb > 0.05) {
+              rem = int((est - dl_mb) / avg_mb);
+              if (rem >= 60) {
+                eta = sprintf("约 %d分%02d秒", int(rem / 60), rem % 60);
+              } else {
+                eta = sprintf("约 %d秒", rem);
+              }
+            } else if (cur_mb < 0.05 && dl_mb > 10) {
+              eta = "下载已基本完成，正在解压/安装...";
+            } else {
+              eta = "即将完成...";
+            }
+            printf "已下载 %.0f/%.0f MB | 实时速度 %.2f MB/s (均速 %.2f MB/s) | 预计剩余: %s", dl_mb, est, cur_mb, avg_mb, eta;
+          }')
+        echo "  [进度] ${label} | ${status_line}"
+      else
+        echo "  [进度] ${label} | 已耗时 ${total_dt}秒（正在解析/安装依赖）..."
+      fi
+      prev_rx="$now_rx"
+      prev_ts="$now_ts"
+    done
+  ) &
+  local mon_pid=$!
+
+  local rc=0
+  wait "$cmd_pid" || rc=$?
+  kill "$mon_pid" 2>/dev/null || true
+  wait "$mon_pid" 2>/dev/null || true
+
+  local end_ts elapsed
+  end_ts=$(date +%s)
+  elapsed=$(( end_ts - start_ts ))
+  if [[ "$rc" -eq 0 ]]; then
+    echo "  ✅ 完成: ${label}（耗时 ${elapsed}秒）"
+  fi
+  return "$rc"
+}
+
 # 工具函数：从已有硬件报告中读取指定字段，避免快速更新时覆盖网络区域配置
 _read_hw_field() {
   local hw_file="$1"
@@ -520,11 +607,13 @@ conda activate lora-next
 set -u
 
 pip install -U pip uv -i "$PIP_INDEX_URL"
-uv pip install --python "$(which python)" --index-strategy unsafe-best-match torch==2.8.0 torchvision torchaudio \
+_run_with_speed_eta "安装 WebUI 环境 PyTorch 2.8.0 (${CUDA_EXTRA})" 3400 \
+  uv pip install --python "$(which python)" --index-strategy unsafe-best-match torch==2.8.0 torchvision torchaudio \
   --index-url "$PYTORCH_INDEX_URL" \
   --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
   --extra-index-url "$PIP_INDEX_URL"
-uv pip install --python "$(which python)" -r "$REPO_ROOT/requirements.txt" --index-url "$PIP_INDEX_URL"
+_run_with_speed_eta "安装 WebUI 项目依赖" 350 \
+  uv pip install --python "$(which python)" -r "$REPO_ROOT/requirements.txt" --index-url "$PIP_INDEX_URL"
 # 确保小白 WebUI 所需基础包已安装
 uv pip install --python "$(which python)" fastapi uvicorn pydantic --index-url "$PIP_INDEX_URL"
 
@@ -542,18 +631,21 @@ if [[ ! -d ".venv" ]]; then
   uv venv .venv --python 3.11
 fi
 
-if ! uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match torch==2.11.0 torchvision torchaudio \
+if ! _run_with_speed_eta "安装 Musubi 训练环境 PyTorch 2.11.0 (${CUDA_EXTRA})" 3400 \
+  uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match torch==2.11.0 torchvision torchaudio \
   --index-url "$PYTORCH_INDEX_URL" \
   --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
   --extra-index-url "$PIP_INDEX_URL"; then
   echo "  - 回退安装兼容当前 CUDA 的最新 PyTorch..."
-  uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match torch torchvision torchaudio \
+  _run_with_speed_eta "安装 Musubi 训练环境 PyTorch (${CUDA_EXTRA})" 3400 \
+    uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match torch torchvision torchaudio \
     --index-url "$PYTORCH_INDEX_URL" \
     --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
     --extra-index-url "$PIP_INDEX_URL"
 fi
 
-uv pip install --python "$MUSUBI_PY" -e "$MUSUBI_DIR" tensorboard bitsandbytes safetensors toml accelerate \
+_run_with_speed_eta "安装 Musubi-Tuner 及训练依赖" 450 \
+  uv pip install --python "$MUSUBI_PY" -e "$MUSUBI_DIR" tensorboard bitsandbytes safetensors toml accelerate \
   --index-url "$PIP_INDEX_URL"
 
 # ------------------------------------------------------------------------------
