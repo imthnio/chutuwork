@@ -30,31 +30,35 @@ if [[ -f /etc/network_turbo ]]; then
 fi
 
 cd "$REPO_ROOT"
+EASY_PORT="${EASY_UI_PORT:-6006}"
+PRO_PORT="${PRO_UI_PORT:-6007}"
+MONITOR_PORT="${TRAIN_MONITOR_PORT:-6008}"
+
 export OMP_NUM_THREADS=1
 export HF_HOME="${REPO_ROOT}/huggingface"
 export PYTHONUTF8=1
-export MIKAZUKI_PORT=6007
-export TRAIN_MONITOR_PORT=6008
+export MIKAZUKI_PORT="$PRO_PORT"
+export TRAIN_MONITOR_PORT="$MONITOR_PORT"
 export LORA_ENABLE_ANIMA_FAST=0
 export LORA_ENABLE_MUSUBI=1
 export MUSUBI_PYTHON="${REPO_ROOT}/extensions/musubi_tuner/.venv/bin/python"
 
 # 清理旧进程（如有）
-for port in 6006 6007 6008; do
+for port in "$EASY_PORT" "$PRO_PORT" "$MONITOR_PORT"; do
   fuser -k "${port}/tcp" >/dev/null 2>&1 || true
 done
 
-# 1. 启动训练监控服务（6008）
+# 1. 启动训练监控服务
 if [[ -f "$REPO_ROOT/train_monitor/server.py" ]]; then
   python "$REPO_ROOT/train_monitor/server.py" >> "$LOG_DIR/monitor.log" 2>&1 &
 fi
 
-# 2. 启动 Next Trainer 专业版 WebUI（后台 6007）
+# 2. 启动 Next Trainer 专业版 WebUI
 if [[ -f "$REPO_ROOT/gui.py" ]]; then
   python "$REPO_ROOT/gui.py" \
     --listen \
     --host 0.0.0.0 \
-    --port 6007 \
+    --port "$PRO_PORT" \
     --skip-prepare-environment \
     --disable-tensorboard \
     --disable-train-monitor \
@@ -63,9 +67,9 @@ fi
 
 echo "============================================================"
 echo " 🚀 Krea 2 LoRA 训练服务已启动！"
-echo " 👉 小白一键训练界面: http://0.0.0.0:6006  (AutoDL 请点击【自定义服务】)"
-echo " 👉 专业版 Next Trainer: http://0.0.0.0:6007"
+echo " 👉 小白一键训练界面: http://0.0.0.0:${EASY_PORT}  (AutoDL/算家云请点击【自定义服务】)"
+echo " 👉 专业版 Next Trainer: http://0.0.0.0:${PRO_PORT}"
 echo "============================================================"
 
-# 3. 前台启动小白一键训练 WebUI（6006）
-exec python "$REPO_ROOT/krea2_easy_ui/app.py" --host 0.0.0.0 --port 6006 --repo-root "$REPO_ROOT"
+# 3. 前台启动小白一键训练 WebUI
+exec python "$REPO_ROOT/krea2_easy_ui/app.py" --host 0.0.0.0 --port "$EASY_PORT" --repo-root "$REPO_ROOT"
