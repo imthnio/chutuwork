@@ -3,7 +3,7 @@
 - **全自动硬件检测**：自动识别显卡型号、显存大小、CUDA 驱动版本、最大数据盘（如 `/root/autodl-tmp` / `/workspace`），自动软链接模型目录，避免撑爆系统盘。
 - **国内/海外网络自适应 & 全链路满速下载**：
   - **海外直连实例**：自动识别 GitHub / PyPI / PyTorch / HuggingFace 官方直连，配合 `uv` 16 并发与 `aria2c` 16 线程跑满带宽。
-  - **国内受限实例**：自动对 `ghfast.top` / `gh-proxy.com` / `mirror.ghproxy.com` 等多路镜像测速并置顶最快源，内置**低速自动熔断切换**（Git <50KB/s 或模型 <100KB/s 自动秒切下一个高速源），模型优先走 **ModelScope 魔搭国内高速源** + `aria2c` **16 线程**满速断点续传。
+  - **国内受限实例**：自动对 `gh-proxy.com` / `ghproxy.net` / `gh-proxy.org` 等多路镜像测速并置顶最快源，内置**低速自动熔断切换**（Git <50KB/s 或模型 <100KB/s 自动秒切下一个高速源），模型优先走 **ModelScope 魔搭国内高速源** + `aria2c` **16 线程**满速断点续传。
 - **已安装实例秒级一键更新**：
   - 如果实例已经安装过，**再次运行同一条安装命令就会自动进入【快速更新模式】**，几秒钟内更新最新 WebUI 网页、脚本与启动器，自动跳过耗时的 PyTorch 重装，且**完好保留所有已下载模型、数据集与训练成品**。
 - **足够小白的网页训练界面（6006 端口）**：
@@ -46,14 +46,14 @@ bash <(curl -fsSL https://raw.githubusercontent.com/imthnio/krea2xunlian/main/in
 
 ### 2. 国内无法访问 GitHub 的实例（使用镜像一键拉取）
 ```bash
-bash <(curl -fsSL https://ghfast.top/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh) --start
+bash <(curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh) --start
 ```
-*(若 `ghfast.top` 不可用，可替换为 `https://gh-proxy.com/https://raw.githubusercontent.com/...`)*
+*(若 `gh-proxy.com` 不可用，可替换为 `https://ghproxy.net/https://raw.githubusercontent.com/...` 或 `https://gh-proxy.org/https://raw.githubusercontent.com/...`)*
 
 ### 3. 如需安装时顺便自动下载好 Krea 2 底模
 在命令末尾加上 `--with-models`：
 ```bash
-bash <(curl -fsSL https://ghfast.top/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh) --with-models --start
+bash <(curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh) --with-models --start
 ```
 
 ### 4. 已安装实例如何一键更新（比如 UI 网页有更新时）

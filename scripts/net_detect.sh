@@ -43,13 +43,13 @@ detect_best_network() {
     local best_prefix=""
     local best_ms=99999
     local mirrors=(
-      "https://ghfast.top/"
       "https://gh-proxy.com/"
-      "https://mirror.ghproxy.com/"
       "https://ghproxy.net/"
+      "https://gh-proxy.org/"
+      "https://hk.gh-proxy.com/"
+      "https://ghfast.top/"
+      "https://mirror.ghproxy.com/"
       "https://gh.llkk.cc/"
-      "https://ghproxy.cc/"
-      "https://gh.jasonzeng.dev/"
     )
     for m in "${mirrors[@]}"; do
       local test_url="${m}https://raw.githubusercontent.com/wochenlong/lora-scripts-next/main/VERSION"
@@ -185,13 +185,13 @@ fast_git_clone() {
   fi
 
   local fallback_mirrors=(
-    "https://ghfast.top/"
     "https://gh-proxy.com/"
-    "https://mirror.ghproxy.com/"
     "https://ghproxy.net/"
+    "https://gh-proxy.org/"
+    "https://hk.gh-proxy.com/"
+    "https://ghfast.top/"
+    "https://mirror.ghproxy.com/"
     "https://gh.llkk.cc/"
-    "https://ghproxy.cc/"
-    "https://gh.jasonzeng.dev/"
   )
   for m in "${fallback_mirrors[@]}"; do
     local try_url="${m}${repo_url}"
@@ -231,13 +231,13 @@ fast_git_sync() {
   candidates+=("$primary_url")
 
   local fallback_mirrors=(
-    "https://ghfast.top/"
     "https://gh-proxy.com/"
-    "https://mirror.ghproxy.com/"
     "https://ghproxy.net/"
+    "https://gh-proxy.org/"
+    "https://hk.gh-proxy.com/"
+    "https://ghfast.top/"
+    "https://mirror.ghproxy.com/"
     "https://gh.llkk.cc/"
-    "https://ghproxy.cc/"
-    "https://gh.jasonzeng.dev/"
   )
   for m in "${fallback_mirrors[@]}"; do
     local try_url="${m}${repo_url}"

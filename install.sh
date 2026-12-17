@@ -40,13 +40,13 @@ _bootstrap_fetch_repo() {
   fi
 
   local mirrors=(
-    "https://ghfast.top/"
     "https://gh-proxy.com/"
-    "https://mirror.ghproxy.com/"
     "https://ghproxy.net/"
+    "https://gh-proxy.org/"
+    "https://hk.gh-proxy.com/"
+    "https://ghfast.top/"
+    "https://mirror.ghproxy.com/"
     "https://gh.llkk.cc/"
-    "https://ghproxy.cc/"
-    "https://gh.jasonzeng.dev/"
   )
 
   if [[ "$direct_ms" -lt 1500 ]]; then
