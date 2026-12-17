@@ -14,10 +14,12 @@ import os
 import re
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 import tomllib
 import uuid
+import zipfile
 from contextlib import asynccontextmanager, suppress
 from functools import wraps
 from io import BytesIO
@@ -29,14 +31,20 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
+from starlette.responses import StreamingResponse
 
 if TYPE_CHECKING or __package__:
     from .check_files import complete
+    from .epoch_control import update_progress
+    from .privacy import clear_private, inventory
     from .resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from .transfers import ModelTransfer
 else:
     from check_files import complete
+    from epoch_control import update_progress
+    from privacy import clear_private, inventory
     from resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from transfers import ModelTransfer
 
@@ -262,7 +270,17 @@ class RenameFilePayload(BaseModel):
     new_name: str
 
 
+class ImageSelection(BatchDeletePayload):
+    project: str
+
+
+class Adapter(BaseModel):
+    id: str
+    strength: float = Field(default=0.8, ge=0, le=2)
+
+
 class GeneratePayload(BaseModel):
+    loras: list[Adapter] = Field(default_factory=list)
     prompt: str
     negative_prompt: str = ""
     lora_id: str = ""  # "" or "output:name.safetensors" or "uploaded:name.safetensors"
@@ -300,6 +318,8 @@ class AppState:
         self.lock = threading.RLock()
         self.closing = False
         self.files_lock = threading.Lock()
+        self.uploads = 0
+        self.epoch_flag: Path | None = None
         self.train_proc: subprocess.Popen | None = None
         self.download_proc: subprocess.Popen | None = None
         self.transfer: ModelTransfer | None = None
@@ -323,6 +343,8 @@ class AppState:
             "message": "等待开始训练",
             "logs": [],
         }
+        self.initial_train = dict(self.train_status)
+        self.initial_gen = dict(self.gen_status)
         self.download_status: dict[str, Any] = {
             "state": "idle",  # idle | running | done | error
             "message": "",
@@ -543,6 +565,18 @@ class AppState:
         if not folder:
             raise HTTPException(400, "LoRA 来源无效，请重新选择")
         return existing_file(folder, name, LORA_EXTS)
+
+    def adapter_args(self, adapters):
+        paths, weights = [], []
+        for item in adapters:
+            path = self.resolve_lora_path(item.id)
+            if not path or not complete(path):
+                raise HTTPException(400, "模型不完整，请重新选择 LoRA")
+            if str(path) in paths:
+                raise HTTPException(400, "同一份 LoRA 只需添加一次")
+            paths.append(str(path))
+            weights.append(str(item.strength))
+        return ["--lora_weight", *paths, "--lora_multiplier", *weights] if paths else []
 
     def list_gen_images(self) -> list[dict[str, Any]]:
         return [{
@@ -806,6 +840,26 @@ def create_app(repo_root: Path) -> FastAPI:
             html_path.read_text(encoding="utf-8"),
             headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
         )
+
+    @app.get("/split.js")
+    def splitter_script():
+        return FileResponse(UI_DIR / "split.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/privacy/preview")
+    def privacy_preview():
+        with state.files_lock, state.lock:
+            if state.busy() or state.uploads or state.download_status["state"] == "running":
+                raise HTTPException(409, "任务进行中，请结束后再清理")
+            return JSONResponse(inventory(state)[2], headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/privacy/clear")
+    def privacy_clear(payload: dict[str, str]):
+        if payload.get("confirm") != "清除隐私":
+            raise HTTPException(400, "请输入清除隐私以确认")
+        with state.files_lock, state.lock:
+            if state.busy() or state.uploads or state.download_status["state"] == "running":
+                raise HTTPException(409, "任务进行中，请结束后再清理")
+            return clear_private(state, payload.get("token", ""))
 
     @app.get("/api/status")
     def get_status(project: str = "my_krea2_lora") -> JSONResponse:
@@ -1082,21 +1136,42 @@ def create_app(repo_root: Path) -> FastAPI:
         target = existing_file(state.project_img_dir(project), filename, ALLOWED_IMG_EXTS)
         return FileResponse(target)
 
+    def remove_training_images(project: str, filenames: list[str]) -> int:
+        folder = state.project_img_dir(project)
+        targets = {existing_file(folder, name, ALLOWED_IMG_EXTS) for name in filenames}
+        cache = safe_child_path(folder.parent, "cache")
+        stems = {p.stem for p in targets}
+        for path in targets:
+            path.unlink()
+        for other in folder.iterdir():
+            if other.suffix.lower() in ALLOWED_IMG_EXTS:
+                stems.discard(other.stem)
+        for stem in stems:
+            (folder / (stem + ".txt")).unlink(missing_ok=True)
+        if cache.is_dir():
+            for path in cache.iterdir():
+                match = re.fullmatch(r"(.+)_(?:[0-9]+x[0-9]+_kr2|kr2_te)\.safetensors", path.name)
+                if match and match[1] in stems and path.is_file():
+                    path.unlink()
+        return len(targets)
+
     @app.delete("/api/images/{project}/{filename}")
     @state.idle_files
     def delete_image(project: str, filename: str) -> JSONResponse:
-        target = existing_file(state.project_img_dir(project), filename, ALLOWED_IMG_EXTS)
-        target.unlink()
-        if not any(p.stem == target.stem and p.suffix.lower() in ALLOWED_IMG_EXTS for p in target.parent.iterdir()):
-            target.with_suffix(".txt").unlink(missing_ok=True)
+        remove_training_images(project, [filename])
         return JSONResponse({"ok": True})
+
+    @app.post("/api/images/batch_delete")
+    @state.idle_files
+    def delete_training_images(payload: ImageSelection):
+        return {"deleted": remove_training_images(payload.project, payload.filenames)}
 
     @app.post("/api/start_train")
     def start_train(payload: TrainPayload) -> JSONResponse:
         with state.files_lock, state.lock:
             if state.busy() or state.download_status["state"] == "running":
                 raise HTTPException(409, "已有任务正在运行或停止中，请稍后再试")
-            state.train_status.update(state="running", message="正在准备训练", logs=[], progress=0, epoch=0, total_epochs=0, loss=None)
+            state.train_status = dict(state.initial_train, state="running", message="正在准备训练", logs=[])
 
         try:
             plan = state.resolve_train_params(payload)
@@ -1244,13 +1319,15 @@ num_repeats = {plan["num_repeats"]}
                 "logs": [f"[开始] 项目={proj}, 预设={preset['label']}, 显存省流={use_fp8}, 轮数={epochs}"],
             }
 
+            epoch_flag = state.epoch_flag = state.config_dir / f".stop-{uuid.uuid4().hex}"
+
         def _train_worker() -> None:
             env = os.environ.copy()
             env["PYTHONUTF8"] = "1"
             env["PYTHONUNBUFFERED"] = "1"
             env["HF_HUB_OFFLINE"] = "1"
             env["PYTHONPATH"] = str(state.musubi_dir / "src")
-            epoch_re = re.compile(r"epoch\s+(\d+)/(\d+)", re.IGNORECASE)
+            env["KREA_EPOCH_FLAG"] = str(epoch_flag)
             loss_re = re.compile(r"(?:avr_loss|loss)[=:]\s*([0-9.]+)", re.IGNORECASE)
 
             try:
@@ -1276,13 +1353,13 @@ num_repeats = {plan["num_repeats"]}
                             with state.lock:
                                 state.train_status["logs"].append(clean)
                                 state.train_status["logs"] = state.train_status["logs"][-300:]
-                                m_ep = epoch_re.search(clean)
-                                if m_ep:
-                                    cur_ep = int(m_ep.group(1))
-                                    tot_ep = int(m_ep.group(2))
-                                    state.train_status["epoch"] = cur_ep
-                                    state.train_status["total_epochs"] = tot_ep
-                                    state.train_status["progress"] = min(99, int(20 + 80 * cur_ep / max(1, tot_ep)))
+                                if idx == 3:
+                                    update_progress(state.train_status, clean)
+                                    if "[KREA] epoch-stop ready" in clean:
+                                        state.train_status["can_finish_epoch"] = True
+                                    ended = re.search(r"\[KREA\] completed-epoch=(\d+)", clean)
+                                    if ended:
+                                        state.train_status.update(finished_epoch=int(ended[1]), message="本轮已完成，正在保存最终模型…")
                                 elif idx == 1:
                                     state.train_status["progress"] = max(state.train_status["progress"], 10)
                                 elif idx == 2:
@@ -1320,7 +1397,9 @@ num_repeats = {plan["num_repeats"]}
                         raise RuntimeError("训练程序未写出完整的 LoRA 文件，请检查磁盘空间和日志")
                     state.train_status["state"] = "done"
                     state.train_status["progress"] = 100
-                    state.train_status["message"] = f"🎉 训练完成！请在下方下载 {plan['output_name']}.safetensors"
+                    ended = state.train_status.get("finished_epoch")
+                    result = f"已在第 {ended} 轮结束" if ended else "训练完成"
+                    state.train_status["message"] = f"{result}，已保存 {plan['output_name']}.safetensors"
             except Exception as exc:
                 logger.exception("后台任务异常")
                 with state.lock:
@@ -1329,12 +1408,32 @@ num_repeats = {plan["num_repeats"]}
                     state.train_status["state"] = "error"
                     state.train_status["message"] = f"训练异常: {exc}"
 
+            finally:
+                epoch_flag.unlink(missing_ok=True)
+
         state.run_worker("train", _train_worker)
         return JSONResponse({"ok": True})
+
+    @app.post("/api/finish_epoch")
+    def finish_epoch(payload: dict[str, int]):
+        with state.lock:
+            t = state.train_status
+            if (t["state"] != "running" or not state.epoch_flag or not t.get("can_finish_epoch") or not t["epoch"]
+                    or t["epoch"] != payload.get("epoch") or t["epoch"] >= t["total_epochs"]
+                    or t.get("finish_after") or t.get("epoch_progress") == 100):
+                raise HTTPException(409, "训练轮次已变更或正在保存，请刷新查看")
+            atomic_write(state.epoch_flag, str(t["epoch"]))
+            t["finish_after"] = t["epoch"]
+            return {"epoch": t["epoch"]}
 
     @app.post("/api/stop_train")
     def stop_train() -> JSONResponse:
         return state.stop("train")
+
+    @app.get("/api/download_uploaded/{filename}")
+    def download_uploaded(filename: str):
+        path = existing_file(state.custom_loras_dir, filename, LORA_EXTS)
+        return FileResponse(path, filename=path.name, media_type="application/octet-stream")
 
     @app.get("/api/download_lora/{filename}")
     def download_lora(filename: str) -> FileResponse:
@@ -1347,6 +1446,14 @@ num_repeats = {plan["num_repeats"]}
         target = existing_file(state.output_dir, filename, LORA_EXTS)
         target.unlink()
         return JSONResponse({"ok": True, "deleted": 1})
+
+    @app.post("/api/uploaded/batch_delete")
+    @state.idle_files
+    def delete_uploaded(payload: BatchDeletePayload):
+        paths = {existing_file(state.custom_loras_dir, name, LORA_EXTS) for name in payload.filenames}
+        for path in paths:
+            path.unlink()
+        return {"deleted": len(paths)}
 
     @app.post("/api/outputs/batch_delete")
     @state.idle_files
@@ -1361,16 +1468,24 @@ num_repeats = {plan["num_repeats"]}
             deleted += 1
         return JSONResponse({"ok": True, "deleted": deleted})
 
+    @app.post("/api/uploaded/rename")
+    @state.idle_files
+    def rename_uploaded(payload: RenameFilePayload):
+        return rename_lora(state.custom_loras_dir, payload)
+
     @app.post("/api/outputs/rename")
     @state.idle_files
     def rename_output_lora(payload: RenameFilePayload) -> JSONResponse:
-        src = existing_file(state.output_dir, payload.old_name, LORA_EXTS)
+        return rename_lora(state.output_dir, payload)
+
+    def rename_lora(folder, payload):
+        src = existing_file(folder, payload.old_name, LORA_EXTS)
         raw_new = safe_filename(payload.new_name, fallback="")
         if not raw_new:
             raise HTTPException(status_code=400, detail="新文件名不能为空")
         if not raw_new.lower().endswith(".safetensors"):
             raw_new = f"{raw_new}.safetensors"
-        dst = safe_child_path(state.output_dir, raw_new)
+        dst = safe_child_path(folder, raw_new)
         if dst == src:
             return JSONResponse({"ok": True, "name": dst.name})
         if dst.exists():
@@ -1386,6 +1501,8 @@ num_repeats = {plan["num_repeats"]}
         target = safe_child_path(state.custom_loras_dir, safe_name)
         tmp_path = target.with_name(f".{uuid.uuid4().hex}.tmp")
         written = 0
+        with state.lock:
+            state.uploads += 1
         try:
             with tmp_path.open("xb") as f:
                 async for chunk in request.stream():
@@ -1400,7 +1517,9 @@ num_repeats = {plan["num_repeats"]}
                     raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
                 tmp_path.replace(target)
         finally:
-            tmp_path.unlink(missing_ok=True)
+            with state.lock:
+                state.uploads -= 1
+                tmp_path.unlink(missing_ok=True)
         return JSONResponse({"ok": True, "id": f"uploaded:{safe_name}", "size_mb": round(written / (1024 * 1024), 1)})
 
     @app.delete("/api/loras/{source}/{filename}")
@@ -1480,7 +1599,10 @@ num_repeats = {plan["num_repeats"]}
             if vram_mb < 40000:
                 cmd.append("--text_encoder_cpu")
 
+            if payload.loras and payload.lora_id:
+                raise HTTPException(400, "请只使用一种 LoRA 选择方式")
             lora_path = state.resolve_lora_path(payload.lora_id)
+            cmd.extend(state.adapter_args(payload.loras))
             if lora_path:
                 cmd.extend(["--lora_weight", str(lora_path), "--lora_multiplier", str(lora_strength)])
             cmd.extend(["--", prompt])
@@ -1495,7 +1617,7 @@ num_repeats = {plan["num_repeats"]}
                 return JSONResponse({"ok": True})
             state.gen_status = {
                 "state": "running",
-                "message": f"正在出图（{width}x{height}, {steps}步" + (f", LoRA={lora_path.name}" if lora_path else "") + "）...",
+                "message": f"正在出图（{width}x{height}, {steps}步" + (f", LoRA={lora_path.name}" if lora_path else (f", {len(payload.loras)} 个 LoRA" if payload.loras else "")) + "）...",
                 "logs": [f"[出图] DiT={Path(dit_path).name}, 步数={steps}, CFG={guidance}"],
             }
 
@@ -1568,6 +1690,25 @@ num_repeats = {plan["num_repeats"]}
         target = existing_file(state.gen_output_dir, filename, ALLOWED_IMG_EXTS)
         target.unlink()
         return JSONResponse({"ok": True, "deleted": 1})
+
+    @app.post("/api/gen_images/zip")
+    def download_archive(payload: BatchDeletePayload):
+        if not payload.filenames:
+            raise HTTPException(400, "请选择图片")
+        stream = tempfile.TemporaryFile()  # noqa: SIM115 - streamed until the response ends
+        try:
+            with state.files_lock, zipfile.ZipFile(stream, "w") as archive:
+                for name in dict.fromkeys(payload.filenames):
+                    archive.write(existing_file(state.gen_output_dir, name, ALLOWED_IMG_EXTS), name)
+            size = stream.tell()
+            stream.seek(0)
+            return StreamingResponse(iter(lambda: stream.read(1024**2), b""), media_type="application/zip",
+                                     headers={"Content-Length": str(size), "Content-Disposition":
+                                              'attachment; filename="Krea2-images.zip"'},
+                                     background=BackgroundTask(stream.close))
+        except Exception:
+            stream.close()
+            raise
 
     @app.post("/api/gen_images/batch_delete")
     @state.idle_files

@@ -299,6 +299,35 @@
     @media(prefers-reduced-motion:reduce) {
       *,*:before,*:after {animation:none!important;transition:none!important}
     }
+    /* 选择、组合和拆分 */
+    .bulk-bar:has(input:checked),.bulk-bar:has(input:indeterminate) {background:var(--tint)}
+    .thumb:has(input:checked) img,.gal-item:has(input:checked) {outline:3px solid var(--primary);outline-offset:-3px}
+    .thumb input.gal-chk,.gal-item input.gal-chk {left:9px;right:auto;top:10px;width:21px;height:21px}
+    #paneFiles {grid-template-columns: minmax(0,1fr) minmax(0,1.3fr)}
+    #paneFiles section {min-height:0}
+    #paneFiles .empty {padding-block:26px}
+    #privacyInfo {line-height:1.9;margin:15px 0}
+    .mix {background:var(--surface);padding:14px;border:1px solid var(--border);border-radius:13px;margin:12px 0}
+    .mix .line {justify-content:space-between;margin-bottom:8px}
+    .mix .line select {width:105px;height:32px;font-size:13px}
+    .mix .line small {margin-right:auto}
+    .mix label {display:flex;justify-content:space-between;margin:10px 0 2px;font-size:13px}
+    .mix input[type=text] {height:36px;margin-top:8px;font-size:13px}
+    #mixActions button {flex:1}
+    .style-row {background:#fff8ee;border-color:#f7e9d8}
+    #trainEta {color:var(--primary-hover);margin-top:7px;font-size:13px}
+    #splitDialog {width:min(1160px,96vw);max-height:94dvh}
+    #splitDialog .bulk-bar {position:sticky;bottom:0;z-index:2;margin:16px 0 0;background:#f6f5ff}
+    #sheetCanvas {display:block;max-width:100%;max-height:42dvh;margin:12px auto;cursor:crosshair;touch-action:none}
+    #cutGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:10px}
+    .cut {border:1px solid var(--border);border-radius:12px;padding:8px;margin:0;font-size:13px}
+    .cut:has(:checked) {border-color:var(--primary);background:#f8f6ff}
+    .cut canvas {display:block;width:100%;height:145px;object-fit:contain;background:white;margin:6px 0;border-radius:8px}
+    .cut small {display:block}
+    .cut .line {justify-content:space-between}
+    #cutGrid input {margin:0}
+    @media(max-width:850px) {#paneFiles {grid-template-columns:1fr}}
+    @media(max-width:520px) {#cutGrid {grid-template-columns:1fr 1fr}.bulk-bar {padding:8px}}
   </style>
 </head>
 <body>
@@ -372,12 +401,18 @@
           <strong><em>点击上传</em> 或拖放图片到这里</strong>
           <span>建议 10–30 张清晰图片 · JPG / PNG / WebP / BMP · 每张 ≤ 30 MB</span>
         </button>
+        <div class="line" style="margin-top:12px">
+          <input type="file" id="sheetInput" accept=".png,.jpg,.jpeg,.webp,.bmp" hidden>
+          <button class="btn btn-soft" id="splitOpen" onclick="byId('sheetInput').click()"><svg><use href="#stack"/></svg>角色设定图智能拆分</button>
+          <p>选一张多视图设定图，先拆分预览，只上传你勾选的部分。</p>
+        </div>
         <div class="upload-hint" id="imgUploadMsg" role="status"></div>
         <div class="line" id="captionTools" hidden>
           <button class="btn btn-soft btn-sm" onclick="applyTriggerAll()"><svg><use href="#tag"/></svg>批量写入触发词</button>
           <label><input type="checkbox" id="overwriteCaptions"> 覆盖已有描述</label>
           <p>默认只补充新词，不移除旧词。也可以逐张编辑，移开焦点自动保存。</p>
         </div>
+        <div id="trainBulk" hidden></div>
         <div class="thumb-grid" id="thumbGrid"></div>
       </section>
       <section>
@@ -691,11 +726,12 @@
         <div id="validateBox" role="status" hidden></div>
         <div class="next" id="next"></div>
         <button class="btn btn-primary btn-lg" id="btnTrain" onclick="startTrain()" disabled><svg><use href="#play"/></svg>开始训练</button>
-        <button class="btn btn-danger btn-lg" id="btnStop" onclick="stopTrain()" hidden>停止训练</button>
+        <button class="btn btn-soft btn-lg" id="finishEpoch" onclick="finishEpoch()" hidden>本轮结束后保存并停止</button>
+        <button class="btn btn-danger btn-lg" id="btnStop" onclick="stopTrain()" hidden>立即停止训练</button>
         <div class="monitor">
           <div class="line"><strong id="trainMsg">等待开始训练</strong><b id="percent">0%</b></div>
           <progress id="progressFill" value="0" max="100" aria-label="训练进度"></progress>
-          <p id="trainMeta"></p>
+          <p id="trainMeta"></p><div id="trainEta" role="status"></div>
           <details><summary>实时训练日志</summary><pre class="log-box" id="trainLogs"></pre></details>
         </div>
       </section>
@@ -741,26 +777,24 @@
     <div class="column">
       <section>
         <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 模型</h2>
-          <input type="file" id="loraFileInput" accept=".safetensors" hidden onchange="uploadCustomLora(this.files[0]); this.value=''">
+          <input type="file" id="loraFileInput" multiple accept=".safetensors" hidden onchange="uploadModels(Array.from(this.files)); this.value=''">
           <button class="btn btn-soft btn-sm" id="uploadLora" onclick="byId('loraFileInput').click()"><svg><use href="#up"/></svg>上传 LoRA</button>
         </div>
-        <label for="genLoraSelect">选择训练成品或上传的文件</label>
-        <select id="genLoraSelect"><option value="">不使用 LoRA（仅底模）</option></select>
-        <p>想先看看底模效果可以不选。上传仅支持 .safetensors，最大 2 GB。</p>
-        <button class="btn btn-danger btn-sm" id="deleteUploaded" hidden onclick="deleteUploadedLora()">删除所选上传文件</button>
-        <div id="loraUploadMsg" class="upload-hint" role="status"></div>
-        <div class="range">
-          <label for="loraStrength">LoRA 强度 <output id="loraStrengthVal">0.85</output></label>
-          <input type="range" id="loraStrength" min="0.1" max="1.5" step="0.05" value="0.85" oninput="byId('loraStrengthVal').value=this.value">
-          <p>选择 LoRA 后生效。越高越像训练图，画面失真时试着降到 0.7。</p>
+        <p>可以同时用多个角色和画风。请选择兼容 Krea 2 的模型，每个上传文件最多 2 GB。留空时只用底模。</p>
+        <div id="mixRows"></div>
+        <div class="line" id="mixActions">
+          <button class="btn btn-soft" onclick="addAdapter('character')">＋ 添加人物</button>
+          <button class="btn btn-soft" onclick="addAdapter('style')">＋ 叠加画风</button>
         </div>
+        <div id="loraUploadMsg" class="upload-hint" role="status"></div>
+        <p style="margin-top:12px">角色和画风都会影响全图。多人同框时分别写明左右位置、发色和衣着，串脸时降低强度。画风建议从 0.5 试起。</p>
       </section>
       <section>
         <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2>
           <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
         </div>
         <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light"></textarea>
-        <p>使用 LoRA 时加上它的触发词。下方示例会替换描述。</p>
+        <p>上方填写的触发词会自动加入提示词，也可以在这里直接写。下方示例会替换描述。</p>
         <div class="line examples">
           <button onclick="fillPrompt('a cute cat sitting on a sunlit windowsill, warm cozy photography, ultra detailed')">窗台小猫</button>
           <button onclick="fillPrompt('cinematic portrait of a young woman in rain with neon reflections, cyberpunk city night, 8k')">霓虹人像</button>
@@ -802,30 +836,50 @@
     </div>
     <section class="canvas">
       <div class="card-title"><h2><svg><use href="#photo"/></svg>生成画廊</h2><p>点击图片查看原图</p></div>
-      <div class="gallery" id="genGallery"></div>
+      <div id="galleryBulk"></div><div class="gallery" id="genGallery"></div>
     </section>
   </div>
   <div id="paneFiles" class="workspace" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
-    <section>
-      <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
-      <p>这里列出训练生成的模型。手动上传的模型请在「图像生成」中管理。</p>
-      <div class="bulk-bar">
-        <label><input type="checkbox" id="chkAllLoras" onchange="toggleSelectAll('lora',this.checked)"> 全选模型</label>
-        <button class="btn btn-danger btn-sm" onclick="batchDeleteSelected('lora')">删除所选</button>
-      </div>
-      <div id="mgrLoraList"></div>
-    </section>
+    <div class="column">
+      <section>
+        <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
+        <p>包括最终模型和训练中间版本。</p>
+        <div id="modelBulk"></div><div id="mgrLoraList"></div>
+      </section>
+      <section>
+        <div class="card-title"><h2><svg><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small></div>
+        <p>从「图像生成」上传的人物、画风模型都在这里。</p>
+        <div id="uploadedBulk"></div><div id="uploadedList"></div>
+      </section>
+      <section>
+        <div class="card-title"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
+        <p>先核对本训练台全部项目的数据，再确认永久删除。保留底模、分词器和运行环境。</p>
+      </section>
+    </div>
     <section>
       <div class="card-title"><h2><svg><use href="#photo"/></svg>生成图片</h2><small id="mgrImgSummary"></small></div>
-      <p>点击图片打开原图。删除会移除训练机上的文件，请先下载需要保留的作品。</p>
-      <div class="bulk-bar">
-        <label><input type="checkbox" id="chkAllGenImgs" onchange="toggleSelectAll('genimg',this.checked)"> 全选图片</label>
-        <button class="btn btn-danger btn-sm" onclick="batchDeleteSelected('genimg')">删除所选</button>
-      </div>
+      <p>点击查看原图。删除前请下载需要保留的作品。</p>
+      <div id="mgrBulk"></div>
       <div class="gallery" id="mgrImgGallery"></div>
     </section>
   </div>
 </main>
+<dialog id="privacyDialog">
+  <h2>清除训练机隐私数据</h2>
+  <p>以下内容来自本训练台的全部项目，包括共用 output 目录下的模型和图片。删除后无法恢复，请先下载需要保留的文件。</p>
+  <div id="privacyInfo"></div>
+  <p>保留运行环境、底模和硬件配置。不涉及其他应用、云平台快照或你的本机文件。普通删除不保证磁盘无法恢复。</p>
+  <label for="privacyAnswer" style="margin-top:14px">输入「清除隐私」确认</label><input id="privacyAnswer" autocomplete="off">
+  <div class="tools"><button class="btn" onclick="byId('privacyDialog').close()">取消</button><button id="purge" class="btn btn-danger" disabled>永久清除全部项目数据</button></div>
+</dialog>
+<dialog id="splitDialog">
+  <h2>角色设定图智能拆分</h2>
+  <p id="splitStatus"></p>
+  <canvas id="sheetCanvas" aria-label="在设定图上拖动框选"></canvas>
+  <div class="card-title"><div class="line"><button class="btn btn-sm" id="pickPeople">只选推荐</button><button class="btn btn-sm" id="pickNone">取消全选</button></div><p>可在原图拖出新框，或点「重框」后重画。独立物件、模糊和小图默认不选。</p></div>
+  <div id="cutGrid"></div>
+  <div class="bulk-bar"><strong id="cutCount"></strong><button class="btn btn-primary" id="confirmCuts">加入训练集</button></div>
+</dialog>
 <dialog id="envDialog"></dialog>
 <dialog id="presetModal">
   <h2>参数方案</h2><p>保存项目名、触发词和进阶设置，不含图片或模型。载入方案会切换项目。</p>
@@ -1040,11 +1094,11 @@
 
   // XHR exposes upload progress as well as downloaded bytes. Image batches
   // are sent as base64 JSON. Map wire progress to the original file sizes.
-  function transferRequest(url, job, body=null, offset=0, batchBytes=0) {
+  function transferRequest(url, job, body=null, offset=0, batchBytes=0, download=false) {
     return new Promise((resolve,reject) => {
       const xhr = new XMLHttpRequest();
-      const upload = body !== null;
-      xhr.open(upload ? "POST" : "GET", url);
+      const upload = body !== null && !download;
+      xhr.open(body!==null ? "POST" : "GET", url);
       xhr.responseType = upload ? "json" : "blob";
       if (upload) {
         xhr.setRequestHeader("Content-Type", typeof body === "string" ? "application/json" : "application/octet-stream");
@@ -1057,6 +1111,7 @@
           job.paint();
         };
       } else {
+        if(body!==null) xhr.setRequestHeader("Content-Type","application/json");
         xhr.onprogress = e => job.report(e.loaded, e.lengthComputable ? e.total : 0);
       }
       xhr.onload = async () => {
@@ -1072,11 +1127,11 @@
     });
   }
 
-  async function downloadFile(button) {
+  async function downloadFile(button, body=null) {
     const job = new Transfer("下载 · " + button.download);
     button.setAttribute("aria-busy","true");
     try {
-      const blob = await transferRequest(button.href, job);
+      const blob = await transferRequest(button.href, job, body,0,0,true);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = button.download;
@@ -1130,6 +1185,10 @@
     }
   }
 
+  async function uploadModels(files) {
+    if (uploadingLora) return;
+    for(const f of files) await uploadCustomLora(f);
+  }
   async function uploadCustomLora(file) {
     if (!file || uploadingLora) return;
     const msg = byId("loraUploadMsg");
@@ -1145,17 +1204,165 @@
       const data = await transferRequest("/api/upload_lora?filename=" + encodeURIComponent(file.name),job,file,0,file.size);
       job.finish("已保存 " + formatBytes(file.size));
       await refreshStatus(true);
-      byId("genLoraSelect").value = data.id;
-      updateUploadedAction();
-      msg.textContent = byId("genLoraSelect").value ? "已上传并选中 " + file.name : "已上传，请刷新后选择模型。";
+      addAdapter("character",data.id);
+      msg.textContent = "已上传 " + file.name + "。若是画风模型，请把类型切到画风。";
     } catch (e) { msg.textContent = e.message; job.finish(e.message,true); }
     finally { uploadingLora = byId("uploadLora").disabled = false; overview(); }
   }
-  function toggleSelectAll(kind, checked) {
-    const cls = kind === "lora" ? ".chk-lora" : ".chk-genimg";
-    document.querySelectorAll(cls).forEach(el => { el.checked = checked; });
+  const fileRoutes={lora:"outputs",uploaded:"uploaded",train:"images",genimg:"gen_images"};
+  const picks={},groups={};
+  function bulk(id,kind,label) {
+    picks[kind] ||= new Set();
+    groups[kind] ||= [];
+    const el=byId(id);
+    groups[kind].push(el);
+    el.className="bulk-bar";
+    el.innerHTML=`<label><input type="checkbox"> 全选${label} <small></small></label>
+      <div class="line">${kind==="genimg"?'<button class="btn btn-soft btn-sm">下载所选 ZIP</button>':""}
+      <button class="btn btn-danger btn-sm">删除所选</button></div>`;
+    el.querySelector("input").onchange=e=>{
+      picks[kind]=new Set(e.target.checked?groupNames(kind):[]);
+      syncPicks(kind);
+    };
+    el.querySelector(".btn-danger").onclick=()=>removePicked(kind);
+    if(kind==="genimg") el.querySelector(".btn-soft").onclick=e=>{
+      const btn=e.currentTarget;
+      if(btn.hasAttribute("aria-busy")) return;
+      btn.href="/api/gen_images/zip"; btn.download="Krea2-images.zip";
+      downloadFile(btn,JSON.stringify({filenames:[...picks.genimg]}));
+    };
   }
-
+  function pickBox(kind,name,overlay=true) {
+    const safe=escapeHtml(name);
+    return `<input type="checkbox" class="${overlay?"gal-chk ":""}chk-${kind}" data-kind="${kind}" data-name="${safe}" aria-label="选择 ${safe}">`;
+  }
+  const groupNames=kind=>Array.from(new Set(Array.from(document.querySelectorAll(".chk-"+kind),el=>el.dataset.name)));
+  function reconcile(kind,items) {
+    const names=new Set(items.map(o=>o.name));
+    for(const n of picks[kind]) if(!names.has(n)) picks[kind].delete(n);
+    syncPicks(kind);
+  }
+  function syncPicks(kind) {
+    const selected=picks[kind],count=groupNames(kind).length;
+    document.querySelectorAll(".chk-"+kind).forEach(el=>el.checked=selected.has(el.dataset.name));
+    for(const bar of groups[kind]){
+      const box=bar.querySelector("input");
+      box.checked=!!count && selected.size===count;
+      box.indeterminate=!!selected.size && !box.checked;
+      box.disabled=!count;
+      bar.querySelector("small").textContent=selected.size+" / "+count;
+      bar.querySelectorAll("button").forEach(el=>el.disabled=!selected.size);
+      bar.hidden=!count;
+    }
+  }
+  document.addEventListener("change",e=>{
+    const {kind,name}=e.target.dataset;
+    if(!kind || !name || !picks[kind]) return;
+    if(e.target.checked) picks[kind].add(name); else picks[kind].delete(name);
+    syncPicks(kind);
+  });
+  bulk("trainBulk","train","训练图");
+  bulk("modelBulk","lora","模型");
+  bulk("uploadedBulk","uploaded","上传模型");
+  bulk("galleryBulk","genimg","图片");
+  bulk("mgrBulk","genimg","图片");
+  const postJSON=(url,data)=>request(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}).then(r=>r.json());
+  async function removePicked(kind) {
+    const filenames=[...picks[kind]], project=currentProject;
+    if (!filenames.length) return;
+    const label={lora:"训练模型",uploaded:"上传的模型",train:"「"+project+"」的训练图及对应描述、缓存",genimg:"生成图片"}[kind];
+    if(!await ask("将永久删除 "+filenames.length+" 个"+label+"。请先保存需要的文件。"))return;
+    try {
+      const result=await postJSON("/api/"+fileRoutes[kind]+"/batch_delete",{filenames,project});
+      picks[kind].clear();
+      showToast("已删除 "+result.deleted+" 个文件");
+    } catch(e){showToast(e.message)}
+    await refreshStatus(true);
+  }
+  async function deleteUpload(name){
+    if (!await ask("永久删除已上传的模型「"+name+"」？")) return;
+    try {
+      await request("/api/loras/uploaded/"+encodeURIComponent(name),{method:"DELETE"});
+      await refreshStatus(true);
+    } catch(e){showToast(e.message)}
+  }
+  async function previewPrivacy(){
+    try{
+      const data=await (await request("/api/privacy/preview")).json();
+      const dlg=byId("privacyDialog"),answer=byId("privacyAnswer"),btn=byId("purge");
+      byId("privacyInfo").innerHTML=Object.entries(data.groups).map(([label,g])=>
+        `<div class="out-row"><span>${escapeHtml(label)}</span><b>${g.count} 个 · ${formatBytes(g.bytes)}</b></div>`).join("")||"当前没有需要清除的文件。";
+      answer.value="";btn.disabled=true;
+      answer.oninput=()=>btn.disabled=!data.count||answer.value!=="清除隐私";
+      btn.onclick=async()=>{
+        btn.disabled=true;
+        answer.disabled=true;
+        try{
+          const result=await postJSON("/api/privacy/clear",{confirm:answer.value,token:data.token});
+          try {sessionStorage.setItem("purgedCount",String(result.deleted))} catch {}
+          location.reload();
+        }catch(e){dlg.close();showToast(e.message+"，请重新查看清单");}
+        finally{answer.disabled=false}
+      };
+      dlg.showModal();
+    }catch(e){showToast(e.message)}
+  }
+  try {
+    const done=sessionStorage.getItem("purgedCount");
+    if(done){sessionStorage.removeItem("purgedCount");showToast("已清除 "+done+" 个文件，运行环境已保留");}
+  } catch{}
+  function updateChoices(select) {
+    const prev=select.value;
+    const options=(lastStatusData?.loras||[]).map(l=>new Option("["+l.tag+"] "+l.name+" ("+l.size_mb+" MB)",l.id));
+    select.replaceChildren(new Option("未选择 · 不启用这一项",""),...options);
+    if(options.some(o=>o.value===prev))select.value=prev;
+    else if(prev)showToast("已移除或重命名的模型需要重新选择");
+  }
+  function addAdapter(role,id="") {
+    const root=byId("mixRows");
+    const rows=[...root.querySelectorAll(".mix")];
+    const existing=id && rows.find(row=>row.querySelector(".adapter").value===id);
+    if(existing){existing.querySelector(".adapter").focus();return;}
+    let row=id && rows.find(el=>!el.querySelector(".adapter").value);
+    if(!row){row=document.createElement("div");row.className="mix";root.append(row);}
+    row.innerHTML=`<div class="line"><select aria-label="LoRA 用途"><option value="character">人物</option><option value="style">画风</option></select>
+      <small></small><button class="plain">移除</button></div>
+      <select class="adapter" aria-label="选择 LoRA 模型"></select>
+      <label>强度 <output></output></label><input aria-label="LoRA 强度" type="range" min="0.05" max="1.5" step="0.05">
+      <input type="text" aria-label="模型触发词" placeholder="触发词（可选，自动加到画面描述）">`;
+    const type=row.querySelector("select"),select=row.querySelector(".adapter"),range=row.querySelector("input");
+    range.oninput=()=>row.querySelector("output").value=Number(range.value).toFixed(2);
+    type.onchange=()=>{
+      const style=type.value==="style";
+      row.classList.toggle("style-row",style);
+      row.querySelector("small").textContent=style?"控制笔触与色调":"控制角色特征";
+      range.value=style?0.5:0.8;
+      range.oninput();
+    };
+    type.value=role; type.onchange();
+    row.querySelector("button").onclick=()=>row.remove();
+    updateChoices(select);select.value=id;
+    select.onchange=()=>row.querySelector("input[type=text]").value="";
+    if(id&&!select.value)showToast("请选择刚上传的模型");
+  }
+  async function finishEpoch(){
+    const t=lastStatusData.train;
+    if(!await ask("完成第 "+t.epoch+" 轮后保存最终 LoRA 并结束训练，即使本轮不在定期保存计划中也会保存。",null,"本轮结束后停止")) return;
+    try{await postJSON("/api/finish_epoch",{epoch:t.epoch})}catch(e){showToast(e.message)}
+    await refreshStatus(true);
+  }
+  function showTiming(t){
+    const btn=byId("finishEpoch"),active=t.state==="running",planned=t.finish_after;
+    btn.hidden=!active||!t.can_finish_epoch||!t.epoch||t.epoch>=t.total_epochs;
+    btn.disabled=!!planned||t.epoch_progress===100;
+    btn.textContent=planned?"已安排 · 第 "+planned+" 轮后保存并停止":"本轮结束后保存并停止";
+    if(!active)return setText("trainEta","");
+    if(!t.step)return setText("trainEta","开始更新权重后，按实际步速估算剩余时间。");
+    const seconds=planned?t.epoch_seconds:t.eta_seconds;
+    const text=seconds>0?"预计还需 "+duration(seconds)+"（约 "+new Date(Date.now()+1000*seconds).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})+" 完成）":
+      seconds===0?"正在完成本轮或保存模型…":"正在估算剩余时间…";
+    setText("trainEta","本轮 "+t.epoch_progress+"% · 总步数 "+t.step+" / "+t.total_steps+" · "+text);
+  }
   async function deleteSingleOutput(name) {
     if (!await ask(`确定要从实例硬盘彻底删除 LoRA 文件「${name}」吗？删除后无法恢复！`)) return;
     try {
@@ -1176,10 +1383,10 @@
 
   async function renameFile(kind, oldName) {
     const stem = oldName.replace(/\.[^.]+$/, "");
-    const label = kind === "lora" ? "LoRA 文件" : "图片";
+    const label = kind === "genimg" ? "图片" : "LoRA 文件";
     const input = await ask(`请输入新的${label}名称（无需手动写后缀名）：`, stem, "重命名");
     if (!input || !input.trim() || input.trim() === stem || input.trim() === oldName) return;
-    const url = kind === "lora" ? "/api/outputs/rename" : "/api/gen_images/rename";
+    const url = "/api/"+fileRoutes[kind]+"/rename";
     try {
       const resp = await request(url, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -1189,26 +1396,6 @@
       showToast(`已重命名为 ${data.name}`);
       refreshStatus(true);
     } catch (e) { showToast("重命名失败：" + e); }
-  }
-
-  async function batchDeleteSelected(kind) {
-    const cls = kind === "lora" ? ".chk-lora:checked" : ".chk-genimg:checked";
-    const names = Array.from(document.querySelectorAll(cls)).map(el => el.dataset.name).filter(Boolean);
-    if (!names.length) { showToast("请先勾选要删除的文件"); return; }
-    const label = kind === "lora" ? "LoRA 文件" : "图片";
-    if (!await ask(`确定要从实例硬盘彻底删除选中的 ${names.length} 个${label}吗？删除后无法恢复！`)) return;
-    const url = kind === "lora" ? "/api/outputs/batch_delete" : "/api/gen_images/batch_delete";
-    try {
-      const resp = await request(url, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filenames: names })
-      });
-      const data = await resp.json();
-      if (kind === "lora") document.getElementById("chkAllLoras").checked = false;
-      else document.getElementById("chkAllGenImgs").checked = false;
-      showToast(`已彻底删除 ${data.deleted ?? 0} 个${label}`);
-      refreshStatus(true);
-    } catch (e) { showToast("批量删除失败：" + e); }
   }
 
   function collectTrainPayload() {
@@ -1571,26 +1758,6 @@
 
   function fillPrompt(txt) { document.getElementById("genPrompt").value = txt; }
 
-  function updateUploadedAction() {
-    const id = document.getElementById("genLoraSelect").value;
-    byId("deleteUploaded").hidden = !id.startsWith("uploaded:");
-    byId("loraStrength").disabled = !id;
-  }
-  document.getElementById("genLoraSelect").addEventListener("change", updateUploadedAction);
-
-  async function deleteUploadedLora() {
-    const id = document.getElementById("genLoraSelect").value;
-    if (!id.startsWith("uploaded:")) return;
-    const name = id.slice("uploaded:".length);
-    if (!await ask(`确定删除上传的 LoRA「${name}」吗？`)) return;
-    try {
-      await request(`/api/loras/uploaded/${encodeURIComponent(name)}`, { method: "DELETE" });
-      document.getElementById("loraUploadMsg").textContent = "";
-      await refreshStatus(true);
-      showToast("已删除上传的 LoRA");
-    } catch (e) { showToast(e.message); }
-  }
-
   async function stopGenerate() {
     try { await request("/api/stop_generate", { method: "POST" }); } catch (e) { showToast(e.message); }
     refreshStatus(true);
@@ -1598,9 +1765,11 @@
 
   function renderImages(images) {
     byId("captionTools").hidden = !images.length;
+    byId("trainBulk").hidden = !images.length;
     const grid = byId("thumbGrid");
     const project = currentProject;
-    if (grid.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && grid.dataset.project === project) return;
+    if (grid.contains(document.activeElement) && document.activeElement.type === "text" && grid.dataset.project === project) return;
+    if (grid.dataset.project !== project) picks.train.clear();
     grid.dataset.project = project;
     const sig = JSON.stringify([project, images]);
     if (sig === lastImagesSig) return;
@@ -1617,10 +1786,12 @@
       inputEl.addEventListener("change", () => saveSingleCaption(img.name, inputEl.value, project));
       delBtn.setAttribute("aria-label","删除 " + img.name);
       inputEl.setAttribute("aria-label",img.name + " 的描述");
+      card.innerHTML = pickBox("train",img.name);
       card.append(imageEl, delBtn, inputEl);
       frag.appendChild(card);
     }
     grid.appendChild(frag);
+    reconcile("train", images);
   }
 
   const tabs = Array.from(document.querySelectorAll("nav button"));
@@ -1738,6 +1909,7 @@
       setText("imgUploadMsg","");
       lastImagesSig = "";
       byId("thumbGrid").replaceChildren();
+      byId("trainBulk").hidden = true;
       byId("captionTools").hidden = true;
     }
     renderTomlPreview();
@@ -1769,6 +1941,8 @@
     const isBusy = task => ["running","stopping"].includes(task?.state);
     const training = isBusy(data.train), generating = isBusy(data.generate), downloading = isBusy(data.download);
     const busy = training || generating || downloading || !online;
+    byId("privacyOpen").disabled = busy || uploadingLora || uploading;
+    byId("splitOpen").disabled = training || generating || uploading;
     byId("btnGen").disabled = busy || uploadingLora || uploading;
     if (training || downloading || uploading || uploadingLora) {
       setText("genMsg", training ? "请等训练结束再生成。" : downloading ? "请等底模下载完成再生成。" : "请等上传完成再生成。");
@@ -1820,8 +1994,18 @@
       return showToast("先写下画面描述，或选择一个示例");
     }
     if (!byId("genSeed").reportValidity()) return;
+    const loras = [], words = [];
+    let prompt = byId("genPrompt").value.trim();
+    for (const row of document.querySelectorAll(".mix")) {
+      const id=row.querySelector(".adapter").value;
+      if (!id) continue;
+      if (loras.some(item=>item.id===id)) return showToast("同一份 LoRA 只需添加一次");
+      loras.push({id,strength:Number(row.querySelector("input[type=range]").value)});
+      const word=row.querySelector("input[type=text]").value.trim();
+      if(word && !prompt.includes(word) && !words.includes(word)) words.push(word);
+    }
     return submitTask(byId("btnGen"),"/api/generate",{
-      prompt:byId("genPrompt").value,lora_id:byId("genLoraSelect").value,lora_strength:Number(byId("loraStrength").value),
+      prompt:[...words,prompt].join(", "),loras,
       aspect:byId("genAspect").value,num_images:Number(byId("genNumImages").value),seed:byId("genSeed").value ? Number(byId("genSeed").value) : null
     });
   }
@@ -1835,28 +2019,28 @@
   }
   function fileActions(kind,name) {
     const arg = escapeHtml(JSON.stringify(name));
-    const remove = kind === "lora" ? "deleteSingleOutput" : "deleteSingleGenImg";
+    const remove = kind === "lora" ? "deleteSingleOutput" : kind==="uploaded" ? "deleteUpload" : "deleteSingleGenImg";
     return `<button class="btn btn-sm" onclick='renameFile("${kind}",${arg})'>重命名</button>
             <button class="btn btn-sm btn-danger" onclick='${remove}(${arg})'>删除</button>`;
   }
   function loraRow(o, manage) {
     const name = escapeHtml(o.name);
-    const select = manage ? `<input type="checkbox" class="chk-lora" data-name="${name}">` : "";
+    const kind = o.source === "uploaded" ? "uploaded" : "lora";
+    const select = manage ? pickBox(kind,o.name,false) : "";
     const use = `<button class="btn btn-sm" onclick='useLora(${escapeHtml(JSON.stringify(o.name))})'>试用</button>`;
     return `<div class="out-row">
       <label class="chk-label">${select}<span><b>${name}</b><br><small>${escapeHtml(o.size_mb)} MB · ${escapeHtml(o.mtime)}</small></span></label>
-      <div class="line">${downloadLink("/api/download_lora/"+encodeURIComponent(o.name),o.name)}${manage ? fileActions("lora",o.name) : use}</div></div>`;
+      <div class="line">${downloadLink((kind==="uploaded"?"/api/download_uploaded/":"/api/download_lora/")+encodeURIComponent(o.name),o.name)}${manage ? fileActions(kind,o.name) : use}</div></div>`;
   }
   function useLora(name) {
-    byId("genLoraSelect").value = "output:" + name;
-    updateUploadedAction();
+    addAdapter("character","output:"+name);
     switchTab("gen");
     byId("genPrompt").focus();
   }
   function imageCard(im, manage) {
     const name = escapeHtml(im.name);
     return `<div class="gal-item">
-      ${manage ? `<input type="checkbox" class="gal-chk chk-genimg" aria-label="选择 ${name}" data-name="${name}">` : ""}
+      ${pickBox("genimg", im.name)}
       <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${name}"></a>
       <div class="gal-foot"><strong title="${name}">${manage ? name : escapeHtml(im.mtime)}</strong>
         <div class="line">${downloadLink(im.download_url,im.name)}${manage ? fileActions("genimg",im.name) :
@@ -1865,31 +2049,34 @@
   }
   function renderFiles(data) {
     const outs = data.outputs || [], images = data.gen_images || [], loras = data.loras || [];
-    setText("filesCountBadge",outs.length + images.length);
+    const uploads=loras.filter(o=>o.source==="uploaded");
+    setText("filesCountBadge",outs.length + images.length + uploads.length);
     setText("mgrLoraSummary",outs.length + " 个 · " + outs.reduce((s,o)=>s+Number(o.size_mb),0).toFixed(1) + " MB");
     setText("mgrImgSummary",images.length + " 张");
     const outsSig = JSON.stringify(outs);
     if (outsSig !== lastOutputsSig) {
       lastOutputsSig = outsSig;
-      byId("chkAllLoras").checked = false;
+
       byId("outputList").innerHTML = outs.length ? outs.map(o=>loraRow(o,false)).join("") : "<p>训练保存的模型会出现在这里。</p>";
       byId("mgrLoraList").innerHTML = outs.length ? outs.map(o=>loraRow(o,true)).join("") : empty("还没有训练成品","去训练","train");
+      reconcile("lora",outs);
     }
     const lorasSig = JSON.stringify(loras);
     if (lorasSig !== lastLorasSig) {
       lastLorasSig = lorasSig;
-      const sel = byId("genLoraSelect"), prev = sel.value;
-      sel.replaceChildren(new Option("不使用 LoRA（仅底模）",""),...loras.map(l=>new Option("[" + l.tag + "] " + l.name + " (" + l.size_mb + " MB)",l.id)));
-      if (loras.some(item=>item.id===prev)) sel.value = prev;
-      updateUploadedAction();
+      byId("uploadedList").innerHTML=uploads.map(o=>loraRow(o,true)).join("") || "<p>暂无上传的模型</p>";
+      setText("uploadedSummary",uploads.length+" 个 · "+uploads.reduce((sum,o)=>sum+o.size_mb,0).toFixed(1)+" MB");
+      reconcile("uploaded",uploads);
+      document.querySelectorAll(".adapter").forEach(updateChoices);
     }
     const sig = JSON.stringify(images);
     if (sig !== lastGenGallerySig) {
       lastGenGallerySig = sig;
-      byId("chkAllGenImgs").checked = false;
+
       byId("genGallery").innerHTML = images.length ? images.map(im=>imageCard(im,false)).join("") :
         '<div class="empty"><svg class="art"><use href="#stack"/></svg><strong>在这里查看生成的图片</strong><p>先写一段画面描述，再点击「生成图片」。</p></div>';
       byId("mgrImgGallery").innerHTML = images.length ? images.map(im=>imageCard(im,true)).join("") : empty("还没有生成图片","去生成","gen");
+      reconcile("genimg",images);
     }
   }
 
@@ -2012,6 +2199,7 @@
       setText("percent",(t.progress || 0) + "%");
       byId("progressFill").value = t.progress || 0;
       setText("trainMeta",t.total_epochs ? "第 " + t.epoch + " / " + t.total_epochs + " 轮" + (t.loss ? " · 训练误差 " + t.loss : "") : "");
+      showTiming(t);
       updateLogBox("trainLogs",t.logs);
       updateLogBox("genLogs",g.logs);
       overview();
@@ -2024,6 +2212,7 @@
     } finally { if (id===refreshId) isRefreshing = false; }
   }
 
+  addAdapter("character");
   renderTomlPreview();
   refreshStatus(true);
   document.addEventListener("visibilitychange",()=>{ if (!document.hidden) refreshStatus(true); });
@@ -2033,5 +2222,6 @@
   }
   setTimeout(poll,1500);
 </script>
+<script src="/split.js"></script>
 </body>
 </html>

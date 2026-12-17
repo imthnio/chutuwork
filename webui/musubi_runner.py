@@ -1,6 +1,7 @@
 """仅在本次 Musubi 子进程中适配本地分词器和逐张推理。"""
 
 import json
+import os
 import random
 import runpy
 import sys
@@ -59,6 +60,15 @@ def main() -> None:
             inference.generate = partial(sequential, inference.generate)
             inference.main()
         else:
+            if stage == "train" and os.getenv("KREA_EPOCH_FLAG"):
+                from epoch_control import enable_epoch_stop
+
+                try:
+                    from musubi_tuner.training.trainer_base import NetworkTrainer
+
+                    enable_epoch_stop(NetworkTrainer, Path(os.environ["KREA_EPOCH_FLAG"]))
+                except (ImportError, OSError, TypeError, AttributeError, NameError, SyntaxError) as exc:
+                    print(f"[KREA] 当前训练器不支持按轮停止，继续常规训练 ({type(exc).__name__})", flush=True)
             module = {"cache": "krea2_cache_text_encoder_outputs", "train": "krea2_train_network"}[stage]
             runpy.run_module(f"musubi_tuner.{module}", run_name="__main__")
 
