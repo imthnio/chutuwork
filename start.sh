@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Krea 2 LoRA 一键启动脚本
+# - 6006 端口: 小白一键训练界面 (AutoDL 自定义服务默认端口)
+# - 6007 端口: Next Trainer 专业版 WebUI
+# - 6008 端口: Train Monitor 训练监控服务
+# ==============================================================================
+set -euo pipefail
+
+REPO_ROOT="${LORA_NEXT_ROOT:-${HOME}/lora-scripts-next}"
+if [[ ! -d "$REPO_ROOT" && -d "/root/lora-scripts-next" ]]; then
+  REPO_ROOT="/root/lora-scripts-next"
+fi
+
+LOG_DIR="${HOME}/.lora-next/logs"
+mkdir -p "$LOG_DIR" "$REPO_ROOT/config/autosave" "$REPO_ROOT/logs" "$REPO_ROOT/output"
+
+for c in "/root/miniconda3/etc/profile.d/conda.sh" "/opt/conda/etc/profile.d/conda.sh" "${HOME}/miniconda3/etc/profile.d/conda.sh"; do
+  if [[ -f "$c" ]]; then
+    # shellcheck disable=SC1090
+    source "$c"
+    break
+  fi
+done
+conda activate lora-next
+
+if [[ -f /etc/network_turbo ]]; then
+  # shellcheck disable=SC1091
+  source /etc/network_turbo || true
+fi
+
+cd "$REPO_ROOT"
+export OMP_NUM_THREADS=1
+export HF_HOME="${REPO_ROOT}/huggingface"
+export PYTHONUTF8=1
+export MIKAZUKI_PORT=6007
+export TRAIN_MONITOR_PORT=6008
+export LORA_ENABLE_ANIMA_FAST=0
+export LORA_ENABLE_MUSUBI=1
+export MUSUBI_PYTHON="${REPO_ROOT}/extensions/musubi_tuner/.venv/bin/python"
+
+# 清理旧进程（如有）
+for port in 6006 6007 6008; do
+  fuser -k "${port}/tcp" >/dev/null 2>&1 || true
+done
+
+# 1. 启动训练监控服务（6008）
+if [[ -f "$REPO_ROOT/train_monitor/server.py" ]]; then
+  python "$REPO_ROOT/train_monitor/server.py" >> "$LOG_DIR/monitor.log" 2>&1 &
+fi
+
+# 2. 启动 Next Trainer 专业版 WebUI（后台 6007）
+if [[ -f "$REPO_ROOT/gui.py" ]]; then
+  python "$REPO_ROOT/gui.py" \
+    --listen \
+    --host 0.0.0.0 \
+    --port 6007 \
+    --skip-prepare-environment \
+    --disable-tensorboard \
+    --disable-train-monitor \
+    --disable-tageditor >> "$LOG_DIR/gui_pro.log" 2>&1 &
+fi
+
+echo "============================================================"
+echo " 🚀 Krea 2 LoRA 训练服务已启动！"
+echo " 👉 小白一键训练界面: http://0.0.0.0:6006  (AutoDL 请点击【自定义服务】)"
+echo " 👉 专业版 Next Trainer: http://0.0.0.0:6007"
+echo "============================================================"
+
+# 3. 前台启动小白一键训练 WebUI（6006）
+exec python "$REPO_ROOT/krea2_easy_ui/app.py" --host 0.0.0.0 --port 6006 --repo-root "$REPO_ROOT"

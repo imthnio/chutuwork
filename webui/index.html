@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Krea 2 LoRA 小白一键训练台</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #263348;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 20px 16px 60px; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 22px; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+    }
+    .badge.ok { border-color: rgba(34,197,94,.45); color: #86efac; }
+    .badge.warn { border-color: rgba(245,158,11,.45); color: #fcd34d; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px 20px; margin-bottom: 16px;
+    }
+    .card-title {
+      font-size: 16px; font-weight: 700; margin: 0 0 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .step-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; border-radius: 50%; background: var(--primary);
+      font-size: 13px; margin-right: 8px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+    input[type="text"], input[type="number"], select {
+      width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 14px; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--primary); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 16px; border-radius: 9px; border: 1px solid transparent;
+      font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none;
+      transition: .15s ease;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-ghost { background: var(--card-2); color: var(--text); border-color: var(--border); }
+    .btn-ghost:hover { border-color: var(--muted); }
+    .btn-danger { background: rgba(239,68,68,.18); color: #fca5a5; border-color: rgba(239,68,68,.4); }
+    .btn-ok { background: rgba(34,197,94,.18); color: #86efac; border-color: rgba(34,197,94,.4); }
+    .btn-lg { padding: 13px 24px; font-size: 16px; width: 100%; }
+
+    .dropzone {
+      margin-top: 12px; border: 2px dashed var(--border); border-radius: 12px;
+      padding: 26px 16px; text-align: center; cursor: pointer; background: rgba(15,23,42,.45);
+      transition: .15s ease;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--primary); background: rgba(99,102,241,.08); }
+    .thumb-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px; margin-top: 14px; max-height: 360px; overflow-y: auto;
+    }
+    .thumb {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; position: relative;
+    }
+    .thumb img { width: 100%; height: 120px; object-fit: cover; display: block; }
+    .thumb input {
+      width: 100%; border: none; border-top: 1px solid var(--border);
+      background: transparent; color: var(--text); padding: 6px 8px; font-size: 12px;
+    }
+    .thumb .del {
+      position: absolute; top: 5px; right: 5px; width: 22px; height: 22px;
+      border-radius: 50%; border: none; background: rgba(0,0,0,.7); color: #fff;
+      cursor: pointer; font-size: 12px;
+    }
+
+    .preset-card {
+      background: var(--bg); border: 2px solid var(--border); border-radius: 12px;
+      padding: 14px; cursor: pointer; transition: .15s ease;
+    }
+    .preset-card.active { border-color: var(--primary); background: rgba(99,102,241,.12); }
+    .preset-card h3 { margin: 0 0 4px; font-size: 15px; }
+    .preset-card p { margin: 0; font-size: 12px; color: var(--muted); }
+
+    .progress-bar {
+      width: 100%; height: 12px; background: var(--bg); border-radius: 999px;
+      overflow: hidden; border: 1px solid var(--border); margin: 10px 0;
+    }
+    .progress-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #6366f1, #22c55e);
+      transition: width .3s ease;
+    }
+    .log-box {
+      background: #090d16; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-family: ui-monospace, monospace; font-size: 12px;
+      color: #cbd5e1; max-height: 200px; overflow-y: auto; white-space: pre-wrap;
+    }
+    .model-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 13px;
+    }
+    .model-row:last-child { border-bottom: none; }
+    .out-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; margin-top: 8px;
+    }
+    details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>✨ Krea 2 LoRA 小白一键训练台</h1>
+      <div class="sub">无需懂代码与复杂参数 · 上传图片 → 选类型 → 一键训练并下载 LoRA</div>
+    </div>
+    <div class="badges">
+      <span id="gpuBadge" class="badge">正在检测显卡...</span>
+      <span id="modelBadge" class="badge warn">模型检查中...</span>
+      <a id="proLink" href="#" target="_blank" class="btn btn-ghost" style="padding:5px 12px;font-size:12px;">🔧 专业版 (6007)</a>
+    </div>
+  </header>
+
+  <!-- 模型准备卡片 -->
+  <section class="card" id="modelCard">
+    <div class="card-title">
+      <span>📦 环境与 Krea 2 底模准备</span>
+      <button class="btn btn-primary" id="btnDownloadModels" onclick="startDownloadModels()">⚡ 一键极速下载缺失模型</button>
+    </div>
+    <div id="modelList"></div>
+    <div id="dlBox" style="display:none; margin-top:10px;">
+      <div style="font-size:13px; color:#fcd34d; margin-bottom:6px;" id="dlMsg">准备下载...</div>
+      <div class="log-box" id="dlLogs"></div>
+    </div>
+  </section>
+
+  <!-- 第 1 步：上传图片 -->
+  <section class="card">
+    <div class="card-title">
+      <span><span class="step-num">1</span>上传训练图片 &amp; 设置触发词</span>
+      <span id="imgCount" style="font-size:13px; color:var(--muted);">已上传 0 张</span>
+    </div>
+    <div class="grid-2">
+      <div>
+        <label>给你的 LoRA 起个名字（英文/数字，例如 my_role）</label>
+        <input type="text" id="projectName" value="my_krea2_lora" onchange="refreshStatus()" />
+      </div>
+      <div>
+        <label>触发词（生图时用来唤醒这个 LoRA，例如 sks_girl）</label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="triggerWord" placeholder="例如 sks_style" value="sks_krea" />
+          <button class="btn btn-ghost" onclick="applyTriggerAll()" title="把触发词自动写入所有图片描述">🏷️ 批量打标</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+      <div style="font-size:15px; font-weight:600;">📁 点击选择图片，或直接把图片拖到这里</div>
+      <div style="font-size:12px; color:var(--muted); margin-top:4px;">支持 PNG / JPG / WEBP，建议准备 10~30 张清晰无水印图片</div>
+      <input type="file" id="fileInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files)" />
+    </div>
+
+    <div class="thumb-grid" id="thumbGrid"></div>
+  </section>
+
+  <!-- 第 2 步：选择训练类型 -->
+  <section class="card">
+    <div class="card-title">
+      <span><span class="step-num">2</span>选择你想训练的类型（已为小白调好最佳参数）</span>
+    </div>
+    <div class="grid-3">
+      <div class="preset-card active" data-preset="character" onclick="selectPreset('character')">
+        <h3>🎭 人物 / 角色</h3>
+        <p>适合固定人物长相、二次元角色、虚拟偶像（默认 14 轮）</p>
+      </div>
+      <div class="preset-card" data-preset="style" onclick="selectPreset('style')">
+        <h3>🎨 画风 / 艺术风格</h3>
+        <p>适合插画风格、摄影色调、特定材质纹理（默认 16 轮）</p>
+      </div>
+      <div class="preset-card" data-preset="object" onclick="selectPreset('object')">
+        <h3>📦 产品 / 物体 / 服装</h3>
+        <p>适合商品包装、特定道具、服饰款式（默认 12 轮）</p>
+      </div>
+    </div>
+
+    <details>
+      <summary>⚙️ 可选微调（一般保持默认即可）</summary>
+      <div class="grid-3" style="margin-top:10px;">
+        <div>
+          <label>训练轮数 (Epochs，越大越像但别过高)</label>
+          <input type="number" id="epochs" value="14" min="1" max="100" />
+        </div>
+        <div>
+          <label>训练分辨率</label>
+          <select id="resolution">
+            <option value="1024" selected>1024 x 1024（推荐高画质）</option>
+            <option value="768">768 x 768（更快更省显存）</option>
+          </select>
+        </div>
+        <div>
+          <label>显存策略</label>
+          <select id="vramMode">
+            <option value="auto" selected>自动适配当前显卡</option>
+            <option value="low_vram">省显存模式 (FP8 + Swap)</option>
+            <option value="quality">高画质模式 (BF16，需 >=30G 显存)</option>
+          </select>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- 第 3 步：开始训练 & 下载结果 -->
+  <section class="card">
+    <div class="card-title">
+      <span><span class="step-num">3</span>一键开始训练 &amp; 下载 LoRA</span>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <button class="btn btn-primary btn-lg" id="btnTrain" onclick="startTrain()">🚀 一键开始训练</button>
+      <button class="btn btn-danger" id="btnStop" onclick="stopTrain()" style="display:none; min-width:120px;">⏹️ 停止</button>
+    </div>
+
+    <div style="margin-top:14px;">
+      <div style="display:flex; justify-content:space-between; font-size:13px;">
+        <span id="trainMsg">等待开始训练</span>
+        <span id="trainMeta" style="color:var(--muted);"></span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <details>
+        <summary>📜 查看实时训练日志</summary>
+        <div class="log-box" id="trainLogs" style="margin-top:8px;">暂无日志</div>
+      </details>
+    </div>
+
+    <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
+      <div style="font-size:14px; font-weight:700; margin-bottom:6px;">📥 已生成的 LoRA 模型文件</div>
+      <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">
+        用法提示：下载 <code>.safetensors</code> 后，放入 ComfyUI 的 <code>models/loras/</code> 目录，配合 <b>Krea 2 Raw / Turbo</b> 底模即可生图！
+      </div>
+      <div id="outputList"><div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  let currentPreset = "character";
+  const presetEpochs = { character: 14, style: 16, object: 12 };
+  document.getElementById("proLink").href = `${location.protocol}//${location.hostname}:6007`;
+
+  function selectPreset(p) {
+    currentPreset = p;
+    document.querySelectorAll(".preset-card").forEach(el => {
+      el.classList.toggle("active", el.dataset.preset === p);
+    });
+    document.getElementById("epochs").value = presetEpochs[p] || 14;
+  }
+
+  const dz = document.getElementById("dropzone");
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+  dz.addEventListener("drop", e => {
+    e.preventDefault(); dz.classList.remove("drag");
+    handleFiles(e.dataTransfer.files);
+  });
+
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList).filter(f => f.type.startsWith("image/"));
+    if (!files.length) return;
+    const payloadFiles = await Promise.all(files.map(f => new Promise(res => {
+      const reader = new FileReader();
+      reader.onload = () => res({ name: f.name, data_url: reader.result });
+      reader.readAsDataURL(f);
+    })));
+    const resp = await fetch("/api/upload_images", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project: document.getElementById("projectName").value,
+        trigger_word: document.getElementById("triggerWord").value,
+        files: payloadFiles
+      })
+    });
+    if (!resp.ok) {
+      alert("上传失败：" + await resp.text());
+    }
+    refreshStatus();
+  }
+
+  async function applyTriggerAll() {
+    await fetch("/api/captions/batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project: document.getElementById("projectName").value,
+        trigger_word: document.getElementById("triggerWord").value,
+        overwrite: true
+      })
+    });
+    refreshStatus();
+  }
+
+  async function saveSingleCaption(filename, val) {
+    await fetch("/api/captions/single", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project: document.getElementById("projectName").value,
+        filename,
+        caption: val
+      })
+    });
+  }
+
+  async function deleteImage(filename) {
+    const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
+    await fetch(`/api/images/${proj}/${encodeURIComponent(filename)}`, { method: "DELETE" });
+    refreshStatus();
+  }
+
+  async function startDownloadModels() {
+    await fetch("/api/download_models", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variant: "auto", include_turbo: false })
+    });
+    refreshStatus();
+  }
+
+  async function startTrain() {
+    const resp = await fetch("/api/start_train", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project: document.getElementById("projectName").value,
+        preset: currentPreset,
+        trigger_word: document.getElementById("triggerWord").value,
+        epochs: parseInt(document.getElementById("epochs").value || "14", 10),
+        resolution: parseInt(document.getElementById("resolution").value || "1024", 10),
+        vram_mode: document.getElementById("vramMode").value
+      })
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: "启动失败" }));
+      alert(err.detail || "启动失败");
+    }
+    refreshStatus();
+  }
+
+  async function stopTrain() {
+    await fetch("/api/stop_train", { method: "POST" });
+    refreshStatus();
+  }
+
+  function renderImages(images) {
+    document.getElementById("imgCount").textContent = `已上传 ${images.length} 张`;
+    const grid = document.getElementById("thumbGrid");
+    // 避免输入框聚焦时重绘打断编辑
+    if (document.activeElement && grid.contains(document.activeElement)) return;
+    grid.innerHTML = images.map(img => `
+      <div class="thumb">
+        <img src="${img.url}" loading="lazy" />
+        <button class="del" onclick="deleteImage('${img.name.replace(/'/g, "\\'")}')">×</button>
+        <input type="text" value="${(img.caption || "").replace(/"/g, "&quot;")}"
+          onchange="saveSingleCaption('${img.name.replace(/'/g, "\\'")}', this.value)" />
+      </div>
+    `).join("");
+  }
+
+  async function refreshStatus() {
+    try {
+      const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
+      const data = await (await fetch(`/api/status?project=${proj}`)).json();
+
+      // 硬件徽章
+      const hw = data.hardware || {};
+      document.getElementById("gpuBadge").textContent = `${hw.gpu_name || "GPU"} · ${hw.vram_gb || "?"}GB`;
+      document.getElementById("gpuBadge").className = "badge ok";
+
+      // 模型状态
+      const m = data.models || {};
+      const mb = document.getElementById("modelBadge");
+      mb.textContent = m.ready ? "✅ 模型已就绪" : "⚠️ 缺少底模，请点击下载";
+      mb.className = "badge " + (m.ready ? "ok" : "warn");
+
+      const ditOk = m.dit_bf16?.exists || m.dit_fp8?.exists;
+      document.getElementById("modelList").innerHTML = [
+        ["Krea 2 主底模 (BF16 / FP8)", ditOk, m.dit_bf16?.exists ? `${m.dit_bf16.size_gb} GB (BF16)` : (m.dit_fp8?.exists ? `${m.dit_fp8.size_gb} GB (FP8)` : "未下载")],
+        ["文本编码器 (Qwen3-VL-4B)", m.text_encoder?.exists, m.text_encoder?.exists ? `${m.text_encoder.size_gb} GB` : "未下载"],
+        ["VAE (qwen_image_vae)", m.vae?.exists, m.vae?.exists ? `${m.vae.size_gb} GB` : "未下载"],
+        ["分词器 (qwen3-vl-tokenizer)", m.tokenizer_ready, m.tokenizer_ready ? "已就绪" : "未下载"],
+      ].map(([name, ok, desc]) => `
+        <div class="model-row">
+          <span>${ok ? "✅" : "⏳"} ${name}</span>
+          <span style="color:${ok ? "#86efac" : "#fcd34d"}">${desc}</span>
+        </div>
+      `).join("");
+
+      // 下载状态
+      const dl = data.download || {};
+      const dlBox = document.getElementById("dlBox");
+      if (dl.state === "running" || (dl.logs && dl.logs.length > 0)) {
+        dlBox.style.display = "block";
+        document.getElementById("dlMsg").textContent = dl.message || "";
+        document.getElementById("dlLogs").textContent = (dl.logs || []).join("\n");
+      }
+      document.getElementById("btnDownloadModels").disabled = dl.state === "running";
+
+      // 图片
+      renderImages(data.images || []);
+
+      // 训练状态
+      const t = data.train || {};
+      const running = t.state === "running";
+      document.getElementById("btnTrain").disabled = running;
+      document.getElementById("btnStop").style.display = running ? "inline-flex" : "none";
+      document.getElementById("trainMsg").textContent = t.message || "";
+      document.getElementById("trainMeta").textContent =
+        t.total_epochs ? `Epoch ${t.epoch}/${t.total_epochs}${t.loss ? ` · Loss ${t.loss}` : ""}` : "";
+      document.getElementById("progressFill").style.width = `${t.progress || 0}%`;
+      if (t.logs && t.logs.length) {
+        document.getElementById("trainLogs").textContent = t.logs.join("\n");
+      }
+
+      // 输出 LoRA
+      const outs = data.outputs || [];
+      document.getElementById("outputList").innerHTML = outs.length ? outs.map(o => `
+        <div class="out-row">
+          <div>
+            <div style="font-weight:600; font-size:14px;">🎉 ${o.name}</div>
+            <div style="font-size:12px; color:var(--muted);">${o.size_mb} MB · ${o.mtime}</div>
+          </div>
+          <a class="btn btn-ok" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载到本地</a>
+        </div>
+      `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div>`;
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  refreshStatus();
+  setInterval(refreshStatus, 2500);
+</script>
+</body>
+</html>
