@@ -7,7 +7,7 @@ import runpy
 import sys
 from contextlib import contextmanager
 from copy import copy
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -23,7 +23,13 @@ def local_tokenizer(source: Path):
     config["additional_special_tokens"] = config.pop("extra_special_tokens")
     with TemporaryDirectory(prefix="krea-tokenizer-") as tmp:
         folder = Path(tmp)
-        for filename in ("tokenizer.json", "vocab.json", "merges.txt", "chat_template.jinja", "chat_template.json"):
+        for filename in (
+            "tokenizer.json",
+            "vocab.json",
+            "merges.txt",
+            "chat_template.jinja",
+            "chat_template.json",
+        ):
             path = source / filename
             if path.is_file():
                 (folder / filename).symlink_to(path.resolve())
@@ -43,6 +49,19 @@ def sequential(generate, args, *models):
         single.seed = args.seed + index
         images.extend(generate(single, *models))
     return images
+
+
+def cache_prompt(encode):
+    """A batch only changes the seed. Keep one set of text embeddings per job."""
+
+    @lru_cache(maxsize=1)
+    def cached(encoder, prompts, negatives, cfg, device):
+        return encode(encoder, list(prompts), list(negatives), cfg, device)
+
+    def reused(encoder, prompts, negatives, cfg, device):
+        return cached(encoder, tuple(prompts), tuple(negatives), cfg, device)
+
+    return reused
 
 
 def main() -> None:
@@ -66,7 +85,12 @@ def main() -> None:
             if os.environ.get("KREA_REFERENCE"):
                 from reference import image_sampler
 
-                inference.sample = image_sampler(Path(os.environ["KREA_REFERENCE"]), int(os.environ["KREA_STRENGTH"]))
+                inference.sample = image_sampler(
+                    Path(os.environ["KREA_REFERENCE"]),
+                    int(os.environ["KREA_STRENGTH"]),
+                    os.getenv("KREA_SUBJECT_PRIORITY") == "1",
+                )
+            inference.encode = cache_prompt(inference.encode)
             inference.generate = partial(sequential, inference.generate)
             inference.main()
         else:

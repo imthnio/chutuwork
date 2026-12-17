@@ -83,13 +83,24 @@ function renderStudioResults(data) {
       return a;
     }));
   }
-  const caption = data.generate?.reference_caption;
-  setText("lastRef",caption ? "上次提取的参考描述 · " + caption : "");
+  const gen = data.generate || {};
+  setText("lastRef",gen.reference_caption ? "本次采用的参考描述 · " + gen.reference_caption : "");
+  byId("promptDetails").hidden = !gen.effective_prompt;
+  setText("effectivePrompt",gen.effective_prompt || "");
+  const settings = [gen.steps && gen.steps+" 步"];
+  if (gen.reference_mode) {
+    settings.push((gen.reference_mode==="deep" ? "深度参考 " : "普通参考 ")+gen.reference_strength+"%");
+    if (gen.subject_priority) settings.push("人物与提示词优先");
+    const keys = gen.reference_aspects || [];
+    const labels = Array.from(byId("refAspects").querySelectorAll("input")).filter(el=>keys.includes(el.value));
+    settings.push(labels.length ? "提取"+labels.map(el=>el.parentElement.textContent.trim()).join("、") : "沿用已填写的描述");
+  }
+  setText("actualSettings",settings.filter(Boolean).join(" · "));
 }
 
 function referencePayload() {
   if (!referenceImage) return null;
-  return {image:referenceImage, mode:byId("refMode").value, strength:Number(byId("refStrength").value),
+  return {image:referenceImage, subject_priority:byId("subjectPriority").checked, mode:byId("refMode").value, strength:Number(byId("refStrength").value),
     aspects:Array.from(document.querySelectorAll("#refAspects input:checked"),el=>el.value)};
 }
 
@@ -99,9 +110,12 @@ function updateReference() {
   byId("refPreview").hidden = byId("refSettings").hidden = byId("clearRef").hidden = !loaded;
   setText("refLabel",loaded ? "点击更换参考图" : "点击上传、拖放或粘贴参考图");
   byId("refPercent").value = byId("refStrength").value + "%";
-  setText("refHint", deep ?
-    "整张图会居中裁切到所选画幅并参与采样。强度越高，越保留原图。勾选项引导描述，无法单独锁定姿势或排除其他特征。" :
-    "仅用 Qwen3-VL 提取勾选内容，与下方描述和 LoRA 一起出图。强度越高，要求提取的细节越多。");
+  const priority = byId("subjectPriority").checked;
+  const strong = Number(byId("refStrength").value)>=70;
+  const hint = priority ?
+    "填写目标描述或选择 LoRA 后，参考图只提供粗略明暗和布局。建议从 50% 开始，越高越贴近构图。姿势和人物可能有偏差。" :
+    "整张彩图会居中裁切并参与采样，包括脸、发色和衣着。" + (strong ? "当前强度较高，容易复现原图，想换人物请开启优先模式。" : "越高越保留原图。");
+  setText("refHint",deep ? hint : "仅从参考图提取文字，强度越高，要求提取的细节越多。");
 }
 
 async function loadReference(file) {
@@ -166,7 +180,7 @@ function bindStudio() {
     byId("refPreview").removeAttribute("src");
     updateReference();
   };
-  byId("refMode").onchange = byId("refStrength").oninput = updateReference;
+  byId("subjectPriority").onchange = byId("refMode").onchange = byId("refStrength").oninput = updateReference;
   byId("refStops").onclick = e=>{
     if (e.target.tagName === "BUTTON") { byId("refStrength").value = e.target.value; updateReference(); }
   };

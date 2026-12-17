@@ -431,7 +431,11 @@
     #refStops button,#refAspects label {padding:6px 9px;border-radius:8px;font-size:13px;background:var(--surface)}
     #refAspects label {cursor:pointer;display:flex;align-items:center;gap:5px}
     #refStops button:hover,#refAspects label:has(:checked) {background:var(--tint);color:var(--primary-hover)}
-    #lastRef:not(:empty) {margin-top:12px}
+    #lastRef:not(:empty),#promptDetails {margin-top:12px}
+    #effectivePrompt {white-space:pre-wrap;color:var(--ink);font-size:13px}
+    #priorityRow {border-radius:11px;padding:12px;background:var(--tint)}
+    #priorityRow label {color:var(--primary-hover);margin-bottom:5px}
+    .triggerHint {color:var(--primary-hover);font-size:12px;margin:6px 0 0}
     #sampleGrid {display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(126px,100%),1fr));max-height:540px;overflow:auto}
     #sampleGrid img {display:block;width:100%;border-radius:10px}
     #sampleGrid a {font-size:12px;color:var(--sub)}
@@ -950,6 +954,10 @@
             <option value="deep">深度参考 · 图生图</option>
             <option value="normal">普通参考 · 提取描述</option>
           </select></label>
+          <div id="priorityRow">
+            <label class="chk-label"><input type="checkbox" id="subjectPriority" checked> 人物与提示词优先</label>
+            <p>想让自己的角色借用参考图的姿势和构图，建议开启。已在提示词中写明的服饰、表情等会优先保留。</p>
+          </div>
           <b>参考内容 · 可多选</b>
           <div class="line" id="refAspects">
             <label><input type="checkbox" value="pose" checked>人物姿势</label>
@@ -961,11 +969,11 @@
             <label><input type="checkbox" value="style">绘画风格</label>
           </div>
           <label>参考强度 <output id="refPercent" for="refStrength"></output>
-            <input id="refStrength" type="range" min="1" max="95" value="75">
+            <input id="refStrength" type="range" min="1" max="95" value="50">
           </label>
           <div class="line" id="refStops">
             <button value="20">20% 轻微</button><button value="50">50% 适中</button>
-            <button value="75">75% 接近</button><button value="90">90% 保留</button>
+            <button value="75">75% 较强</button><button value="90">90% 强</button>
           </div>
           <p id="refHint"></p>
         </div>
@@ -1013,6 +1021,9 @@
         <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()" disabled><svg><use href="#spark"/></svg>生成图片</button>
         <button class="btn btn-danger btn-lg" id="btnStopGen" onclick="stopGenerate()" hidden>停止生成</button>
         <p id="genMsg" role="status"></p>
+        <details id="promptDetails" hidden><summary>本次实际提示词与采样设置</summary>
+          <p id="actualSettings"></p><p id="effectivePrompt"></p>
+        </details>
         <details><summary>生成日志</summary><pre class="log-box" id="genLogs"></pre></details>
       </section>
     </div>
@@ -1536,7 +1547,8 @@
       <small></small><button class="plain">移除</button></div>
       <select class="adapter" aria-label="选择 LoRA 模型"></select>
       <label>强度 <output></output></label><input aria-label="LoRA 强度" type="range" min="0.05" max="1.5" step="0.05">
-      <input type="text" aria-label="模型触发词" placeholder="触发词（可选，自动加到画面描述）">`;
+      <input type="text" aria-label="模型触发词" placeholder="触发词（可选，自动加到画面描述）">
+      <p class="triggerHint"></p>`;
     const type=row.querySelector("select"),select=row.querySelector(".adapter"),range=row.querySelector("input");
     range.oninput=()=>row.querySelector("output").value=Number(range.value).toFixed(2);
     type.onchange=()=>{
@@ -1550,7 +1562,17 @@
     feedback(row,[{opacity:0,transform:"translateY(-8px) scale(.985)"},{opacity:1,transform:"none"}],280);
     row.querySelector("button").onclick=()=>row.remove();
     updateChoices(select);select.value=id;
-    select.onchange=()=>row.querySelector("input[type=text]").value="";
+    select.onchange=()=>{
+      const trained = lastStatusData?.loras?.find(item=>item.id===select.value)?.trigger_word || "";
+      const input = row.querySelector("input[type=text]");
+      input.value = trained;
+      input.oninput = ()=>{
+        row.querySelector(".triggerHint").textContent = !trained ? "" : input.value===trained ?
+          "已从训练记录填入触发词 · 可修改或清空" : "训练记录中的触发词为 "+trained;
+      };
+      input.oninput();
+    };
+    select.onchange();
     if(id&&!select.value)showToast("请选择刚上传的模型");
   }
   async function finishEpoch(){
@@ -2226,23 +2248,22 @@
     if (readingReference) return showToast("请等参考图载入完成");
     const reference = referencePayload();
     if (reference && !reference.aspects.length) return showToast("请至少选择一项参考内容");
-    if (!reference && !byId("genPrompt").value.trim()) {
-      byId("genPrompt").focus();
-      return showToast("先写下画面描述，或选择一个示例");
-    }
     if (!byId("genSeed").reportValidity()) return;
-    const loras = [], words = [];
-    let prompt = byId("genPrompt").value.trim();
+    const loras = [];
+    const prompt = byId("genPrompt").value.trim();
     for (const row of document.querySelectorAll(".mix")) {
       const id=row.querySelector(".adapter").value;
       if (!id) continue;
       if (loras.some(item=>item.id===id)) return showToast("同一份 LoRA 只需添加一次");
-      loras.push({id,strength:Number(row.querySelector("input[type=range]").value)});
-      const word=row.querySelector("input[type=text]").value.trim();
-      if(word && !prompt.includes(word) && !words.includes(word)) words.push(word);
+      loras.push({id,strength:Number(row.querySelector("input[type=range]").value),
+        trigger_word:row.querySelector("input[type=text]").value.trim()});
+    }
+    if (!reference && !prompt && !loras.some(item=>item.trigger_word)) {
+      byId("genPrompt").focus();
+      return showToast("先写下画面描述，或选择一个示例");
     }
     return submitTask(byId("btnGen"),"/api/generate",{
-      prompt:[...words,prompt].filter(Boolean).join(", "),loras,reference,
+      prompt,loras,reference,
       aspect:byId("genAspect").value,num_images:Number(byId("genNumImages").value),seed:byId("genSeed").value ? Number(byId("genSeed").value) : null
     });
   }

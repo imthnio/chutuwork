@@ -12,8 +12,16 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from webui.app import AppState, TrainPayload, create_app
+from webui.app import Adapter, AppState, TrainPayload, create_app
 from webui.epoch_control import update_progress
+from webui.generation import (
+    filter_caption,
+    reference_aspects,
+    trained_triggers,
+    trigger_for,
+    with_triggers,
+)
+from webui.musubi_runner import cache_prompt
 from webui.reference import reference_schedule
 
 
@@ -118,8 +126,71 @@ class PromptTests(unittest.TestCase):
         ):
             res = self.client.post("/api/generate", json={"prompt": "", "reference": ref})
             self.assertEqual(res.status_code, 400, res.text)
-        self.assertEqual(reference_schedule([1, 0.6, 0.25, 0], 50), [0.5, 0.25, 0])
-        self.assertEqual(reference_schedule([1, 0.6, 0.25, 0], 75), [0.25, 0])
+        for steps in (1, 8, 24):
+            for k in (1.7, 3.158):
+                ts = [k * i / (steps - i + k * i) for i in range(steps, -1, -1)]
+                for priority in (False, True):
+                    prev = 1
+                    for strength in (1, 20, 50, 75, 90, 95):
+                        result = reference_schedule(ts, strength, priority)
+                        self.assertEqual(len(result), steps + 1)
+                        self.assertLess(result[0], prev)
+                        self.assertEqual(result[-1], 0)
+                        self.assertEqual(result, sorted(set(result), reverse=True))
+                        prev = result[0]
+                    if priority:
+                        self.assertAlmostEqual(reference_schedule(ts, 75)[0], 0.889)
+                    elif steps > 1:
+                        self.assertAlmostEqual(reference_schedule(ts, 75, False)[0], k / (3 + k))
+
+    def test_known_trigger_and_custom_override(self):
+        history = [
+            {"project": "snow9", "config": {"trigger_word": "snow7"}},
+            {"project": "snow9", "output_name": "snow9_20261218_101010_0000", "config": {"trigger_word": "new"}},
+        ]
+        known = trained_triggers(history)
+        self.assertEqual(trigger_for("output:snow9_20261218_101010_0000-000004.safetensors", known), "new")
+        self.assertEqual(trigger_for("uploaded:snow9.safetensors", known), "")
+        self.assertEqual(trigger_for("output:snow99.safetensors", known), "")
+        a = Adapter(id="output:snow9-000008.safetensors")
+        self.assertEqual(with_triggers("snow77", [a], known), "snow7, snow77")
+        self.assertEqual(with_triggers("Snow7, test", [a], known), "Snow7, test")
+        a.trigger_word = ""
+        self.assertEqual(with_triggers("winter", [a], known), "winter")
+        a.trigger_word = "manual"
+        self.assertEqual(with_triggers("winter", [a], known), "manual, winter")
+        a.strength = 0
+        self.assertEqual(with_triggers("winter", [a], known), "winter")
+
+    def test_prompt_conflicts(self):
+        keys = ["pose", "angle", "composition", "clothing", "style", "expression", "background"]
+        for prompt in [
+            "blue eyes, anime illustration, closed-mouth smile, pink knitwear in a snowy forest",
+            "蓝眼睛，动漫插画，闭嘴微笑，粉色针织衫，雪地森林",
+        ]:
+            self.assertEqual(reference_aspects(keys, prompt, True), keys[:3])
+            self.assertEqual(reference_aspects(keys, prompt, False), keys)
+        self.assertEqual(
+            filter_caption("tilted head, blonde hair, pink eyes, white coat, grinning, close-up", keys[:3]),
+            "tilted head, close-up",
+        )
+        self.assertEqual(filter_caption("NONE", keys), "")
+        self.assertEqual(filter_caption("eye-level camera, low angle", ["angle"]), "eye-level camera, low angle")
+
+    def test_geometry_drops_unrequested_details(self):
+        description = "Close-up shot, leaning forward, snowflakes falling, warm light glow, centered composition, slight tilt, sitting down"
+        self.assertEqual(
+            filter_caption(description, ["pose", "composition", "angle"], "standing in a snowy forest"),
+            "Close-up shot, leaning forward, centered composition, slight tilt",
+        )
+
+    def test_prompt_cache_does_not_mix_inputs(self):
+        encode = MagicMock()
+        cached = cache_prompt(encode)
+        encoder = object()
+        for prompt in ("first", "first", "second"):
+            cached(encoder, [prompt], [""], False, "cpu")
+        self.assertEqual(encode.call_count, 2)
 
     def test_reference_inference_and_cleanup(self):
         buf = io.BytesIO()
@@ -147,3 +218,32 @@ class PromptTests(unittest.TestCase):
             self.assertEqual("KREA_REFERENCE" in second.args[2], mode == "deep")
             self.assertFalse(Path(first.args[1][-4]).exists())
             self.assertEqual(self.client.get("/api/status").json()["generate"]["state"], "done")
+
+    def test_explicit_target_skips_redundant_analysis_and_respects_opt_out(self):
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), "green").save(buf, "JPEG")
+        ref = {
+            "image": base64.b64encode(buf.getvalue()).decode(),
+            "mode": "deep",
+            "aspects": ["expression", "clothing"],
+        }
+        for priority in (True, False):
+            ref["subject_priority"] = priority
+            describe = MagicMock(returncode=0)
+            describe.communicate.return_value = ("[KREA-CAPTION] white coat, grinning\n", None)
+            generate = MagicMock()
+            generate.wait.return_value = 0
+            with (
+                patch.object(AppState, "run_worker", lambda _, kind, run: run()),
+                patch.object(
+                    AppState, "launch", side_effect=[generate] if priority else [describe, generate]
+                ) as launch,
+            ):
+                target = "closed-mouth smile, pink knitwear"
+                res = self.client.post("/api/generate", json={"prompt": target, "reference": ref})
+                self.assertEqual(res.status_code, 200, res.text)
+            self.assertEqual(launch.call_count, 1 if priority else 2)
+            self.assertEqual(launch.call_args.args[2]["KREA_SUBJECT_PRIORITY"], "1" if priority else "0")
+            status = self.client.get("/api/status").json()["generate"]
+            self.assertEqual(status["effective_prompt"], target if priority else target + ", white coat, grinning")
+            self.assertEqual(status["steps"], 8)

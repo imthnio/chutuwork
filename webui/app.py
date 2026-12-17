@@ -40,6 +40,13 @@ if TYPE_CHECKING or __package__:
     from .check_files import complete
     from .chunks import Manifest, Uploads, downloadable
     from .epoch_control import update_progress
+    from .generation import (
+        filter_caption,
+        reference_aspects,
+        trained_triggers,
+        trigger_for,
+        with_triggers,
+    )
     from .privacy import clear_private, inventory
     from .prompts import PromptSettings
     from .resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
@@ -48,6 +55,13 @@ else:
     from check_files import complete
     from chunks import Manifest, Uploads, downloadable
     from epoch_control import update_progress
+    from generation import (
+        filter_caption,
+        reference_aspects,
+        trained_triggers,
+        trigger_for,
+        with_triggers,
+    )
     from privacy import clear_private, inventory
     from prompts import PromptSettings
     from resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
@@ -280,6 +294,7 @@ class ImageSelection(BatchDeletePayload):
 
 class Adapter(BaseModel):
     id: str
+    trigger_word: str | None = None  # None 自动识别，空字符串保留用户手动清空的选择
     strength: float = Field(default=0.8, ge=0, le=2)
 
 
@@ -294,7 +309,8 @@ class Reference(BaseModel):
     image: str
     mode: str = "deep"
     aspects: list[str]
-    strength: int = Field(75, ge=1, le=95)
+    strength: int = Field(50, ge=1, le=95)
+    subject_priority: bool = True
 
     def decode(self):
         if self.mode not in ("normal", "deep") or not self.aspects or set(self.aspects) - REFERENCE_ASPECTS.keys():
@@ -575,6 +591,7 @@ class AppState:
         return items
 
     def list_all_loras(self) -> list[dict[str, Any]]:
+        known = trained_triggers(self.load_history())
         items = []
         for source, folder, tag in (
             ("output", self.output_dir, "自训"),
@@ -582,6 +599,7 @@ class AppState:
         ):
             for f, st in listed_files(folder, LORA_EXTS):
                 items.append({
+                    "trigger_word": trigger_for(f"{source}:{f.name}", known),
                     "id": f"{source}:{f.name}", "source": source, "tag": tag, "name": f.name,
                     "size_mb": round(st.st_size / (1024 * 1024), 1), "path": str(f),
                     "mtime": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
@@ -1449,6 +1467,7 @@ num_repeats = {plan["num_repeats"]}
             state.append_history({
                 "time": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "project": proj,
+                "output_name": plan["output_name"],
                 "preset": preset["label"],
                 "epochs": epochs,
                 "resolution": res,
@@ -1697,8 +1716,15 @@ num_repeats = {plan["num_repeats"]}
         if not math.isfinite(payload.lora_strength):
             raise HTTPException(400, "请填写有效的 LoRA 强度")
         reference = payload.reference
+        adapters = payload.loras
+        if payload.lora_id and payload.lora_strength and not adapters:
+            adapters = [Adapter(id=payload.lora_id)]
+        if adapters:
+            prompt = with_triggers(prompt, adapters, trained_triggers(state.load_history()))
         if not prompt and not reference:
             raise HTTPException(status_code=400, detail="请输入画面描述（提示词）")
+        priority = bool(reference and reference.subject_priority and (prompt or any(a.strength for a in adapters)))
+        selected = reference_aspects(reference.aspects, payload.prompt, priority) if reference else []
 
         with state.files_lock, state.lock:
             if state.busy() or state.download_status["state"] == "running":
@@ -1780,16 +1806,25 @@ num_repeats = {plan["num_repeats"]}
             state.gen_status = {
                 "state": "running",
                 "message": f"正在出图（{width}x{height}, {steps}步" + (f", LoRA={lora_path.name}" if lora_path else (f", {len(payload.loras)} 个 LoRA" if payload.loras else "")) + "）...",
+                "effective_prompt": prompt,
+                "reference_mode": reference.mode if reference else None,
+                "reference_strength": reference.strength if reference else None,
+                "reference_aspects": selected,
+                "subject_priority": priority,
+                "steps": steps,
                 "logs": [f"[出图] DiT={Path(dit_path).name}, 步数={steps}, CFG={guidance}"],
             }
 
         def analyze(path, env):
-            aspects = ", ".join(REFERENCE_ASPECTS[key] for key in dict.fromkeys(reference.aspects))
+            aspects = ", ".join(REFERENCE_ASPECTS[key] for key in selected)
+            analysis_env = env.copy()
+            if priority:
+                analysis_env["KREA_SUBJECT_PRIORITY"] = "1"
             analyze_cmd = [str(state.musubi_python), *state.runner("describe"), str(path),
                            models["text_encoder"]["path"], aspects, str(reference.strength)]
             with state.lock:
                 state.gen_status.update(message="正在用 Qwen3-VL 分析参考图…")
-                process = state.launch("gen", analyze_cmd, env)
+                process = state.launch("gen", analyze_cmd, analysis_env)
             if process is None:
                 return
             try:
@@ -1806,11 +1841,14 @@ num_repeats = {plan["num_repeats"]}
                 if process.returncode or not caption:
                     state.gen_status["logs"].extend(output.splitlines()[-12:])
                     raise RuntimeError("参考图分析失败，请检查 Qwen3-VL 视觉权重和显存")
-                state.gen_status.update(reference_caption=caption, message="参考图已分析，正在生成图片…")
+                if priority:
+                    caption = filter_caption(caption, selected, payload.prompt)
+                cmd[-1] = ", ".join(filter(None, (prompt, caption)))
+                if not cmd[-1]:
+                    raise RuntimeError("未得到可用的参考描述，请补充画面描述")
+                state.gen_status.update(reference_caption=caption, effective_prompt=cmd[-1],
+                                        message="参考图已分析，正在生成图片…")
                 state.gen_status["logs"].append(f"[参考] {reference.mode} {reference.strength}% · {caption}")
-            cmd[-1] = ", ".join(filter(None, (prompt, caption)))
-            if reference.mode == "deep":
-                env.update(KREA_REFERENCE=str(path), KREA_STRENGTH=str(reference.strength))
 
         def _gen_worker() -> None:
             env = os.environ.copy()
@@ -1819,14 +1857,19 @@ num_repeats = {plan["num_repeats"]}
             env["HF_HUB_OFFLINE"] = "1"
             env["PYTHONPATH"] = str(state.musubi_dir / "src")
             proc: subprocess.Popen | None = None
-            env.pop("KREA_REFERENCE", None)
+            for key in ("KREA_REFERENCE", "KREA_SUBJECT_PRIORITY"):
+                env.pop(key, None)
             temp = None
             try:
                 if reference:
                     temp = tempfile.TemporaryDirectory(prefix="krea-reference-")
                     path = Path(temp.name) / "input.jpg"
                     path.write_bytes(image_data)
-                    analyze(path, env)
+                    if selected:
+                        analyze(path, env)
+                    if reference.mode == "deep":
+                        env.update(KREA_REFERENCE=str(path), KREA_STRENGTH=str(reference.strength),
+                                   KREA_SUBJECT_PRIORITY="1" if priority else "0")
                 if "--text_encoder_cpu" in cmd:
                     env["OMP_NUM_THREADS"] = str(min(6, os.cpu_count() or 1))
                 proc = state.launch("gen", cmd, env)
