@@ -6,6 +6,7 @@ import json
 import tempfile
 import threading
 import time
+import tomllib
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -58,6 +59,43 @@ class WebTests(unittest.TestCase):
         self.assertFalse(self.status()["models"]["ready"])
         self.assertFalse(list((self.root / "data/krea2_easy").iterdir()))
         self.assertIn("Krea 2", self.client.get("/").text)
+
+    def test_adaptive_presets_and_training_payload_agree(self):
+        self.upload(*(f"sample{i}.png" for i in range(14)))
+        presets = self.status()["presets"]
+        self.assertEqual(set(presets), {"anime", "character", "style", "object"})
+        for key, preset in presets.items():
+            result = self.post("validate_train", preset=key).json()
+            config = tomllib.loads(result["toml_preview"])
+            self.assertEqual(config["timestep_sampling"], "krea2_shift")
+            self.assertEqual(config["network_dim"], 32)
+            self.assertEqual(config["network_alpha"], 32)
+            self.assertEqual(config["learning_rate"], float(preset["learning_rate"]))
+            self.assertEqual(config["num_repeats"], preset["num_repeats"])
+            self.assertEqual(config["max_train_epochs"], preset["default_epochs"])
+            self.assertEqual(config["save_every_n_epochs"], preset["save_every_n_epochs"])
+        self.assertEqual(presets["anime"]["num_repeats"], 4)
+        self.assertEqual(presets["style"]["num_repeats"], 3)
+        self.upload(*(f"more{i}.png" for i in range(86)))
+        large = self.status()["presets"]["anime"]
+        self.assertEqual(large["num_repeats"], 1)
+        self.assertEqual(large["default_epochs"], 12)
+
+    def test_manual_schedule_and_legacy_sampling_are_preserved(self):
+        plan = AppState(self.root).resolve_train_params(TrainPayload(
+            preset="character", epochs=14, num_repeats=2, timestep_sampling="sigmoid",
+            network_alpha=16, save_every_n_epochs=2,
+        ))
+        self.assertEqual((plan["epochs"], plan["num_repeats"], plan["save_every"]), (14, 2, 2))
+        self.assertEqual((plan["ts"], plan["net_alpha"]), ("sigmoid", 16))
+
+    def test_preflight_reports_exact_duplicates_without_removing_images(self):
+        self.upload("first.png", "copy.png", "other.jpg")
+        checks = self.post("validate_train", preset="anime").json()["checks"]
+        warnings = [check["title"] for check in checks if check["level"] == "warn"]
+        self.assertIn("发现 1 张完全重复的图片", warnings)
+        self.assertIn("每张图的描述都一样", warnings)
+        self.assertEqual(len(self.status()["images"]), 3)
 
     def test_image_names_and_caption_isolation(self):
         result = self.upload("图 #1.png", "图 #1.jpg", "图 #1.png")

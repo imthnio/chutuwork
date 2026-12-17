@@ -97,8 +97,14 @@
     .thumb input[type=text] {height:34px;margin-top:5px;font-size:13px}
     .del,.gal-chk {position:absolute;top:8px;right:8px;background:#fff;border-radius:50%;width:26px;height:26px;font-size:19px;line-height:1;box-shadow:0 2px 6px #0002}
     .del:hover {background:var(--danger);color:white}
-    .presets {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-    .preset-card {position:relative;display:grid;grid-template-columns:clamp(56px,5vw,99px) 1fr;align-items:center;column-gap:13px;padding:14px;text-align:left;background:white;border:1px solid var(--border);border-radius:13px}
+    .presets {grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .preset-card span {text-wrap:pretty}
+    #presetInfo {font-size:13px;color:var(--primary-hover);margin:10px 0}
+    #advanced input:disabled {background:var(--surface);color:var(--muted)}
+    #dlBox summary {font-size:13px;flex-wrap:wrap}
+    #dlBox summary small {color:var(--primary-hover)}
+    #dlBox[open] .expand-log,#dlBox:not([open]) .collapse-log {display:none}
+    .preset-card {position:relative;display:grid;grid-template-columns:clamp(48px,4vw,86px) 1fr;align-items:center;column-gap:13px;padding:14px;text-align:left;background:white;border:1px solid var(--border);border-radius:13px}
     .preset-card svg {grid-row:span 2;width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;align-self:center}
     .preset-card b {font-size:15px;align-self:end;padding-right:14px}
     .preset-card span {color:var(--muted);font-size:12.5px;align-self:start;margin-top:3px}
@@ -225,7 +231,7 @@
       #dropzone {min-height:clamp(230px,24vh,380px)}
       dl {row-gap:16px}
     }
-    @media(max-width:1250px) {
+    @media(max-width:1380px) {
       .preset-card {grid-template-columns:1fr;gap:4px;padding:12px}
       .preset-card svg {width:62px;grid-row:auto}
       .preset-card span {margin:0}
@@ -256,6 +262,12 @@
       .preset-card svg {width:66px}
       .heading .btn {padding:7px 10px}
       #transfers {bottom:10px}
+    }
+    @media(max-width:1000px) {
+      .presets {grid-template-columns:repeat(2,minmax(0,1fr))}
+      .preset-card {grid-template-columns:50px 1fr;column-gap:9px}
+      .preset-card svg {grid-row:span 2;width:50px}
+      .preset-card b {padding-right:17px}
     }
     @media(max-width:580px) {
       :root {--edge:12px;--pad:16px;--gap:12px}
@@ -371,7 +383,23 @@
       <section>
         <div class="card-title"><h2><i class="num">2</i>训练目标</h2><p>选择后自动应用推荐参数</p></div>
         <div class="presets">
-          <button class="preset-card" data-preset="character" aria-pressed="true" onclick="selectPreset('character')">
+          <button class="preset-card" data-preset="anime" aria-pressed="true" onclick="selectPreset('anime')">
+            <svg viewBox="0 0 100 88" aria-hidden="true">
+              <rect width="100" height="88" fill="#ffe2ec"/><circle cx="48" cy="44" r="37" fill="#fff5ed"/>
+              <path d="M12 88Q18 76 16 41C12 0 79-10 82 32Q97 73 86 88" fill="#df8691"/>
+              <path d="M38 52V70L21 82H77L58 69V50" fill="#f3aa94"/>
+              <path d="M25 35Q21 59 49 66Q72 64 72 31L59 19L31 16Z" fill="#ffdfc8"/>
+              <path d="M14 45Q14 5 54 6Q91 9 83 63Q74 49 70 27L63 37L61 21Q56 34 40 38L46 24Q35 40 27 41L20 65Z" fill="#f3b39f"/>
+              <path d="M25 28Q33 10 54 11Q29 19 25 28M66 14Q77 16 80 37Z" fill="#ffe4c5"/>
+              <path d="M30 43Q36 39 44 43M55 43Q62 39 68 42" stroke="#674566" stroke-width="3" fill="none"/>
+              <g fill="#ac4c78"><ellipse cx="38" cy="46" rx="4" ry="6"/><ellipse cx="61" cy="46" rx="4" ry="6"/></g>
+              <g fill="#fff"><circle cx="39" cy="44" r="1.8"/><circle cx="62" cy="44" r="1.8"/><path d="M76 22l3 6 6 2-6 2-3 6-2-6-6-2 6-2z"/></g>
+              <path d="M46 57Q50 60 54 56" stroke="#d68177" stroke-width="1.5" fill="none"/>
+              <path d="M12 88L34 68 49 78 63 68 87 88Z" fill="#535585"/><path d="M32 68L49 78 66 68 50 86Z" fill="white"/>
+            </svg>
+            <b>日漫角色</b><span>固定二次元角色</span>
+          </button>
+          <button class="preset-card" data-preset="character" aria-pressed="false" onclick="selectPreset('character')">
             <svg viewBox="0 0 100 88" aria-hidden="true">
               <rect width="100" height="88" fill="#dfdaff"/><circle cx="51" cy="43" r="36" fill="#f3efff"/>
               <path d="M12 88C26 62 8 32 32 14Q54-2 72 19C88 36 75 54 92 88" fill="#453584"/>
@@ -383,7 +411,7 @@
               <path d="M43 41q3-2 5 0m10 0q3-2 5 0" fill="none" stroke="#432f68" stroke-linecap="round" stroke-width="2"/>
               <path d="M50 52q4 3 7-1" fill="none" stroke="#c76c66" stroke-width="1.5"/><circle cx="34" cy="50" r="2" fill="#fff"/>
             </svg>
-            <b>人物角色</b><span>固定长相与角色特征</span>
+            <b>通用人物</b><span>学习真人长相</span>
           </button>
           <button class="preset-card" data-preset="style" aria-pressed="false" onclick="selectPreset('style')">
             <svg viewBox="0 0 100 88" aria-hidden="true">
@@ -395,7 +423,7 @@
               <path d="M0 72Q13 59 42 70L8 88H0M68 88Q82 71 100 67V88" fill="#623c5c"/>
               <path d="M20 21q4-1 6 2 1-4 6-4m-2-5q3 0 4 2 2-3 5-3" stroke="#855271" stroke-width="1.6" fill="none"/>
             </svg>
-            <b>艺术风格</b><span>学习笔触、光影和色调</span>
+            <b>艺术风格</b><span>学习笔触与光影</span>
           </button>
           <button class="preset-card" data-preset="object" aria-pressed="false" onclick="selectPreset('object')">
             <svg viewBox="0 0 100 88" aria-hidden="true">
@@ -407,10 +435,11 @@
               <path d="M30 39V26C30 8 49 9 47 29V42" stroke="#fff0ba" fill="none" stroke-width="3"/>
               <path d="M35 46q1 8 8 9-8 0-9 8-1-8-8-9 8-1 9-8" fill="#ffefbb"/>
             </svg>
-            <b>商品物件</b><span>保留产品造型与材质</span>
+            <b>商品物件</b><span>保留造型与材质</span>
           </button>
         </div>
         <p class="advice" id="advice"></p>
+        <div id="presetInfo"></div>
         <details class="adv-box" id="advanced">
           <summary><svg><use href="#tune"/></svg>进阶参数 <small>初次训练可保留默认值</small></summary>
                   <!-- A. 常用微调 -->
@@ -419,21 +448,21 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">训练总轮数 <span class="adv-key">max_train_epochs</span></div>
-              <div class="adv-desc">把全部图片来回学几遍。太少学不像，太多容易死板过拟合，新手一般 10～18 轮就很好。</div>
+              <div class="adv-desc">完整学习一遍图片集算一轮。批量和梯度累积都为 1 时，总步数等于图片数 × 单图重复次数 × 轮数。</div>
             </div>
-            <div class="adv-ctrl"><input type="number" id="epochs" value="14" min="1" max="200" onchange="renderTomlPreview()" /></div>
+            <div class="adv-ctrl"><input type="number" id="epochs" value="16" min="1" max="200" onchange="renderTomlPreview()" /></div>
           </div>
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">每 N 轮存一个备份 <span class="adv-key">save_every_n_epochs</span></div>
-              <div class="adv-desc">训练中途每隔几轮自动存一个半成品，方便练完后对比挑出最自然的一版（填 0 自动按 1/4 轮数存）。</div>
+              <div class="adv-desc">每隔几轮保存一个版本。用同一提示词和种子对比中后期版本。若角色总穿同一套衣服或只会一种表情，先试早一版。填 0 自动按总轮数的四分之一保存。</div>
             </div>
-            <div class="adv-ctrl"><input type="number" id="saveEvery" value="2" min="0" max="100" onchange="renderTomlPreview()" /></div>
+            <div class="adv-ctrl"><input type="number" id="saveEvery" value="4" min="0" max="100" onchange="renderTomlPreview()" /></div>
           </div>
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">训练分辨率 <span class="adv-key">resolution</span></div>
-              <div class="adv-desc">1024×1024 细节最清楚；想练得更快或显存吃紧时可选 768×768。</div>
+              <div class="adv-desc">日漫插画建议从 1024 开始，保留眼睛、发丝和线条细节。开启分桶后会适配原图比例，不必裁成方图。</div>
             </div>
             <div class="adv-ctrl">
               <select id="resolution" onchange="renderTomlPreview()">
@@ -446,9 +475,9 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">单图重复学习次数 <span class="adv-key">num_repeats</span></div>
-              <div class="adv-desc">每张图在一轮里重复看几遍。图片少（比如不到 10 张）可以调大到 3～5；图片多（20 张以上）设 1～2。</div>
+              <div class="adv-desc">每张图在一轮里看几次。预设会按张数调整，图片多时减少重复。图片少时，补充不同视角比反复学习同一张更有用。</div>
             </div>
-            <div class="adv-ctrl"><input type="number" id="numRepeats" value="2" min="1" max="50" onchange="renderTomlPreview()" /></div>
+            <div class="adv-ctrl"><input type="number" id="numRepeats" value="4" min="1" max="50" onchange="renderTomlPreview()" /></div>
           </div>
           <div class="adv-row">
             <div class="adv-info">
@@ -607,17 +636,17 @@
           <div class="adv-row">
             <div class="adv-info">
               <div class="adv-name">时间步采样 / 流偏移 / 引导系数 <span class="adv-key">timestep / shift / cfg</span></div>
-              <div class="adv-desc">流偏移仅对 shift 采样生效。引导系数保留作配置兼容，当前 Krea 2 训练器不使用此参数。</div>
+              <div class="adv-desc">默认随图片分辨率自动调整，适合横竖图混合训练。选 shift 才使用第二格固定偏移。第三格仅为兼容旧配置保留，不参与训练。</div>
             </div>
             <div class="adv-ctrl" style="display:grid; grid-template-columns:1.2fr 0.8fr 0.7fr; gap:5px;">
               <select id="timestepSampling" onchange="renderTomlPreview()">
-                <option value="sigmoid" selected>sigmoid</option>
+                <option value="sigmoid">sigmoid</option>
                 <option value="shift">shift</option>
-                <option value="krea2_shift">krea2</option>
+                <option value="krea2_shift" selected>Krea 2 自动</option>
                 <option value="uniform">uniform</option>
               </select>
               <input type="number" id="flowShift" value="2.5" step="0.1" title="discrete_flow_shift" onchange="renderTomlPreview()" />
-              <input type="number" id="guidanceScale" value="1" step="0.1" title="guidance_scale" onchange="renderTomlPreview()" />
+              <input type="number" id="guidanceScale" disabled value="1" step="0.1" title="guidance_scale" onchange="renderTomlPreview()" />
             </div>
           </div>
           <input type="hidden" id="sigmoidScale" value="1" />
@@ -632,7 +661,7 @@
             <button class="btn btn-ghost btn-sm" onclick="openHistoryModal()">历史训练记录</button>
             <button class="btn btn-ghost btn-sm" onclick="exportToml()">导出 TOML</button>
             <button class="btn btn-ghost btn-sm" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
-            <button class="btn btn-ghost btn-sm" onclick="resetDefaults()">恢复人物默认参数</button>
+            <button class="btn btn-ghost btn-sm" onclick="resetDefaults()">恢复日漫默认参数</button>
           </div>
           <input type="file" id="importCfgInput" accept=".json,.toml" style="display:none" onchange="importConfigFile(this.files[0]); this.value='';" />
 
@@ -656,6 +685,7 @@
           <dt>图片数量</dt><dd id="imageTotal">0 张</dd>
           <dt>训练分辨率</dt><dd id="dimensions"></dd>
           <dt>训练轮数</dt><dd id="rounds"></dd>
+          <dt>预计更新步数</dt><dd id="estimate"></dd>
           <dt>保存频率</dt><dd id="frequency"></dd>
         </dl>
         <div id="validateBox" role="status" hidden></div>
@@ -692,7 +722,10 @@
               <button class="btn btn-primary" id="btnDownloadModels" onclick="startDownloadModels()">下载缺失模型</button>
               <button class="btn" onclick="refreshStatus(true)"><svg><use href="#refresh"/></svg>重新检测</button>
             </div>
-            <div id="dlBox" hidden><strong id="dlMsg"></strong><pre class="log-box" id="dlLogs"></pre></div>
+            <details id="dlBox" hidden>
+              <summary><span id="dlMsg"></span><small class="expand-log">查看下载日志</small><small class="collapse-log">收起日志</small></summary>
+              <pre class="log-box" id="dlLogs"></pre>
+            </details>
             <p id="verBadge"></p>
           </details>
         </section>
@@ -805,7 +838,9 @@
   <p>LoRA 是一个小模型，让 Krea 2 学会你指定的角色、画风或物件。以训练一只猫为例：</p>
   <details open><summary>怎样选图和起名？</summary>项目名填 my_cat，触发词填 sks_cat。选同一只猫的 10–30 张清晰照片，换角度、距离和背景，去掉水印和重复图。用原项目名可找回之前的图片。</details>
   <details><summary>什么是触发词和图片描述？</summary>触发词是你给特征起的名字。上传后可在缩略图下面补充变化的细节，例如 sks_cat, sitting on a sofa。修改上方触发词只影响新图，旧图可以批量补写。勾选覆盖会清空原有描述，只留下新词。</details>
-  <details><summary>选哪个目标？需要改参数吗？</summary>想认出这只猫选「人物角色」，学整套插画的笔触选「艺术风格」，学猫玩具的外形选「商品物件」。先用默认参数，切换目标会重设轮数、学习率等参数。每一轮是把整组图片学一次。</details>
+  <details><summary>选哪个目标？需要改参数吗？</summary>固定一个二次元角色选「日漫角色」，真人或宠物选「通用人物」。多位角色共享同一种笔触时选「艺术风格」，学习物件外形选「商品物件」。点选目标会重新应用推荐值，覆盖手调的轮数、分辨率、学习率等参数。</details>
+  <details><summary>日漫角色怎么写图片描述？</summary>给一个角色用一个触发词，例如 sora_k2。每张图开头写上它，后面写画面里会变化的内容，例如 sora_k2, wearing a red scarf, smiling in the snow。不要给不同角色统一打同一触发词。优先去掉水印、字幕和重复画面。</details>
+  <details><summary>怎么比较不同轮次？</summary>比如 16 轮、每 4 轮保存，可先对比第 8、12、16 轮。固定种子和强度，用训练图里没有的衣服和场景测试。选择外观稳定又听提示词的版本。步数按图片张数估算，批量大于 1 时不同画幅分组可能增加步数。</details>
   <details><summary>为什么暂时不能开始？</summary>点「训练前检查」查看原因。缺底模就在「运行环境」里补齐，Turbo 可以跳过。训练、生成和下载底模一次只能运行一项。显存不足可在进阶参数中把分辨率降到 768，批量大小设为 1。</details>
   <details><summary>怎么用成品？</summary>训练完成后在「图像生成」选择保存的模型，输入 sks_cat, sitting in a garden。固定随机种子后可以对比不同轮次的成品。若总是重复原图，试试较早保存的版本或降低 LoRA 强度。</details>
   <details><summary>公盘模型为什么比我的剩余空间还大？</summary>公盘是平台提供的共享存储。标为「公盘」的模型只在实例里建立链接，列表显示的是文件大小，不会从个人盘再扣一次。标为「个人盘」的文件占用你自己的空间。训练图、缓存、成品和生成图片仍需个人盘空间。可用内存包括估计能回收的文件缓存。</details>
@@ -825,7 +860,8 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script>
-  let currentPreset = "character";
+  let currentPreset = "anime";
+  let autoSchedule = true;
   let refreshId = 0;
   let isRefreshing = false;
   let lastImagesSig = "";
@@ -833,12 +869,6 @@
   let lastGenGallerySig = "";
   let lastLorasSig = "";
   let lastStatusData = null;
-
-  const PRESET_DEFAULTS = {
-    character: { epochs: 14, save_every_n_epochs: 2, num_repeats: 2, learning_rate: "1e-4", network_dim: 32, network_alpha: 32, discrete_flow_shift: 2.5 },
-    style:     { epochs: 16, save_every_n_epochs: 2, num_repeats: 2, learning_rate: "8e-5", network_dim: 32, network_alpha: 16, discrete_flow_shift: 3.0 },
-    object:    { epochs: 12, save_every_n_epochs: 2, num_repeats: 2, learning_rate: "1e-4", network_dim: 24, network_alpha: 24, discrete_flow_shift: 2.5 }
-  };
 
   async function request(url, options = {}) {
     const upload = url.includes("/upload_");
@@ -882,10 +912,11 @@
     const node = byId(id);
     if (node.textContent !== String(value)) node.textContent = value;
   }
-  const labels = {character:"人物角色", style:"艺术风格", object:"商品物件"};
+  const labels = {anime:"日漫角色", character:"通用人物", style:"艺术风格", object:"商品物件"};
   const tips = {
-    character:"选同一个人或角色的不同角度、表情和背景，避免每张图都是同一个姿势。",
-    style:"选择画风一致、主体不同的作品，减少模型把某个角色当成画风的可能。",
+    anime:"只选同一角色，优先单人图，混合正脸、侧脸、半身和全身。描述服装、表情和背景的变化，双人图容易让角色特征混在一起。",
+    character:"选同一个人的不同角度、表情和背景，避免每张图都是同一个姿势。",
+    style:"可以混合不同角色，但尽量保持线条和光影一致。用自然句描述人物、动作和场景，别把要学的画风写进每条描述。",
     object:"拍清同一件物品的正面、侧面和细节，搭配不同背景，避免遮挡和反光。"
   };
   let online = false;
@@ -1186,7 +1217,7 @@
       project: document.getElementById("projectName").value.trim() || "my_krea2_lora",
       preset: currentPreset,
       trigger_word: document.getElementById("triggerWord").value.trim(),
-      epochs: parseInt(document.getElementById("epochs").value || "14", 10),
+      epochs: parseInt(document.getElementById("epochs").value || "16", 10),
       save_every_n_epochs: parseInt(document.getElementById("saveEvery").value || "0", 10),
       save_precision: document.getElementById("savePrecision").value,
       save_state: document.getElementById("saveState").checked,
@@ -1194,7 +1225,7 @@
       train_batch_size: parseInt(document.getElementById("batchSize").value || "1", 10),
       enable_bucket: document.getElementById("enableBucket").checked,
       bucket_no_upscale: document.getElementById("bucketNoUpscale").checked,
-      num_repeats: parseInt(document.getElementById("numRepeats").value || "2", 10),
+      num_repeats: parseInt(document.getElementById("numRepeats").value || "4", 10),
       vram_mode: document.getElementById("vramMode").value,
       gradient_checkpointing: document.getElementById("gradCkpt").checked,
       gradient_accumulation_steps: parseInt(document.getElementById("gradAccum").value || "1", 10),
@@ -1220,7 +1251,8 @@
     invalidateChecks();
     if (!cfg || typeof cfg !== "object") return;
 
-    if (Object.hasOwn(PRESET_DEFAULTS, cfg.preset)) {
+    autoSchedule = false;
+    if (Object.hasOwn(labels, cfg.preset)) {
       currentPreset = cfg.preset;
     }
     const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = v; };
@@ -1261,6 +1293,7 @@
   function renderTomlPreview() {
     overview();
     const p = collectTrainPayload();
+    byId("flowShift").disabled = p.timestep_sampling !== "shift";
     document.getElementById("turboCacheWrap").style.display = p.use_turbo_dit ? "inline-flex" : "none";
     const lines = [
       `model_train_type = "krea2-lora"`,
@@ -1299,43 +1332,47 @@
     document.getElementById("tomlCount").textContent = `${lines.length} 项`;
   }
 
-  function selectPreset(p) {
+  function applySchedule(d) {
+    byId("epochs").value = d.default_epochs;
+    byId("saveEvery").value = d.save_every_n_epochs;
+    byId("numRepeats").value = d.num_repeats;
+  }
+
+  function selectPreset(key) {
+    const d = lastStatusData?.presets?.[key];
+    if (!d) return showToast("正在读取项目参数，请稍后再试");
     invalidateChecks();
-    currentPreset = p;
-    const d = PRESET_DEFAULTS[p] || PRESET_DEFAULTS.character;
-    document.getElementById("epochs").value = d.epochs;
-    document.getElementById("saveEvery").value = d.save_every_n_epochs;
-    document.getElementById("numRepeats").value = d.num_repeats;
-    document.getElementById("learningRate").value = d.learning_rate;
-    document.getElementById("networkDim").value = d.network_dim;
-    document.getElementById("networkAlpha").value = d.network_alpha;
-    document.getElementById("flowShift").value = d.discrete_flow_shift;
+    currentPreset = key;
+    autoSchedule = true;
+    applySchedule(d);
+    byId("learningRate").value = d.learning_rate;
+    byId("learningRate").setCustomValidity("");
+    byId("networkDim").value = d.network_dim;
+    byId("networkAlpha").value = d.network_alpha;
+    byId("timestepSampling").value = d.timestep_sampling;
+    byId("flowShift").value = d.discrete_flow_shift;
+    byId("sigmoidScale").value = 1;
+    byId("lrScheduler").value = "constant";
+    byId("lrWarmup").value = 0;
+    byId("optimizerType").value = "adamw8bit";
+    byId("maxGradNorm").value = 1;
+    byId("resolution").value = 1024;
+    byId("enableBucket").checked = byId("bucketNoUpscale").checked = true;
+    byId("batchSize").value = byId("gradAccum").value = 1;
     renderTomlPreview();
   }
 
   function resetDefaults() {
-    document.getElementById("resolution").value = "1024";
-    document.getElementById("vramMode").value = "auto";
-    document.getElementById("batchSize").value = "1";
-    document.getElementById("gradAccum").value = "1";
-    document.getElementById("savePrecision").value = "bf16";
-    document.getElementById("saveState").checked = false;
-    document.getElementById("enableBucket").checked = true;
-    document.getElementById("bucketNoUpscale").checked = true;
-    document.getElementById("seed").value = "42";
-    document.getElementById("lrScheduler").value = "constant";
-    document.getElementById("lrWarmup").value = "0";
-    document.getElementById("optimizerType").value = "adamw8bit";
-    document.getElementById("maxGradNorm").value = "1";
-    document.getElementById("timestepSampling").value = "sigmoid";
-    document.getElementById("guidanceScale").value = "1";
-    document.getElementById("gradCkpt").checked = true;
-    document.getElementById("blocksToSwap").value = "";
-    document.getElementById("useTurboDit").checked = false;
-    document.getElementById("turboDitCache").checked = false;
-    document.getElementById("sigmoidScale").value = "1";
-    selectPreset("character");
-    showToast("已恢复推荐默认参数");
+    byId("vramMode").value = "auto";
+    byId("savePrecision").value = "bf16";
+    byId("saveState").checked = false;
+    byId("seed").value = 42;
+    byId("guidanceScale").value = 1;
+    byId("gradCkpt").checked = true;
+    byId("blocksToSwap").value = "";
+    byId("useTurboDit").checked = byId("turboDitCache").checked = false;
+    selectPreset("anime");
+    showToast("已恢复日漫角色推荐参数");
   }
 
   async function copyToml() {
@@ -1695,6 +1732,7 @@
   }
   byId("paneTrain").addEventListener("input", e => {
     invalidateChecks();
+    if (["epochs","numRepeats","saveEvery","batchSize","gradAccum"].includes(e.target.id)) autoSchedule = false;
     if (e.target.id==="learningRate") e.target.setCustomValidity("");
     if (e.target.id==="projectName") {
       setText("imgUploadMsg","");
@@ -1721,7 +1759,11 @@
     setText("imageTotal",count + " 张");
     setText("imgCount","已上传 " + count + " 张");
     setText("dimensions",p.resolution + " × " + p.resolution);
-    setText("rounds",p.epochs + " 轮");
+    setText("rounds",p.epochs + " 轮 · 每张重复 " + p.num_repeats + " 次");
+    const steps = p.epochs * Math.ceil(count * p.num_repeats / p.train_batch_size / p.gradient_accumulation_steps);
+    setText("estimate",count ? (p.train_batch_size > 1 ? "约 " : "") + steps.toLocaleString("zh-CN") + " 步" : "上传图片后计算");
+    setText("presetInfo",(autoSchedule ? "按图片数调整轮数与重复次数" : "保留手动轮数与重复次数") +
+      " · 学习率 " + p.learning_rate + " · Rank / Alpha " + p.network_dim + " / " + p.network_alpha);
     const save = Math.min(p.epochs,p.save_every_n_epochs || Math.max(1,Math.floor(p.epochs/4)));
     setText("frequency","每 " + save + " 轮保存一次");
     const isBusy = task => ["running","stopping"].includes(task?.state);
@@ -1933,8 +1975,12 @@
         item?.downloading ? "部分文件" : "未下载";
       return `<div class="model-row"><span>${name}</span><b style="color:var(--${ok ? "ok" : "warn"})"><small>${source}</small>${escapeHtml(desc)}</b></div>`;
     }).join("");
-    byId("dlBox").hidden = !dl.state || dl.state==="idle";
-    setText("dlMsg",dl.state==="running" ? "正在准备模型，请查看传输任务" : dl.message || "");
+    const logPanel = byId("dlBox");
+    logPanel.hidden = !dl.state || dl.state === "idle";
+    if (dl.state !== lastStatusData?.download?.state) {
+      logPanel.open = dl.state === "running" || dl.state === "error";
+    }
+    setText("dlMsg",dl.state==="running" ? "正在下载模型" : dl.state==="done" ? "模型下载完成" : dl.message || "");
     updateLogBox("dlLogs",dl.logs);
     modelProgress(dl);
   }
@@ -1952,8 +1998,13 @@
       updateProLink(data.pro_port);
       setText("verBadge","版本 " + data.ui_version);
       renderModels(data);
+      const changed = currentProject !== project || lastStatusData?.images?.length !== data.images.length;
       currentProject = project;
       lastStatusData = data;
+      if (changed && autoSchedule && data.presets?.[currentPreset]) {
+        applySchedule(data.presets[currentPreset]);
+        renderTomlPreview();
+      }
       renderImages(data.images || []);
       renderFiles(data);
       const t = data.train || {}, g = data.generate || {};

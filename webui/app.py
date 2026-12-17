@@ -6,6 +6,7 @@ import argparse
 import atexit
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import math
@@ -55,36 +56,48 @@ LORA_EXTS = {".safetensors"}
 MAX_LORA_BYTES = 2 * 1024**3
 MAX_SINGLE_IMG_BYTES = 30 * 1024 * 1024  # 30 MB
 
-# 预设训练方案（为小白调好最佳参数）
-PRESETS: dict[str, dict[str, Any]] = {
-    "character": {
-        "label": "人物 / 角色",
-        "learning_rate": "1e-4",
-        "network_dim": 32,
-        "network_alpha": 32,
-        "default_epochs": 14,
-        "num_repeats": 2,
-        "discrete_flow_shift": 2.5,
-    },
-    "style": {
-        "label": "画风 / 艺术风格",
-        "learning_rate": "8e-5",
-        "network_dim": 32,
-        "network_alpha": 16,
-        "default_epochs": 16,
-        "num_repeats": 2,
-        "discrete_flow_shift": 3.0,
-    },
-    "object": {
-        "label": "产品 / 物体 / 服装",
-        "learning_rate": "1e-4",
-        "network_dim": 24,
-        "network_alpha": 24,
-        "default_epochs": 12,
-        "num_repeats": 2,
-        "discrete_flow_shift": 2.5,
-    },
+# Krea 2 Raw, single GPU. Step targets are first-run heuristics, not quality guarantees.
+PRESETS = {
+    # key: label, learning rate, maximum repeats per epoch, target updates at batch 1
+    "anime": ("日漫角色", "1e-4", 4, 1200),
+    "character": ("通用人物", "1e-4", 5, 1500),
+    "style": ("艺术风格", "8e-5", 3, 1000),
+    "object": ("商品物件", "1e-4", 3, 1000),
 }
+
+
+def recommend_preset(key: str, count: int) -> dict[str, Any]:
+    """Limit small-set exposure and reduce repeated passes on larger datasets."""
+    label, rate, cap, target = PRESETS.get(key, PRESETS["anime"])
+    repeats, epochs = cap, 16
+    if count > 0:
+        repeats = min(cap, max(1, math.ceil(target / (count * epochs))))
+        epochs = min(epochs, max(1, round(target / (count * repeats))))
+    return {
+        "label": label, "learning_rate": rate, "network_dim": 32, "network_alpha": 32,
+        "default_epochs": epochs, "num_repeats": repeats, "save_every_n_epochs": max(1, epochs // 4),
+        "discrete_flow_shift": 2.5, "timestep_sampling": "krea2_shift",
+    }
+
+
+def duplicate_images(folder: Path) -> list[str]:
+    """Hash only size collisions during explicit preflight, never during polling."""
+    groups: dict[int, list[Path]] = {}
+    for path, stat in listed_files(folder, ALLOWED_IMG_EXTS):
+        groups.setdefault(stat.st_size, []).append(path)
+    duplicates = []
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        seen = {}
+        for path in group:
+            with path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").digest()
+            if digest in seen:
+                duplicates.append(f"{seen[digest]} 和 {path.name}")
+            else:
+                seen[digest] = path.name
+    return duplicates
 
 
 def model_storage(path: Path, ready: bool, minimum: int) -> str:
@@ -204,9 +217,9 @@ class DownloadModelsPayload(BaseModel):
 
 class TrainPayload(BaseModel):
     project: str = "my_krea2_lora"
-    preset: str = "character"
+    preset: str = "anime"
     trigger_word: str = ""
-    epochs: int = 14
+    epochs: int = 0  # 0 = choose from the preset and image count
     save_every_n_epochs: int = 0  # 0 = auto (max(1, epochs // 4))
     save_precision: str = "bf16"  # bf16 | fp16 | fp32
     save_state: bool = False
@@ -227,7 +240,7 @@ class TrainPayload(BaseModel):
     max_grad_norm: float = 1.0
     network_dim: int = 0  # 0 = use preset default
     network_alpha: int = 0  # 0 = use preset default
-    timestep_sampling: str = "sigmoid"  # sigmoid | shift | krea2_shift | uniform
+    timestep_sampling: str = "krea2_shift"  # sigmoid | shift | krea2_shift | uniform
     sigmoid_scale: float = 1.0
     discrete_flow_shift: float = 0.0  # 0 = use preset default
     guidance_scale: float = 1.0
@@ -590,7 +603,8 @@ class AppState:
             logger.exception("未能保存训练历史")
 
     def resolve_train_params(self, payload: TrainPayload) -> dict[str, Any]:
-        preset = PRESETS.get(payload.preset, PRESETS["character"])
+        count = len(self.list_images(payload.project)) if not payload.epochs or not payload.num_repeats else 0
+        preset = recommend_preset(payload.preset, count)
         models = self.check_models()
         hw = self.hardware_info()
         vram_mb = int(hw.get("vram_mb", 24576))
@@ -615,7 +629,7 @@ class AppState:
                 raise HTTPException(400, "请先下载 Turbo BF16 预览模型，或关闭 Turbo 训练预览")
             turbo_dit_path = models["turbo_bf16"]["path"]
 
-        epochs = max(1, min(200, int(payload.epochs)))
+        epochs = max(1, min(200, int(payload.epochs or preset["default_epochs"])))
         save_every = int(payload.save_every_n_epochs) if payload.save_every_n_epochs > 0 else max(1, epochs // 4)
         save_every = max(1, min(epochs, save_every))
         save_precision = payload.save_precision if payload.save_precision in {"bf16", "fp16", "fp32"} else "bf16"
@@ -646,7 +660,7 @@ class AppState:
         net_alpha = max(1, min(256, int(payload.network_alpha) if payload.network_alpha > 0 else int(preset["network_alpha"])))
         ts = payload.timestep_sampling if payload.timestep_sampling in {
             "sigmoid", "shift", "krea2_shift", "uniform"
-        } else "sigmoid"
+        } else preset["timestep_sampling"]
         sigmoid_scale = max(0.1, min(10.0, float(payload.sigmoid_scale)))
         flow_shift = float(payload.discrete_flow_shift) if payload.discrete_flow_shift > 0 else float(preset["discrete_flow_shift"])
         guidance_scale = max(0.0, min(20.0, float(payload.guidance_scale)))
@@ -805,6 +819,7 @@ def create_app(repo_root: Path) -> FastAPI:
             gen = dict(state.gen_status)
             gen["logs"] = list(state.gen_status["logs"][-50:])
         loras = state.list_all_loras()
+        images = state.list_images(project)
         hardware = state.hardware_info()
         disks = disk_usage({
             "models": state.models_dir, "dataset": state.datasets_root,
@@ -826,11 +841,11 @@ def create_app(repo_root: Path) -> FastAPI:
             "train": train,
             "download": dl,
             "generate": gen,
-            "images": state.list_images(project),
+            "images": images,
             "outputs": [{k: item[k] for k in ("name", "size_mb", "mtime")} for item in loras if item["source"] == "output"],
             "loras": loras,
             "gen_images": state.list_gen_images(),
-            "presets": PRESETS,
+            "presets": {key: recommend_preset(key, len(images)) for key in PRESETS},
             "saved_configs": state.load_saved_configs(),
             "history": state.load_history(),
         })
@@ -874,8 +889,8 @@ def create_app(repo_root: Path) -> FastAPI:
             has_error = True
             checks.append({"level": "error", "title": "缺少 Krea 2 必要底模", "detail": "请在「运行环境」里点击「下载缺失模型」"})
 
-        if len(images) >= 5:
-            checks.append({"level": "ok", "title": f"训练图片充足（{len(images)} 张）", "detail": f"重复次数 {plan['num_repeats']}，共 {len(images) * plan['num_repeats']} 张次/轮"})
+        if len(images) >= 10:
+            checks.append({"level": "ok", "title": f"已读到训练图片（{len(images)} 张）", "detail": f"重复次数 {plan['num_repeats']}，共 {len(images) * plan['num_repeats']} 张次/轮"})
         elif len(images) >= 1:
             checks.append({"level": "warn", "title": f"训练图片偏少（仅 {len(images)} 张）", "detail": "可以训练，但建议准备 10~30 张清晰无水印图片效果更稳"})
         else:
@@ -883,7 +898,19 @@ def create_app(repo_root: Path) -> FastAPI:
             checks.append({"level": "error", "title": "尚未上传训练图片", "detail": "请先在「训练图片」上传至少 1 张训练图片"})
 
         empty_caps = sum(1 for im in images if not im.get("caption"))
-        if images and empty_caps == 0:
+        if images:
+            duplicates = duplicate_images(plan["img_dir"])
+            if duplicates:
+                checks.append({"level": "warn", "title": f"发现 {len(duplicates)} 张完全重复的图片",
+                               "detail": "、".join(duplicates[:3]) + "。重复图会被多学几遍，建议每组只留一张。"})
+        if len(images) > 1 and len({im["caption"].strip() for im in images}) == 1 and not empty_caps:
+            detail = "逐张描述不同的服装、表情、动作和场景，避免把它们固定在角色上。"
+            if payload.preset == "style":
+                detail = "逐张写清画面里有谁、在做什么、在哪里，把想学的画风留给触发词。"
+            elif payload.preset == "object":
+                detail = "逐张描述拍摄角度、背景和光线，避免成品只能复现同一个场景。"
+            checks.append({"level": "warn", "title": "每张图的描述都一样", "detail": detail})
+        elif images and empty_caps == 0:
             checks.append({"level": "ok", "title": "图片描述 (Caption) 完整", "detail": "所有训练图片都已写入触发词/描述"})
         elif images:
             checks.append({"level": "warn", "title": f"有 {empty_caps} 张图片未填描述", "detail": "建议点一下「批量写入」，把触发词自动写入每张图"})
