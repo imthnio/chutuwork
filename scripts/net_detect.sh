@@ -11,16 +11,16 @@ if [[ -f /etc/network_turbo ]]; then
   source /etc/network_turbo || true
 fi
 
-# 测速辅助：返回毫秒数，失败返回 99999
+# 测速辅助：返回毫秒数，失败返回 99999（纯 awk 计算，不依赖 python3，禁用故障 IPv6 避免卡顿）
 _probe_url_ms() {
   local url="$1"
   local timeout="${2:-4}"
   local out
-  out=$(curl -o /dev/null -sL -w "%{http_code} %{time_total}" --connect-timeout "$timeout" --max-time "$((timeout + 2))" "$url" 2>/dev/null || echo "000 99")
+  out=$(curl -4 -o /dev/null -sL -w "%{http_code} %{time_total}" --connect-timeout "$timeout" --max-time "$((timeout + 2))" "$url" 2>/dev/null || echo "000 99")
   local code="${out%% *}"
   local secs="${out##* }"
   if [[ "$code" =~ ^(200|204|301|302|307|308)$ ]]; then
-    python3 -c "print(int(float('$secs') * 1000))" 2>/dev/null || echo "1000"
+    awk -v s="$secs" 'BEGIN { printf "%d", (s + 0) * 1000 }' 2>/dev/null || echo "1000"
   else
     echo "99999"
   fi
@@ -161,17 +161,26 @@ gh_url() {
   fi
 }
 
-# 极速 git clone（自动优先镜像，失败时自动轮询所有备用镜像）
+# 安全清理目录辅助函数
+_safe_rm_dir() {
+  local dir="$1"
+  if [[ -n "$dir" && "$dir" != "/" && "$dir" != "$HOME" ]]; then
+    rm -rf "$dir"
+  fi
+}
+
+# 极速 git clone（自动优先最快源，低速 <50KB/s 自动熔断并轮询备用镜像）
 fast_git_clone() {
   local repo_url="$1"
   local target_dir="$2"
   shift 2
   local extra_args=("$@")
+  local git_speed_args=(-c http.lowSpeedLimit=50000 -c http.lowSpeedTime=15)
 
   local primary_url
   primary_url=$(gh_url "$repo_url")
-  echo "[Git] 正在克隆: $primary_url -> $target_dir"
-  if git clone "${extra_args[@]}" "$primary_url" "$target_dir"; then
+  echo "[Git] 正在极速克隆: $primary_url -> $target_dir"
+  if git "${git_speed_args[@]}" clone "${extra_args[@]}" "$primary_url" "$target_dir"; then
     return 0
   fi
 
@@ -188,8 +197,8 @@ fast_git_clone() {
     local try_url="${m}${repo_url}"
     [[ "$try_url" == "$primary_url" ]] && continue
     echo "[Git] 切换备用镜像重试: $try_url"
-    rm -rf "$target_dir"
-    if git clone "${extra_args[@]}" "$try_url" "$target_dir"; then
+    _safe_rm_dir "$target_dir"
+    if git "${git_speed_args[@]}" clone "${extra_args[@]}" "$try_url" "$target_dir"; then
       export GH_PREFIX="$m"
       return 0
     fi
@@ -197,9 +206,55 @@ fast_git_clone() {
 
   if [[ "$primary_url" != "$repo_url" ]]; then
     echo "[Git] 镜像均不可用，最后尝试直连官方源: $repo_url"
-    rm -rf "$target_dir"
-    git clone "${extra_args[@]}" "$repo_url" "$target_dir"
+    _safe_rm_dir "$target_dir"
+    git "${git_speed_args[@]}" clone "${extra_args[@]}" "$repo_url" "$target_dir"
     return $?
   fi
+  return 1
+}
+
+# 极速同步/更新已有 git 仓库（拉取指定分支最新提交，低速自动熔断切换镜像，不删除原目录）
+fast_git_sync() {
+  local repo_url="$1"
+  local target_dir="$2"
+  local branch="${3:-main}"
+  local git_speed_args=(-c http.lowSpeedLimit=50000 -c http.lowSpeedTime=15)
+
+  if [[ ! -d "$target_dir/.git" ]]; then
+    fast_git_clone "$repo_url" "$target_dir" --depth 1 --branch "$branch"
+    return $?
+  fi
+
+  local candidates=()
+  local primary_url
+  primary_url=$(gh_url "$repo_url")
+  candidates+=("$primary_url")
+
+  local fallback_mirrors=(
+    "https://ghfast.top/"
+    "https://gh-proxy.com/"
+    "https://mirror.ghproxy.com/"
+    "https://ghproxy.net/"
+    "https://gh.llkk.cc/"
+    "https://ghproxy.cc/"
+    "https://gh.jasonzeng.dev/"
+  )
+  for m in "${fallback_mirrors[@]}"; do
+    local try_url="${m}${repo_url}"
+    [[ "$try_url" == "$primary_url" ]] && continue
+    candidates+=("$try_url")
+  done
+  if [[ "$primary_url" != "$repo_url" ]]; then
+    candidates+=("$repo_url")
+  fi
+
+  for u in "${candidates[@]}"; do
+    echo "[Git] 正在拉取更新: $u ($branch)"
+    if git "${git_speed_args[@]}" -C "$target_dir" fetch --depth 1 "$u" "$branch" >/dev/null 2>&1; then
+      git -C "$target_dir" reset --hard FETCH_HEAD >/dev/null 2>&1
+      return 0
+    fi
+  done
+
   return 1
 }

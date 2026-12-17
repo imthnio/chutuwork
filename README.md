@@ -1,10 +1,11 @@
 # Krea 2 LoRA 一键全自动部署与小白训练台 (`krea2xunlian`)
 
 - **全自动硬件检测**：自动识别显卡型号、显存大小、CUDA 驱动版本、最大数据盘（如 `/root/autodl-tmp` / `/workspace`），自动软链接模型目录，避免撑爆系统盘。
-- **国内/海外网络自适应 & 满速下载**：
-  - 自动检测 GitHub 是否可直连；若受限或较慢，自动对 `ghfast.top` / `gh-proxy.com` / `mirror.ghproxy.com` 等镜像测速并切换最快源。
-  - 自动测速 PyPI / PyTorch 镜像（清华 / 阿里 / 南大），使用 `uv` 并发极速安装双 Python 环境（`lora-next` + `musubi_tuner/.venv`）。
-  - 自动在 HuggingFace 直连与 **ModelScope 魔搭国内高速源** 之间切换，并使用 `aria2c` **16 线程**满速断点续传下载 Krea 2 底模。
+- **国内/海外网络自适应 & 全链路满速下载**：
+  - **海外直连实例**：自动识别 GitHub / PyPI / PyTorch / HuggingFace 官方直连，配合 `uv` 16 并发与 `aria2c` 16 线程跑满带宽。
+  - **国内受限实例**：自动对 `ghfast.top` / `gh-proxy.com` / `mirror.ghproxy.com` 等多路镜像测速并置顶最快源，内置**低速自动熔断切换**（Git <50KB/s 或模型 <100KB/s 自动秒切下一个高速源），模型优先走 **ModelScope 魔搭国内高速源** + `aria2c` **16 线程**满速断点续传。
+- **已安装实例秒级一键更新**：
+  - 如果实例已经安装过，**再次运行同一条安装命令就会自动进入【快速更新模式】**，几秒钟内更新最新 WebUI 网页、脚本与启动器，自动跳过耗时的 PyTorch 重装，且**完好保留所有已下载模型、数据集与训练成品**。
 - **足够小白的网页训练界面（6006 端口）**：
   - 第 1 步：拖拽上传图片 + 输入触发词一键批量打标
   - 第 2 步：选类型（人物 / 画风 / 物体），无需懂任何复杂参数
@@ -55,15 +56,27 @@ bash <(curl -fsSL https://ghfast.top/https://raw.githubusercontent.com/imthnio/k
 bash <(curl -fsSL https://ghfast.top/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh) --with-models --start
 ```
 
+### 4. 已安装实例如何一键更新（比如 UI 网页有更新时）
+无需重装环境！**直接再次运行上面的同一条安装命令即可**（或本地运行 `bash ~/krea2xunlian/install.sh --start`）：
+- 脚本会自动识别当前实例已安装完毕，进入 **【快速更新模式】**，自动拉取最新代码并同步新版 WebUI 网页、脚本与启动器；
+- 不会重新下载模型、不会删除你的训练图片或 LoRA，也不会重复安装 PyTorch；
+- 加上 `--start` 会自动重启服务让新版网页立即生效（刷新浏览器即可看到最新版本号）。
+- 可选高级参数：`--force-reinstall`（强制完整重装环境）、`--update-upstream`（同步更新上游 `lora-scripts-next`）。
+
 ---
 
-## 日常启动
+## 日常启动 & 自定义端口
 
 安装完成后，以后每次开机只需运行：
 ```bash
 bash /root/start_lora_next.sh
 ```
-然后在浏览器打开实例的 **6006 端口**（AutoDL 用户在控制台点击 **「自定义服务」** 即可）。
+然后在浏览器打开实例的 **6006 端口**（AutoDL / 算家云用户在控制台点击 **「自定义服务」** 即可）。
+
+如需自定义端口，可在启动前指定环境变量：
+```bash
+EASY_UI_PORT=6006 PRO_UI_PORT=6007 bash /root/start_lora_next.sh
+```
 
 ---
 

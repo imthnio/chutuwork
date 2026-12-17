@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# macOS / Editors
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs & temporary files
+*.log
+*.tmp
+*.aria2
+
+# Local runtime data & models
+sd-models/
+output/
+output_images/
+loras_uploaded/
+data/
+huggingface/
+config/download-sources.local.json
+config/krea2_hardware.json

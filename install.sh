@@ -1,41 +1,199 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Krea 2 LoRA 训练环境 一键全自动检测与部署脚本 (Musubi-Tuner + 小白训练 WebUI)
+# Krea 2 LoRA 训练环境 一键全自动部署 & 增量更新脚本 (Musubi-Tuner + 小白训练 WebUI)
 # 适配: AutoDL / RunPod / Vast.ai / 阿里云 / 腾讯云 / 纯净 Ubuntu GPU 实例
+#
+# 特性:
+# - 全新实例: 自动检测硬件与最快网络源 -> 安装双 Python 环境 -> 部署小白 WebUI
+# - 已安装实例: 再次运行自动进入【快速更新模式】，秒级更新 UI 网页/脚本/启动器，
+#               跳过耗时的 PyTorch 重装，保留所有模型、数据集与已训练 LoRA
+#
+# 可选参数:
+#   --start            部署/更新完成后立即启动（或重启）服务
+#   --with-models      同时检查并补齐缺失的 Krea 2 模型
+#   --force-reinstall  强制完整重装 Python 环境与依赖
+#   --update-upstream  在更新模式下同步拉取上游 lora-scripts-next 最新代码
+#   --no-self-update   跳过从 GitHub 自动拉取 krea2xunlian 最新代码（离线/本地调试用）
 # ==============================================================================
 set -euo pipefail
 
-# 若通过 curl | bash 运行，先自举拉取本仓库到 $HOME/krea2xunlian
+SELF_REPO_URL="https://github.com/imthnio/krea2xunlian.git"
 BOOTSTRAP_DIR="${HOME}/krea2xunlian"
-if [[ ! -f "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/scripts/net_detect.sh" ]]; then
-  echo "[引导] 检测到远程单文件执行，正在拉取完整 krea2xunlian 仓库..."
-  if [[ -f /etc/network_turbo ]]; then source /etc/network_turbo || true; fi
-  REPO_HTTPS="https://github.com/imthnio/krea2xunlian.git"
-  if ! curl -fsSL --connect-timeout 3 "https://github.com" >/dev/null 2>&1; then
-    for m in "https://ghfast.top/" "https://gh-proxy.com/" "https://mirror.ghproxy.com/" "https://ghproxy.net/" "https://gh.llkk.cc/" "https://ghproxy.cc/"; do
-      if curl -fsSL --connect-timeout 3 "${m}${REPO_HTTPS}" >/dev/null 2>&1; then
-        REPO_HTTPS="${m}${REPO_HTTPS}"
-        break
+
+# 引导阶段：拉取/更新 krea2xunlian 仓库（测速优先最快源 + 低速自动熔断切镜像，不误删旧目录）
+_bootstrap_fetch_repo() {
+  local target_dir="$1"
+  if [[ -f /etc/network_turbo ]]; then
+    # shellcheck disable=SC1091
+    source /etc/network_turbo || true
+  fi
+
+  local git_speed_args=(-c http.lowSpeedLimit=50000 -c http.lowSpeedTime=15)
+  local candidates=()
+
+  # 1. 先测 GitHub 直连延迟（海外实例直接走官方满速直连）
+  local direct_out direct_code direct_ms=99999
+  direct_out=$(curl -4 -o /dev/null -sL -w "%{http_code} %{time_total}" --connect-timeout 3 --max-time 5 "https://raw.githubusercontent.com/imthnio/krea2xunlian/main/README.md" 2>/dev/null || echo "000 99")
+  direct_code="${direct_out%% *}"
+  if [[ "$direct_code" =~ ^(200|204|301|302|307|308)$ ]]; then
+    direct_ms=$(awk -v s="${direct_out##* }" 'BEGIN { printf "%d", (s + 0) * 1000 }' 2>/dev/null || echo "1000")
+  fi
+
+  local mirrors=(
+    "https://ghfast.top/"
+    "https://gh-proxy.com/"
+    "https://mirror.ghproxy.com/"
+    "https://ghproxy.net/"
+    "https://gh.llkk.cc/"
+    "https://ghproxy.cc/"
+    "https://gh.jasonzeng.dev/"
+  )
+
+  if [[ "$direct_ms" -lt 1500 ]]; then
+    candidates+=("$SELF_REPO_URL")
+    for m in "${mirrors[@]}"; do
+      candidates+=("${m}${SELF_REPO_URL}")
+    done
+  else
+    # 国内/受限环境：先快速测速选出最快镜像置顶，其余按序兜底
+    local best_m="" best_ms=99999 m out code ms
+    for m in "${mirrors[@]}"; do
+      out=$(curl -4 -o /dev/null -sL -w "%{http_code} %{time_total}" --connect-timeout 3 --max-time 4 "${m}https://raw.githubusercontent.com/imthnio/krea2xunlian/main/README.md" 2>/dev/null || echo "000 99")
+      code="${out%% *}"
+      if [[ "$code" =~ ^(200|204|301|302|307|308)$ ]]; then
+        ms=$(awk -v s="${out##* }" 'BEGIN { printf "%d", (s + 0) * 1000 }' 2>/dev/null || echo "9999")
+        if [[ "$ms" -lt "$best_ms" ]]; then
+          best_ms="$ms"
+          best_m="$m"
+        fi
       fi
     done
+    [[ -n "$best_m" ]] && candidates+=("${best_m}${SELF_REPO_URL}")
+    for m in "${mirrors[@]}"; do
+      [[ "$m" == "$best_m" ]] && continue
+      candidates+=("${m}${SELF_REPO_URL}")
+    done
+    candidates+=("$SELF_REPO_URL")
   fi
-  rm -rf "$BOOTSTRAP_DIR"
-  git clone --depth 1 "$REPO_HTTPS" "$BOOTSTRAP_DIR"
+
+  if [[ -d "$target_dir/.git" ]]; then
+    for u in "${candidates[@]}"; do
+      echo "[引导] 正在极速拉取最新版本: $u"
+      if git "${git_speed_args[@]}" -C "$target_dir" fetch --depth 1 "$u" main >/dev/null 2>&1; then
+        git -C "$target_dir" reset --hard FETCH_HEAD >/dev/null 2>&1
+        return 0
+      fi
+    done
+    echo "[引导] 警告: 远程更新失败，将使用本地已有仓库继续。"
+    return 0
+  fi
+
+  local tmp_dir="${target_dir}.tmp.$$"
+  rm -rf "$tmp_dir"
+  for u in "${candidates[@]}"; do
+    echo "[引导] 正在极速克隆仓库: $u"
+    if git "${git_speed_args[@]}" clone --depth 1 "$u" "$tmp_dir" >/dev/null 2>&1; then
+      rm -rf "$target_dir"
+      mv "$tmp_dir" "$target_dir"
+      return 0
+    fi
+    rm -rf "$tmp_dir"
+  done
+
+  echo "[错误] 无法从 GitHub 或任何镜像拉取 krea2xunlian 仓库，请检查网络连接。" >&2
+  return 1
+}
+
+# 检测是否通过 curl | bash 或 bash <(curl ...) 单文件运行
+SCRIPT_SOURCE="${BASH_SOURCE[0]:-$0}"
+SCRIPT_DIR=""
+if [[ -f "$SCRIPT_SOURCE" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_SOURCE")" 2>/dev/null && pwd || true)"
+fi
+
+if [[ -z "$SCRIPT_DIR" || ! -f "$SCRIPT_DIR/scripts/net_detect.sh" ]]; then
+  echo "[引导] 检测到远程单文件执行，正在同步最新 krea2xunlian 仓库到 $BOOTSTRAP_DIR ..."
+  _bootstrap_fetch_repo "$BOOTSTRAP_DIR"
+  export KREA2_SELF_UPDATED=1
   exec bash "$BOOTSTRAP_DIR/install.sh" "$@"
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# 解析命令行参数
 WITH_MODELS=0
 AUTO_START=0
+FORCE_REINSTALL=0
+UPDATE_UPSTREAM=0
+NO_SELF_UPDATE=0
 for arg in "$@"; do
   case "$arg" in
     --with-models) WITH_MODELS=1 ;;
     --start) AUTO_START=1 ;;
+    --force-reinstall) FORCE_REINSTALL=1 ;;
+    --update-upstream) UPDATE_UPSTREAM=1 ;;
+    --no-self-update) NO_SELF_UPDATE=1 ;;
+    --update) ;; # 默认已自动检测更新模式，保留参数兼容
   esac
 done
 
+# 若在本地仓库直接运行且未做过自更新，先尝试拉取最新代码并重入新版 install.sh
+if [[ "${KREA2_SELF_UPDATED:-0}" != "1" && "$NO_SELF_UPDATE" != "1" && -d "$SCRIPT_DIR/.git" ]]; then
+  OLD_HEAD=$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null || echo "")
+  # 若本地没有未提交改动，则自动拉取最新代码
+  if [[ -z "$(git -C "$SCRIPT_DIR" status --porcelain 2>/dev/null || true)" ]]; then
+    echo "[自检] 正在检查 krea2xunlian 是否有最新版本..."
+    _bootstrap_fetch_repo "$SCRIPT_DIR" || true
+    NEW_HEAD=$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null || echo "")
+    if [[ -n "$OLD_HEAD" && -n "$NEW_HEAD" && "$OLD_HEAD" != "$NEW_HEAD" ]]; then
+      echo "[自检] 发现新版本 (${OLD_HEAD:0:7} -> ${NEW_HEAD:0:7})，正在切换至最新脚本..."
+      export KREA2_SELF_UPDATED=1
+      exec bash "$SCRIPT_DIR/install.sh" "$@"
+    fi
+  fi
+fi
+
+# 工具函数：纯数字清洗与 JSON 字符串转义
+_clean_int() {
+  local val
+  val=$(echo "${1:-0}" | tr -dc '0-9')
+  echo "${val:-0}"
+}
+
+_json_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+# 工具函数：同步小白 WebUI 与脚本文件（覆盖更新，清理已移除的旧代码文件，绝不碰用户数据）
+_sync_easy_ui_and_scripts() {
+  local repo_root="$1"
+  local start_script="$2"
+
+  # 同步 WebUI
+  rm -rf "$repo_root/krea2_easy_ui"
+  mkdir -p "$repo_root/krea2_easy_ui"
+  cp -r "$SCRIPT_DIR/webui/." "$repo_root/krea2_easy_ui/"
+
+  # 写入版本标记，方便 WebUI 展示当前版本
+  local ui_ver="local"
+  if [[ -d "$SCRIPT_DIR/.git" ]]; then
+    ui_ver=$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo "local")
+  fi
+  printf '%s (%s)\n' "$ui_ver" "$(date '+%Y-%m-%d %H:%M')" > "$repo_root/krea2_easy_ui/VERSION"
+
+  # 同步辅助脚本
+  rm -rf "$repo_root/krea2_easy_scripts"
+  mkdir -p "$repo_root/krea2_easy_scripts"
+  cp -r "$SCRIPT_DIR/scripts/." "$repo_root/krea2_easy_scripts/"
+  chmod +x "$repo_root/krea2_easy_scripts/"*.sh
+
+  # 同步启动脚本
+  cp "$SCRIPT_DIR/start.sh" "$start_script"
+  chmod +x "$start_script"
+  cp "$SCRIPT_DIR/start.sh" "$repo_root/start_krea2_easy.sh"
+  chmod +x "$repo_root/start_krea2_easy.sh"
+}
+
 echo "============================================================"
-echo "   Krea 2 LoRA 一键全自动部署 (Musubi-Tuner + 小白 WebUI)"
+echo "   Krea 2 LoRA 一键全自动部署与更新 (Musubi-Tuner + 小白 WebUI)"
 echo "============================================================"
 
 # ------------------------------------------------------------------------------
@@ -45,32 +203,33 @@ echo "[1/6] 正在检测实例硬件与磁盘配置..."
 
 OS_NAME=$(uname -s)
 ARCH_NAME=$(uname -m)
-CPU_CORES=$(nproc 2>/dev/null || echo "4")
-RAM_GB=$(free -g 2>/dev/null | awk '/^Mem:/{print $2}' || echo "16")
+CPU_CORES=$(_clean_int "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)")
+RAM_GB=$(_clean_int "$(free -g 2>/dev/null | awk '/^Mem:/{print $2}' || echo 16)")
 
 GPU_NAME="Unknown GPU"
 GPU_COUNT=0
 VRAM_MB=0
-DRIVER_VER="0"
+DRIVER_VER=0
 if command -v nvidia-smi >/dev/null 2>&1; then
-  GPU_NAME=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n1 || echo "NVIDIA GPU")
-  GPU_COUNT=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | wc -l | tr -d ' ')
-  VRAM_MB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -n1 || echo "0")
-  DRIVER_VER=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -n1 | cut -d. -f1 || echo "0")
+  RAW_GPU_NAME=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n1 || true)
+  [[ -n "$RAW_GPU_NAME" ]] && GPU_NAME="$RAW_GPU_NAME"
+  GPU_COUNT=$(_clean_int "$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | wc -l || echo 0)")
+  VRAM_MB=$(_clean_int "$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -n1 || echo 0)")
+  DRIVER_VER=$(_clean_int "$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -n1 | cut -d. -f1 || echo 0)")
 fi
 VRAM_GB=$(( (VRAM_MB + 512) / 1024 ))
 
 # 根据驱动版本自动选择 CUDA wheel 版本 (手册默认 cu128)
-if [[ "${DRIVER_VER:-0}" -ge 570 ]]; then
+if [[ "$DRIVER_VER" -ge 570 ]]; then
   export CUDA_EXTRA="cu128"
-elif [[ "${DRIVER_VER:-0}" -ge 550 ]]; then
+elif [[ "$DRIVER_VER" -ge 550 ]]; then
   export CUDA_EXTRA="cu124"
 else
   export CUDA_EXTRA="cu128"
 fi
 
 # 显存推荐精度
-if [[ "${VRAM_MB:-0}" -ge 30000 ]]; then
+if [[ "$VRAM_MB" -ge 30000 ]]; then
   REC_PRECISION="bf16"
   REC_FP8="false"
   REC_SWAP=0
@@ -92,17 +251,117 @@ else
 fi
 
 REPO_ROOT="${LORA_NEXT_ROOT:-${HOME}/lora-scripts-next}"
-if [[ "$HOME" == "/root" ]]; then
-  REPO_ROOT="/root/lora-scripts-next"
-fi
 MODELS_ROOT="$DATA_DIR/sd-models"
-DISK_FREE_GB=$(df -BG "$DATA_DIR" 2>/dev/null | awk 'NR==2{gsub(/G/,"",$4); print $4}' || echo "0")
+DISK_FREE_GB=$(_clean_int "$(df -BG "$DATA_DIR" 2>/dev/null | awk 'NR==2{gsub(/G/,"",$4); print $4}' || df -k "$DATA_DIR" 2>/dev/null | awk 'NR==2{printf "%d", $4/1024/1024}' || echo 0)")
 
 echo "  - 系统/架构 : $OS_NAME / $ARCH_NAME | CPU: ${CPU_CORES}核 | 内存: ${RAM_GB}GB"
 echo "  - GPU 显卡  : ${GPU_NAME} x${GPU_COUNT} (${VRAM_GB}GB 显存, 驱动 ${DRIVER_VER})"
 echo "  - CUDA 版本 : ${CUDA_EXTRA} | 推荐训练模式: ${REC_PRECISION} (省显存FP8=${REC_FP8})"
 echo "  - 代码目录  : ${REPO_ROOT}"
 echo "  - 模型数据盘: ${MODELS_ROOT} (可用空间 ${DISK_FREE_GB}GB)"
+
+# 查找已有 Conda
+CONDA_SH=""
+for c in \
+  "/root/miniconda3/etc/profile.d/conda.sh" \
+  "/opt/conda/etc/profile.d/conda.sh" \
+  "/opt/miniconda3/etc/profile.d/conda.sh" \
+  "${HOME}/miniconda3/etc/profile.d/conda.sh" \
+  "${HOME}/anaconda3/etc/profile.d/conda.sh"; do
+  if [[ -f "$c" ]]; then
+    CONDA_SH="$c"
+    break
+  fi
+done
+
+START_SCRIPT="${HOME}/start_lora_next.sh"
+MUSUBI_DIR="$REPO_ROOT/extensions/musubi_tuner"
+MUSUBI_PY="$MUSUBI_DIR/.venv/bin/python"
+
+# 检测是否属于“已安装实例”（走快速更新模式）
+IS_INSTALLED=0
+if [[ "$FORCE_REINSTALL" != "1" && -d "$REPO_ROOT/.git" && -n "$CONDA_SH" && -x "$MUSUBI_PY" ]]; then
+  set +u
+  # shellcheck disable=SC1090
+  source "$CONDA_SH"
+  if conda env list | awk '{print $1}' | grep -qx "lora-next"; then
+    conda activate lora-next 2>/dev/null || true
+    if python -c "import torch, fastapi, uvicorn" >/dev/null 2>&1 && "$MUSUBI_PY" -c "import torch" >/dev/null 2>&1; then
+      IS_INSTALLED=1
+    fi
+  fi
+  set -u
+fi
+
+# ------------------------------------------------------------------------------
+# 快速更新分支：已安装实例再次运行脚本 -> 秒级更新 UI / 脚本 / 启动器
+# ------------------------------------------------------------------------------
+if [[ "$IS_INSTALLED" == "1" ]]; then
+  echo ""
+  echo "🔄 检测到当前实例已安装完整环境，自动进入【快速更新模式】！"
+  echo "   （将自动更新 WebUI 网页、辅助脚本与启动器，保留所有模型与训练数据）"
+
+  # 刷新硬件配置报告（保留已有的网络区域配置）
+  mkdir -p "$REPO_ROOT/config"
+  cat > "$REPO_ROOT/config/krea2_hardware.json" <<EOF
+{
+  "gpu_name": "$(_json_escape "$GPU_NAME")",
+  "gpu_count": ${GPU_COUNT},
+  "vram_mb": ${VRAM_MB},
+  "vram_gb": ${VRAM_GB},
+  "driver_major": ${DRIVER_VER},
+  "cuda_extra": "${CUDA_EXTRA}",
+  "recommended_precision": "${REC_PRECISION}",
+  "recommended_fp8": ${REC_FP8},
+  "recommended_blocks_to_swap": ${REC_SWAP},
+  "data_dir": "$(_json_escape "$DATA_DIR")",
+  "models_dir": "$(_json_escape "${REPO_ROOT}/sd-models/krea2")",
+  "disk_free_gb": ${DISK_FREE_GB},
+  "net_region": "${NET_REGION:-global}",
+  "model_hub": "${MODEL_HUB:-huggingface}"
+}
+EOF
+
+  # 可选：更新上游 lora-scripts-next
+  if [[ "$UPDATE_UPSTREAM" == "1" ]]; then
+    # shellcheck disable=SC1091
+    source "$SCRIPT_DIR/scripts/net_detect.sh"
+    detect_best_network
+    echo "[更新] 正在同步上游 lora-scripts-next 最新代码..."
+    fast_git_sync "https://github.com/wochenlong/lora-scripts-next.git" "$REPO_ROOT" main || echo "[警告] 上游更新失败，保留当前版本"
+  fi
+
+  # 同步最新小白 WebUI、脚本与启动器
+  _sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
+
+  if [[ "$WITH_MODELS" == "1" ]]; then
+    export KREA2_MODELS_DIR="$MODELS_ROOT/krea2"
+    bash "$REPO_ROOT/krea2_easy_scripts/download_models.sh" auto 0
+  fi
+
+  UI_VER_TXT=$(cat "$REPO_ROOT/krea2_easy_ui/VERSION" 2>/dev/null || echo "latest")
+  echo ""
+  echo "============================================================"
+  echo " ✅ Krea 2 小白训练台已更新至最新版！(版本: ${UI_VER_TXT})"
+  echo "============================================================"
+  echo " - 已更新: WebUI 网页与后端、下载/网络脚本、一键启动脚本"
+  echo " - 已保留: 所有已下载模型、训练图片与已生成的 LoRA 文件"
+
+  if [[ "$AUTO_START" == "1" ]]; then
+    echo " - 正在重启训练服务以加载最新页面..."
+    echo "============================================================"
+    exec bash "$START_SCRIPT"
+  else
+    if pgrep -f "krea2_easy_ui/app.py" >/dev/null 2>&1; then
+      echo " ⚠️  检测到旧版 WebUI 正在运行，请执行以下命令重启以加载新版页面："
+      echo "    bash $START_SCRIPT"
+    else
+      echo " 👉 启动命令: bash $START_SCRIPT"
+    fi
+    echo "============================================================"
+    exit 0
+  fi
+fi
 
 # ------------------------------------------------------------------------------
 # 2. 安装基础系统工具 (git / curl / aria2) 并检测最快网络源
@@ -128,28 +387,22 @@ detect_best_network
 # 3. 准备 Conda 环境
 # ------------------------------------------------------------------------------
 echo "[3/6] 正在准备 Conda 环境..."
-CONDA_SH=""
-for c in "/root/miniconda3/etc/profile.d/conda.sh" "/opt/conda/etc/profile.d/conda.sh" "${HOME}/miniconda3/etc/profile.d/conda.sh" "${HOME}/anaconda3/etc/profile.d/conda.sh"; do
-  if [[ -f "$c" ]]; then
-    CONDA_SH="$c"
-    break
-  fi
-done
-
 if [[ -z "$CONDA_SH" ]]; then
   echo "  - 未检测到 Conda，正在自动极速安装 Miniconda3..."
   MINICONDA_URL="https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-${ARCH_NAME}.sh"
   if [[ "${NET_REGION:-global}" == "cn" ]]; then
     MINICONDA_URL="https://mirrors.tuna.tsinghua.edu.cn/anaconda/miniconda/Miniconda3-latest-Linux-${ARCH_NAME}.sh"
   fi
-  curl -fSL "$MINICONDA_URL" -o /tmp/miniconda.sh
+  curl -fSL --connect-timeout 15 "$MINICONDA_URL" -o /tmp/miniconda.sh
   bash /tmp/miniconda.sh -b -p "${HOME}/miniconda3"
   rm -f /tmp/miniconda.sh
   CONDA_SH="${HOME}/miniconda3/etc/profile.d/conda.sh"
 fi
 
+set +u
 # shellcheck disable=SC1090
 source "$CONDA_SH"
+set -u
 echo "  - Conda 已就绪: $(command -v conda)"
 
 # ------------------------------------------------------------------------------
@@ -178,7 +431,7 @@ EOF
 # 写入硬件自动检测报告，供小白 WebUI 读取
 cat > "$REPO_ROOT/config/krea2_hardware.json" <<EOF
 {
-  "gpu_name": "${GPU_NAME}",
+  "gpu_name": "$(_json_escape "$GPU_NAME")",
   "gpu_count": ${GPU_COUNT},
   "vram_mb": ${VRAM_MB},
   "vram_gb": ${VRAM_GB},
@@ -187,8 +440,8 @@ cat > "$REPO_ROOT/config/krea2_hardware.json" <<EOF
   "recommended_precision": "${REC_PRECISION}",
   "recommended_fp8": ${REC_FP8},
   "recommended_blocks_to_swap": ${REC_SWAP},
-  "data_dir": "${DATA_DIR}",
-  "models_dir": "${REPO_ROOT}/sd-models/krea2",
+  "data_dir": "$(_json_escape "$DATA_DIR")",
+  "models_dir": "$(_json_escape "${REPO_ROOT}/sd-models/krea2")",
   "disk_free_gb": ${DISK_FREE_GB},
   "net_region": "${NET_REGION:-global}",
   "model_hub": "${MODEL_HUB:-huggingface}"
@@ -207,10 +460,12 @@ fi
 
 echo "[5/6] 正在配置双 Python 环境 (lora-next + musubi_tuner/.venv)..."
 # 5.1 WebUI 环境: lora-next (Python 3.11)
+set +u
 if ! conda env list | awk '{print $1}' | grep -qx "lora-next"; then
   conda create -n lora-next python=3.11 -y
 fi
 conda activate lora-next
+set -u
 
 pip install -U pip uv -i "$PIP_INDEX_URL"
 uv pip install --python "$(which python)" torch==2.8.0 torchvision torchaudio \
@@ -218,9 +473,10 @@ uv pip install --python "$(which python)" torch==2.8.0 torchvision torchaudio \
   --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
   --extra-index-url "$PIP_INDEX_URL"
 uv pip install --python "$(which python)" -r "$REPO_ROOT/requirements.txt" --index-url "$PIP_INDEX_URL"
+# 确保小白 WebUI 所需基础包已安装
+uv pip install --python "$(which python)" fastapi uvicorn pydantic --index-url "$PIP_INDEX_URL"
 
 # 5.2 Musubi 训练环境: extensions/musubi_tuner/.venv
-MUSUBI_DIR="$REPO_ROOT/extensions/musubi_tuner"
 MUSUBI_COMMIT="e0cbd8f3dfe38365b10f8bc790b980f8894e8ba1"
 mkdir -p "$REPO_ROOT/extensions"
 if [[ ! -d "$MUSUBI_DIR/.git" && ! -f "$MUSUBI_DIR/pyproject.toml" ]]; then
@@ -233,7 +489,6 @@ if [[ ! -d ".venv" ]]; then
   uv venv .venv --python 3.11
 fi
 
-MUSUBI_PY="$MUSUBI_DIR/.venv/bin/python"
 if ! uv pip install --python "$MUSUBI_PY" torch==2.11.0 torchvision torchaudio \
   --index-url "$PYTORCH_INDEX_URL" \
   --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
@@ -252,16 +507,7 @@ uv pip install --python "$MUSUBI_PY" -e "$MUSUBI_DIR" tensorboard bitsandbytes s
 # 6. 安装小白训练 WebUI 与一键启动脚本
 # ------------------------------------------------------------------------------
 echo "[6/6] 正在安装小白训练 WebUI 与启动脚本..."
-mkdir -p "$REPO_ROOT/krea2_easy_ui" "$REPO_ROOT/krea2_easy_scripts"
-cp -r "$SCRIPT_DIR/webui/"* "$REPO_ROOT/krea2_easy_ui/"
-cp -r "$SCRIPT_DIR/scripts/"* "$REPO_ROOT/krea2_easy_scripts/"
-chmod +x "$REPO_ROOT/krea2_easy_scripts/"*.sh
-
-START_SCRIPT="${HOME}/start_lora_next.sh"
-cp "$SCRIPT_DIR/start.sh" "$START_SCRIPT"
-chmod +x "$START_SCRIPT"
-cp "$SCRIPT_DIR/start.sh" "$REPO_ROOT/start_krea2_easy.sh"
-chmod +x "$REPO_ROOT/start_krea2_easy.sh"
+_sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
 
 if [[ "$WITH_MODELS" == "1" ]]; then
   export KREA2_MODELS_DIR="$MODELS_ROOT/krea2"
@@ -275,6 +521,7 @@ echo "============================================================"
 echo " 1. 启动命令: bash $START_SCRIPT"
 echo " 2. 小白训练界面: 浏览器打开实例 6006 端口 (AutoDL 点击【自定义服务】)"
 echo " 3. 模型存放目录: $MODELS_ROOT/krea2 (可在 WebUI 内一键极速下载)"
+echo " 4. 后续更新界面: 再次运行同一条安装命令即可秒级增量更新"
 echo "============================================================"
 
 if [[ "$AUTO_START" == "1" ]]; then

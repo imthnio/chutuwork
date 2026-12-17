@@ -166,6 +166,7 @@
       display: flex; align-items: center; justify-content: space-between;
       padding: 8px 10px; font-size: 12px; color: var(--muted);
     }
+    .upload-hint { font-size: 12px; color: #fcd34d; margin-top: 8px; min-height: 18px; }
   </style>
 </head>
 <body>
@@ -173,12 +174,12 @@
   <header>
     <div>
       <h1>✨ Krea 2 LoRA 小白一键训练台</h1>
-      <div class="sub">无需懂代码与复杂参数 · 上传图片 → 选类型 → 一键训练并下载 LoRA</div>
+      <div class="sub">无需懂代码与复杂参数 · 上传图片 → 选类型 → 一键训练并下载 LoRA <span id="verBadge" style="margin-left:6px; opacity:.75;"></span></div>
     </div>
     <div class="badges">
       <span id="gpuBadge" class="badge">正在检测显卡...</span>
       <span id="modelBadge" class="badge warn">模型检查中...</span>
-      <a id="proLink" href="#" target="_blank" class="btn btn-ghost" style="padding:5px 12px;font-size:12px;">🔧 专业版 (6007)</a>
+      <a id="proLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" style="padding:5px 12px;font-size:12px;">🔧 专业版 (6007)</a>
     </div>
   </header>
 
@@ -212,7 +213,7 @@
     <div class="grid-2">
       <div>
         <label>给你的 LoRA 起个名字（英文/数字，例如 my_role）</label>
-        <input type="text" id="projectName" value="my_krea2_lora" onchange="refreshStatus()" />
+        <input type="text" id="projectName" value="my_krea2_lora" onchange="refreshStatus(true)" />
       </div>
       <div>
         <label>触发词（生图时用来唤醒这个 LoRA，例如 sks_girl）</label>
@@ -226,8 +227,9 @@
     <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
       <div style="font-size:15px; font-weight:600;">📁 点击选择图片，或直接把图片拖到这里</div>
       <div style="font-size:12px; color:var(--muted); margin-top:4px;">支持 PNG / JPG / WEBP，建议准备 10~30 张清晰无水印图片</div>
-      <input type="file" id="fileInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files)" />
+      <input type="file" id="fileInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files); this.value='';" />
     </div>
+    <div id="imgUploadMsg" class="upload-hint"></div>
 
     <div class="thumb-grid" id="thumbGrid"></div>
   </section>
@@ -316,7 +318,7 @@
       <div class="card-title">
         <span><span class="step-num">1</span>选择或上传你的 LoRA 模型（可选）</span>
         <div>
-          <input type="file" id="loraFileInput" accept=".safetensors" style="display:none" onchange="uploadCustomLora(this.files[0])" />
+          <input type="file" id="loraFileInput" accept=".safetensors" style="display:none" onchange="uploadCustomLora(this.files[0]); this.value='';" />
           <button class="btn btn-ghost" onclick="document.getElementById('loraFileInput').click()">📤 上传自己的 LoRA (.safetensors)</button>
         </div>
       </div>
@@ -396,8 +398,38 @@
 
 <script>
   let currentPreset = "character";
+  let isRefreshing = false;
+  let lastImagesSig = "";
+  let lastOutputsSig = "";
+  let lastGenGallerySig = "";
+  let lastLorasSig = "";
   const presetEpochs = { character: 14, style: 16, object: 12 };
-  document.getElementById("proLink").href = `${location.protocol}//${location.hostname}:6007`;
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function updateLogBox(elId, lines) {
+    const box = document.getElementById(elId);
+    const text = (lines && lines.length) ? lines.join("\n") : "";
+    if (!text || box.textContent === text) return;
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.textContent = text;
+    if (nearBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  function updateProLink(port) {
+    const p = Number(port) || 6007;
+    const link = document.getElementById("proLink");
+    link.href = `${location.protocol}//${location.hostname}:${p}`;
+    link.textContent = `🔧 专业版 (${p})`;
+  }
+  updateProLink(6007);
 
   function switchTab(tab) {
     const isTrain = tab === "train";
@@ -421,13 +453,13 @@
         headers: { "Content-Type": "application/octet-stream" },
         body: file
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         msg.textContent = `上传失败：${data.detail || "未知错误"}`;
         return;
       }
       msg.textContent = `✅ 已上传 ${file.name} (${data.size_mb} MB)，已自动选中！`;
-      await refreshStatus();
+      await refreshStatus(true);
       document.getElementById("genLoraSelect").value = data.id;
     } catch (e) {
       msg.textContent = `上传异常：${e}`;
@@ -435,29 +467,37 @@
   }
 
   async function startGenerate() {
-    const seedVal = document.getElementById("genSeed").value.trim();
-    const resp = await fetch("/api/generate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt: document.getElementById("genPrompt").value,
-        lora_id: document.getElementById("genLoraSelect").value,
-        lora_strength: parseFloat(document.getElementById("loraStrength").value || "0.85"),
-        aspect: document.getElementById("genAspect").value,
-        num_images: parseInt(document.getElementById("genNumImages").value || "1", 10),
-        seed: seedVal ? parseInt(seedVal, 10) : null
-      })
-    });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ detail: "出图启动失败" }));
-      alert(err.detail || "出图启动失败");
+    try {
+      const seedVal = document.getElementById("genSeed").value.trim();
+      const resp = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: document.getElementById("genPrompt").value,
+          lora_id: document.getElementById("genLoraSelect").value,
+          lora_strength: parseFloat(document.getElementById("loraStrength").value || "0.85"),
+          aspect: document.getElementById("genAspect").value,
+          num_images: parseInt(document.getElementById("genNumImages").value || "1", 10),
+          seed: seedVal ? parseInt(seedVal, 10) : null
+        })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ detail: "出图启动失败" }));
+        alert(err.detail || "出图启动失败");
+      }
+    } catch (e) {
+      alert("网络请求失败：" + e);
     }
-    refreshStatus();
+    refreshStatus(true);
   }
 
   async function stopGenerate() {
-    await fetch("/api/stop_generate", { method: "POST" });
-    refreshStatus();
+    try {
+      await fetch("/api/stop_generate", { method: "POST" });
+    } catch (e) {
+      alert("停止请求失败：" + e);
+    }
+    refreshStatus(true);
   }
 
   function selectPreset(p) {
@@ -476,113 +516,205 @@
     handleFiles(e.dataTransfer.files);
   });
 
-  async function handleFiles(fileList) {
-    const files = Array.from(fileList).filter(f => f.type.startsWith("image/"));
-    if (!files.length) return;
-    const payloadFiles = await Promise.all(files.map(f => new Promise(res => {
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => res({ name: f.name, data_url: reader.result });
-      reader.readAsDataURL(f);
-    })));
-    const resp = await fetch("/api/upload_images", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        project: document.getElementById("projectName").value,
-        trigger_word: document.getElementById("triggerWord").value,
-        files: payloadFiles
-      })
+      reader.onload = () => resolve({ name: file.name, data_url: reader.result });
+      reader.onerror = () => reject(new Error(`读取 ${file.name} 失败`));
+      reader.readAsDataURL(file);
     });
-    if (!resp.ok) {
-      alert("上传失败：" + await resp.text());
+  }
+
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList || []).filter(f => f.type.startsWith("image/"));
+    if (!files.length) return;
+    const hint = document.getElementById("imgUploadMsg");
+    const batchSize = 5;
+    let totalSaved = 0;
+    try {
+      for (let i = 0; i < files.length; i += batchSize) {
+        const batch = files.slice(i, i + batchSize);
+        hint.textContent = `正在上传图片 ${Math.min(i + batch.length, files.length)} / ${files.length} ...`;
+        const payloadFiles = await Promise.all(batch.map(readFileAsDataUrl));
+        const resp = await fetch("/api/upload_images", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            project: document.getElementById("projectName").value,
+            trigger_word: document.getElementById("triggerWord").value,
+            files: payloadFiles
+          })
+        });
+        if (!resp.ok) {
+          throw new Error(await resp.text());
+        }
+        const data = await resp.json();
+        totalSaved += data.saved || 0;
+      }
+      hint.textContent = `✅ 已成功上传 ${totalSaved} 张图片！`;
+    } catch (e) {
+      hint.textContent = `❌ 上传失败：${e.message || e}`;
     }
-    refreshStatus();
+    refreshStatus(true);
   }
 
   async function applyTriggerAll() {
-    await fetch("/api/captions/batch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        project: document.getElementById("projectName").value,
-        trigger_word: document.getElementById("triggerWord").value,
-        overwrite: true
-      })
-    });
-    refreshStatus();
+    try {
+      const resp = await fetch("/api/captions/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project: document.getElementById("projectName").value,
+          trigger_word: document.getElementById("triggerWord").value,
+          overwrite: true
+        })
+      });
+      if (!resp.ok) throw new Error("批量打标失败");
+      const data = await resp.json();
+      document.getElementById("imgUploadMsg").textContent = `✅ 已为 ${data.updated || 0} 张图片写入触发词`;
+    } catch (e) {
+      alert("批量打标失败：" + (e.message || e));
+    }
+    refreshStatus(true);
   }
 
   async function saveSingleCaption(filename, val) {
-    await fetch("/api/captions/single", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        project: document.getElementById("projectName").value,
-        filename,
-        caption: val
-      })
-    });
+    try {
+      const resp = await fetch("/api/captions/single", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project: document.getElementById("projectName").value,
+          filename,
+          caption: val
+        })
+      });
+      if (!resp.ok) throw new Error("保存失败");
+    } catch (e) {
+      alert("保存图片描述失败：" + (e.message || e));
+    }
   }
 
   async function deleteImage(filename) {
-    const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
-    await fetch(`/api/images/${proj}/${encodeURIComponent(filename)}`, { method: "DELETE" });
-    refreshStatus();
+    try {
+      const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
+      const resp = await fetch(`/api/images/${proj}/${encodeURIComponent(filename)}`, { method: "DELETE" });
+      if (!resp.ok) throw new Error("删除失败");
+    } catch (e) {
+      alert("删除图片失败：" + (e.message || e));
+    }
+    refreshStatus(true);
   }
 
   async function startDownloadModels() {
-    await fetch("/api/download_models", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ variant: "auto", include_turbo: false })
-    });
-    refreshStatus();
+    try {
+      const resp = await fetch("/api/download_models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variant: "auto", include_turbo: false })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ detail: "启动下载失败" }));
+        alert(err.detail || "启动下载失败");
+      }
+    } catch (e) {
+      alert("请求下载失败：" + e);
+    }
+    refreshStatus(true);
   }
 
   async function startTrain() {
-    const resp = await fetch("/api/start_train", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        project: document.getElementById("projectName").value,
-        preset: currentPreset,
-        trigger_word: document.getElementById("triggerWord").value,
-        epochs: parseInt(document.getElementById("epochs").value || "14", 10),
-        resolution: parseInt(document.getElementById("resolution").value || "1024", 10),
-        vram_mode: document.getElementById("vramMode").value
-      })
-    });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ detail: "启动失败" }));
-      alert(err.detail || "启动失败");
+    try {
+      const resp = await fetch("/api/start_train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project: document.getElementById("projectName").value,
+          preset: currentPreset,
+          trigger_word: document.getElementById("triggerWord").value,
+          epochs: parseInt(document.getElementById("epochs").value || "14", 10),
+          resolution: parseInt(document.getElementById("resolution").value || "1024", 10),
+          vram_mode: document.getElementById("vramMode").value
+        })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ detail: "启动失败" }));
+        alert(err.detail || "启动失败");
+      }
+    } catch (e) {
+      alert("网络请求失败：" + e);
     }
-    refreshStatus();
+    refreshStatus(true);
   }
 
   async function stopTrain() {
-    await fetch("/api/stop_train", { method: "POST" });
-    refreshStatus();
+    try {
+      await fetch("/api/stop_train", { method: "POST" });
+    } catch (e) {
+      alert("停止训练请求失败：" + e);
+    }
+    refreshStatus(true);
   }
 
   function renderImages(images) {
     document.getElementById("imgCount").textContent = `已上传 ${images.length} 张`;
     const grid = document.getElementById("thumbGrid");
-    // 避免输入框聚焦时重绘打断编辑
     if (document.activeElement && grid.contains(document.activeElement)) return;
-    grid.innerHTML = images.map(img => `
-      <div class="thumb">
-        <img src="${img.url}" loading="lazy" />
-        <button class="del" onclick="deleteImage('${img.name.replace(/'/g, "\\'")}')">×</button>
-        <input type="text" value="${(img.caption || "").replace(/"/g, "&quot;")}"
-          onchange="saveSingleCaption('${img.name.replace(/'/g, "\\'")}', this.value)" />
-      </div>
-    `).join("");
+    const sig = JSON.stringify(images);
+    if (sig === lastImagesSig) return;
+    lastImagesSig = sig;
+
+    grid.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (const img of images) {
+      const card = document.createElement("div");
+      card.className = "thumb";
+
+      const imageEl = document.createElement("img");
+      imageEl.src = img.url;
+      imageEl.loading = "lazy";
+      imageEl.alt = img.name || "";
+
+      const delBtn = document.createElement("button");
+      delBtn.className = "del";
+      delBtn.type = "button";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => deleteImage(img.name));
+
+      const inputEl = document.createElement("input");
+      inputEl.type = "text";
+      inputEl.value = img.caption || "";
+      inputEl.addEventListener("change", () => saveSingleCaption(img.name, inputEl.value));
+
+      card.appendChild(imageEl);
+      card.appendChild(delBtn);
+      card.appendChild(inputEl);
+      frag.appendChild(card);
+    }
+    grid.appendChild(frag);
   }
 
-  async function refreshStatus() {
+  function fmtModelDesc(item, suffix) {
+    if (!item) return "未下载";
+    if (item.downloading) return `下载中 (${item.size_gb || 0} GB)...`;
+    if (item.exists) return suffix ? `${item.size_gb} GB (${suffix})` : `${item.size_gb} GB`;
+    return "未下载";
+  }
+
+  async function refreshStatus(force = false) {
+    if (isRefreshing) return;
+    if (!force && document.hidden) return;
+    isRefreshing = true;
     try {
       const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
-      const data = await (await fetch(`/api/status?project=${proj}`)).json();
+      const resp = await fetch(`/api/status?project=${proj}`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+
+      if (data.pro_port) updateProLink(data.pro_port);
+      if (data.ui_version) {
+        document.getElementById("verBadge").textContent = `· 版本 ${data.ui_version}`;
+      }
 
       // 硬件徽章
       const hw = data.hardware || {};
@@ -595,16 +727,22 @@
       mb.textContent = m.ready ? "✅ 模型已就绪" : "⚠️ 缺少底模，请点击下载";
       mb.className = "badge " + (m.ready ? "ok" : "warn");
 
-      const ditOk = m.dit_bf16?.exists || m.dit_fp8?.exists;
+      const ditOk = Boolean(m.dit_bf16?.exists || m.dit_fp8?.exists);
+      let ditDesc = "未下载";
+      if (m.dit_bf16?.exists) ditDesc = `${m.dit_bf16.size_gb} GB (BF16)`;
+      else if (m.dit_fp8?.exists) ditDesc = `${m.dit_fp8.size_gb} GB (FP8)`;
+      else if (m.dit_bf16?.downloading) ditDesc = `下载中 (${m.dit_bf16.size_gb || 0} GB)...`;
+      else if (m.dit_fp8?.downloading) ditDesc = `下载中 (${m.dit_fp8.size_gb || 0} GB)...`;
+
       document.getElementById("modelList").innerHTML = [
-        ["Krea 2 主底模 (BF16 / FP8)", ditOk, m.dit_bf16?.exists ? `${m.dit_bf16.size_gb} GB (BF16)` : (m.dit_fp8?.exists ? `${m.dit_fp8.size_gb} GB (FP8)` : "未下载")],
-        ["文本编码器 (Qwen3-VL-4B)", m.text_encoder?.exists, m.text_encoder?.exists ? `${m.text_encoder.size_gb} GB` : "未下载"],
-        ["VAE (qwen_image_vae)", m.vae?.exists, m.vae?.exists ? `${m.vae.size_gb} GB` : "未下载"],
-        ["分词器 (qwen3-vl-tokenizer)", m.tokenizer_ready, m.tokenizer_ready ? "已就绪" : "未下载"],
+        ["Krea 2 主底模 (BF16 / FP8)", ditOk, ditDesc],
+        ["文本编码器 (Qwen3-VL-4B)", Boolean(m.text_encoder?.exists), fmtModelDesc(m.text_encoder)],
+        ["VAE (qwen_image_vae)", Boolean(m.vae?.exists), fmtModelDesc(m.vae)],
+        ["分词器 (qwen3-vl-tokenizer)", Boolean(m.tokenizer_ready), m.tokenizer_ready ? "已就绪" : "未下载"],
       ].map(([name, ok, desc]) => `
         <div class="model-row">
-          <span>${ok ? "✅" : "⏳"} ${name}</span>
-          <span style="color:${ok ? "#86efac" : "#fcd34d"}">${desc}</span>
+          <span>${ok ? "✅" : "⏳"} ${escapeHtml(name)}</span>
+          <span style="color:${ok ? "#86efac" : "#fcd34d"}">${escapeHtml(desc)}</span>
         </div>
       `).join("");
 
@@ -614,7 +752,7 @@
       if (dl.state === "running" || (dl.logs && dl.logs.length > 0)) {
         dlBox.style.display = "block";
         document.getElementById("dlMsg").textContent = dl.message || "";
-        document.getElementById("dlLogs").textContent = (dl.logs || []).join("\n");
+        updateLogBox("dlLogs", dl.logs || []);
       }
       document.getElementById("btnDownloadModels").disabled = dl.state === "running";
 
@@ -630,31 +768,34 @@
       document.getElementById("trainMeta").textContent =
         t.total_epochs ? `Epoch ${t.epoch}/${t.total_epochs}${t.loss ? ` · Loss ${t.loss}` : ""}` : "";
       document.getElementById("progressFill").style.width = `${t.progress || 0}%`;
-      if (t.logs && t.logs.length) {
-        document.getElementById("trainLogs").textContent = t.logs.join("\n");
+      updateLogBox("trainLogs", t.logs || []);
+
+      // 输出 LoRA（仅变化时重绘）
+      const outs = data.outputs || [];
+      const outsSig = JSON.stringify(outs);
+      if (outsSig !== lastOutputsSig) {
+        lastOutputsSig = outsSig;
+        document.getElementById("outputList").innerHTML = outs.length ? outs.map(o => `
+          <div class="out-row">
+            <div>
+              <div style="font-weight:600; font-size:14px;">🎉 ${escapeHtml(o.name)}</div>
+              <div style="font-size:12px; color:var(--muted);">${escapeHtml(o.size_mb)} MB · ${escapeHtml(o.mtime)}</div>
+            </div>
+            <a class="btn btn-ok" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载到本地</a>
+          </div>
+        `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div>`;
       }
 
-      // 输出 LoRA
-      const outs = data.outputs || [];
-      document.getElementById("outputList").innerHTML = outs.length ? outs.map(o => `
-        <div class="out-row">
-          <div>
-            <div style="font-weight:600; font-size:14px;">🎉 ${o.name}</div>
-            <div style="font-size:12px; color:var(--muted);">${o.size_mb} MB · ${o.mtime}</div>
-          </div>
-          <a class="btn btn-ok" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载到本地</a>
-        </div>
-      `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div>`;
-
-      // 出图 LoRA 下拉列表
-      const sel = document.getElementById("genLoraSelect");
-      const prevVal = sel.value;
+      // 出图 LoRA 下拉列表（仅变化时重绘）
       const loras = data.loras || [];
-      const opts = [`<option value="">不使用 LoRA（纯底模生图）</option>`].concat(
-        loras.map(l => `<option value="${l.id}">[${l.tag}] ${l.name} (${l.size_mb} MB)</option>`)
-      );
-      if (sel.innerHTML !== opts.join("")) {
-        sel.innerHTML = opts.join("");
+      const lorasSig = JSON.stringify(loras);
+      if (lorasSig !== lastLorasSig) {
+        lastLorasSig = lorasSig;
+        const sel = document.getElementById("genLoraSelect");
+        const prevVal = sel.value;
+        sel.innerHTML = [`<option value="">不使用 LoRA（纯底模生图）</option>`].concat(
+          loras.map(l => `<option value="${escapeHtml(l.id)}">[${escapeHtml(l.tag)}] ${escapeHtml(l.name)} (${escapeHtml(l.size_mb)} MB)</option>`)
+        ).join("");
         if (prevVal) sel.value = prevVal;
       }
 
@@ -664,28 +805,32 @@
       document.getElementById("btnGen").disabled = gRunning;
       document.getElementById("btnStopGen").style.display = gRunning ? "inline-flex" : "none";
       document.getElementById("genMsg").textContent = g.message || "";
-      if (g.logs && g.logs.length) {
-        document.getElementById("genLogs").textContent = g.logs.join("\n");
-      }
+      updateLogBox("genLogs", g.logs || []);
 
-      // 出图画廊
+      // 出图画廊（仅变化时重绘，避免闪烁）
       const gImgs = data.gen_images || [];
-      document.getElementById("genGallery").innerHTML = gImgs.length ? gImgs.map(im => `
-        <div class="gal-item">
-          <a href="${im.url}" target="_blank"><img src="${im.url}" loading="lazy" /></a>
-          <div class="gal-foot">
-            <span>${im.mtime}</span>
-            <a class="btn btn-ok" style="padding:4px 10px;font-size:12px;" href="${im.download_url}">📥 下载</a>
+      const gSig = JSON.stringify(gImgs);
+      if (gSig !== lastGenGallerySig) {
+        lastGenGallerySig = gSig;
+        document.getElementById("genGallery").innerHTML = gImgs.length ? gImgs.map(im => `
+          <div class="gal-item">
+            <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${escapeHtml(im.name)}" /></a>
+            <div class="gal-foot">
+              <span>${escapeHtml(im.mtime)}</span>
+              <a class="btn btn-ok" style="padding:4px 10px;font-size:12px;" href="${escapeHtml(im.download_url)}">📥 下载</a>
+            </div>
           </div>
-        </div>
-      `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无生成图片，输入描述后点击「一键出图」吧！</div>`;
+        `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无生成图片，输入描述后点击「一键出图」吧！</div>`;
+      }
     } catch (e) {
       console.error(e);
+    } finally {
+      isRefreshing = false;
     }
   }
 
-  refreshStatus();
-  setInterval(refreshStatus, 2500);
+  refreshStatus(true);
+  setInterval(() => refreshStatus(false), 2500);
 </script>
 </body>
 </html>
