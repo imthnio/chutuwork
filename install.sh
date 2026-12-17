@@ -331,7 +331,7 @@ _sync_easy_ui_and_scripts() {
 
   mkdir -p "$repo_root/krea2_easy_ui" "$repo_root/krea2_easy_scripts"
   local file
-  for file in "$SCRIPT_DIR/webui/"*.py "$SCRIPT_DIR/webui/split.js" "$SCRIPT_DIR/webui/index.html"; do
+  for file in "$SCRIPT_DIR/webui/"*.py "$SCRIPT_DIR/webui/"*.js "$SCRIPT_DIR/webui/index.html"; do
     _install_file "$file" "$repo_root/krea2_easy_ui/$(basename "$file")" 644
   done
 

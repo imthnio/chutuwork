@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import atexit
 import base64
 import binascii
@@ -28,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel, Field
@@ -37,12 +38,14 @@ from starlette.responses import StreamingResponse
 
 if TYPE_CHECKING or __package__:
     from .check_files import complete
+    from .chunks import Manifest, Uploads, downloadable
     from .epoch_control import update_progress
     from .privacy import clear_private, inventory
     from .resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from .transfers import ModelTransfer
 else:
     from check_files import complete
+    from chunks import Manifest, Uploads, downloadable
     from epoch_control import update_progress
     from privacy import clear_private, inventory
     from resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
@@ -319,6 +322,7 @@ class AppState:
         self.closing = False
         self.files_lock = threading.Lock()
         self.uploads = 0
+        self.parts = Uploads(self.custom_loras_dir)
         self.epoch_flag: Path | None = None
         self.train_proc: subprocess.Popen | None = None
         self.download_proc: subprocess.Popen | None = None
@@ -815,12 +819,28 @@ class UploadLimit:
 def create_app(repo_root: Path) -> FastAPI:
     state = AppState(repo_root)
 
+    def sweep_parts():
+        with state.files_lock:
+            state.parts.expire()
+
+    async def expire_parts():
+        while True:
+            await asyncio.sleep(60)
+            await asyncio.to_thread(sweep_parts)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        cleanup = asyncio.create_task(expire_parts())
         atexit.register(state.cleanup_all)
         try:
             yield
         finally:
+            cleanup.cancel()
+            with suppress(asyncio.CancelledError):
+                await cleanup
+            with state.files_lock:
+                for token in list(state.parts.items):
+                    state.parts.discard(token)
             atexit.unregister(state.cleanup_all)
             state.cleanup_all()
 
@@ -841,6 +861,10 @@ def create_app(repo_root: Path) -> FastAPI:
             headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
         )
 
+    @app.get("/transfer-worker.js")
+    def transfer_script():
+        return FileResponse(UI_DIR / "transfer-worker.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
     @app.get("/split.js")
     def splitter_script():
         return FileResponse(UI_DIR / "split.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
@@ -848,7 +872,7 @@ def create_app(repo_root: Path) -> FastAPI:
     @app.get("/api/privacy/preview")
     def privacy_preview():
         with state.files_lock, state.lock:
-            if state.busy() or state.uploads or state.download_status["state"] == "running":
+            if state.busy() or state.uploads or state.parts.active() or state.download_status["state"] == "running":
                 raise HTTPException(409, "任务进行中，请结束后再清理")
             return JSONResponse(inventory(state)[2], headers={"Cache-Control": "no-store"})
 
@@ -857,9 +881,11 @@ def create_app(repo_root: Path) -> FastAPI:
         if payload.get("confirm") != "清除隐私":
             raise HTTPException(400, "请输入清除隐私以确认")
         with state.files_lock, state.lock:
-            if state.busy() or state.uploads or state.download_status["state"] == "running":
+            if state.busy() or state.uploads or state.parts.active() or state.download_status["state"] == "running":
                 raise HTTPException(409, "任务进行中，请结束后再清理")
-            return clear_private(state, payload.get("token", ""))
+            result = clear_private(state, payload.get("token", ""))
+            state.parts.items.clear()
+            return result
 
     @app.get("/api/status")
     def get_status(project: str = "my_krea2_lora") -> JSONResponse:
@@ -1057,6 +1083,82 @@ def create_app(repo_root: Path) -> FastAPI:
         state.run_worker("download", _worker)
         return JSONResponse({"ok": True})
 
+    def save_image(img_dir, raw_name, img_bytes, trigger, occupied):
+        ext = Path(raw_name).suffix.lower()
+        stem = Path(raw_name).stem
+        candidate = stem
+        serial = 1
+        while candidate.casefold() in occupied:
+            serial += 1
+            candidate = f"{stem}_{serial}"
+        target = safe_child_path(img_dir, candidate + ext)
+        atomic_write(target, img_bytes)
+        atomic_write(target.with_suffix(".txt"), trigger or "high quality photo")
+        occupied.add(candidate.casefold())
+        return target.name
+
+    @app.post("/api/uploads/begin")
+    def begin_upload(spec: Manifest):
+        spec.name = safe_filename(spec.name, fallback="")
+        image = spec.kind == "image"
+        if Path(spec.name).suffix.lower() not in (ALLOWED_IMG_EXTS if image else LORA_EXTS):
+            raise HTTPException(400, "不支持的文件格式")
+        if spec.size > (MAX_SINGLE_IMG_BYTES if image else MAX_LORA_BYTES):
+            raise HTTPException(413, "文件过大")
+        with state.files_lock:
+            if image and state.busy():
+                raise HTTPException(409, "请等待训练或生成结束后再上传图片")
+            if not image and safe_child_path(state.custom_loras_dir, spec.name).exists():
+                raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
+            item = state.parts.begin(spec)
+            return {"received": item.received}
+
+    @app.post("/api/uploads/{token}/part")
+    def upload_part(token: str, offset: int, data: bytes = Body(..., media_type="application/octet-stream")):
+        with state.files_lock:
+            item = state.parts.get(token)
+            if item.receipt is None:
+                item.append(offset, data)
+            return {"received": item.received}
+
+    @app.post("/api/uploads/{token}/finish")
+    def finish_upload(token: str):
+        with state.files_lock:
+            item = state.parts.get(token)
+            if item.receipt is not None:
+                return item.receipt
+            spec = item.spec
+            if item.received != spec.size or item.path.stat().st_size != spec.size:
+                raise HTTPException(409, "上传还未完成")
+            if spec.kind == "image":
+                if state.busy():
+                    raise HTTPException(409, "请等待训练或生成结束后再上传图片")
+                data = item.path.read_bytes()
+                if not valid_image(data, Path(spec.name).suffix.lower()):
+                    item.path.unlink()
+                    item.receipt = {"saved": 0, "reason": "图片损坏或格式不符"}
+                    return item.receipt
+                folder = state.project_img_dir(spec.project, create=True)
+                name = save_image(folder, spec.name, data, spec.trigger.strip(), {p.stem.casefold() for p in folder.iterdir()})
+                item.path.unlink()
+                item.receipt = {"saved": 1, "name": name}
+            else:
+                target = safe_child_path(state.custom_loras_dir, spec.name)
+                if not complete(item.path, 1024, target.name):
+                    raise HTTPException(400, "请上传完整的 safetensors 权重文件")
+                with state.lock:
+                    if target.exists():
+                        raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
+                    item.path.replace(target)
+                item.receipt = {"id": f"uploaded:{target.name}"}
+            return item.receipt
+
+    @app.delete("/api/uploads/{token}")
+    def cancel_upload(token: str):
+        with state.files_lock:
+            state.parts.discard(token)
+        return {"ok": True}
+
     @app.post("/api/upload_images")
     @state.idle_files
     def upload_images(payload: UploadPayload) -> JSONResponse:
@@ -1084,16 +1186,7 @@ def create_app(repo_root: Path) -> FastAPI:
             if not img_bytes or len(img_bytes) > MAX_SINGLE_IMG_BYTES or not valid_image(img_bytes, ext):
                 skipped += 1
                 continue
-            stem = Path(raw_name).stem
-            candidate = stem
-            serial = 1
-            while candidate.casefold() in occupied:
-                serial += 1
-                candidate = f"{stem}_{serial}"
-            target = safe_child_path(img_dir, candidate + ext)
-            atomic_write(target, img_bytes)
-            atomic_write(target.with_suffix(".txt"), trigger or "high quality photo")
-            occupied.add(candidate.casefold())
+            save_image(img_dir, raw_name, img_bytes, trigger, occupied)
             saved += 1
         return JSONResponse({
             "ok": True,
@@ -1431,14 +1524,14 @@ num_repeats = {plan["num_repeats"]}
         return state.stop("train")
 
     @app.get("/api/download_uploaded/{filename}")
-    def download_uploaded(filename: str):
+    def download_uploaded(filename: str, start: int | None = None, version: str = ""):
         path = existing_file(state.custom_loras_dir, filename, LORA_EXTS)
-        return FileResponse(path, filename=path.name, media_type="application/octet-stream")
+        return downloadable(path, start, version)
 
     @app.get("/api/download_lora/{filename}")
-    def download_lora(filename: str) -> FileResponse:
+    def download_lora(filename: str, start: int | None = None, version: str = ""):
         target = existing_file(state.output_dir, filename, LORA_EXTS)
-        return FileResponse(target, filename=target.name, media_type="application/octet-stream")
+        return downloadable(target, start, version)
 
     @app.delete("/api/outputs/{filename}")
     @state.idle_files
@@ -1680,9 +1773,9 @@ num_repeats = {plan["num_repeats"]}
         return FileResponse(target)
 
     @app.get("/api/download_gen_image/{filename}")
-    def download_gen_image(filename: str) -> FileResponse:
+    def download_gen_image(filename: str, start: int | None = None, version: str = ""):
         target = existing_file(state.gen_output_dir, filename, ALLOWED_IMG_EXTS)
-        return FileResponse(target, filename=target.name, media_type="application/octet-stream")
+        return downloadable(target, start, version)
 
     @app.delete("/api/gen_images/{filename}")
     @state.idle_files

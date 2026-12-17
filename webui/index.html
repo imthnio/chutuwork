@@ -986,7 +986,7 @@
   <details><summary>为什么暂时不能开始？</summary>点「训练前检查」查看原因。缺底模就在「运行环境」里补齐，Turbo 可以跳过。训练、生成和下载底模一次只能运行一项。显存不足可在进阶参数中把分辨率降到 768，批量大小设为 1。</details>
   <details><summary>怎么用成品？</summary>训练完成后在「图像生成」选择保存的模型，输入 sks_cat, sitting in a garden。固定随机种子后可以对比不同轮次的成品。若总是重复原图，试试较早保存的版本或降低 LoRA 强度。</details>
   <details><summary>公盘模型为什么比我的剩余空间还大？</summary>公盘是平台提供的共享存储。标为「公盘」的模型只在实例里建立链接，列表显示的是文件大小，不会从个人盘再扣一次。标为「个人盘」的文件占用你自己的空间。训练图、缓存、成品和生成图片仍需个人盘空间。可用内存包括估计能回收的文件缓存。</details>
-  <details><summary>传输时间怎么算？</summary>按最近的传输速度估算，网速波动时数字也会变化。图片按原文件大小统计。底模逐个下载，全部剩余时间还会计入后续缺失文件的估计大小。未收到总大小时只显示已传数据。上传和成品下载时请保持网页打开。</details>
+  <details><summary>传输时间怎么算？</summary>按最近的传输速度估算，网速波动时数字也会变化。图片按原文件大小统计。底模逐个下载，全部剩余时间还会计入后续缺失文件的估计大小。未收到总大小时只显示已传数据。可切换训练、生成和文件管理页面。上传按训练机确认收到的数据计算，传输时请勿刷新或关闭网页。</details>
 </dialog>
 <dialog id="question">
   <form method="dialog">
@@ -1153,8 +1153,9 @@
       setProgress(this.bar,pct);
       this.percent.textContent = pct === null ? (loaded ? "传输中" : "连接中") : pct + "%";
       const size = formatBytes(loaded) + (total ? " / " + formatBytes(total) : "");
-      const stalled = performance.now() - this.lastChange > 5000;
-      let status = stalled ? "等待数据，正在重新估算" : "正在估算剩余时间…";
+      const wait = Math.floor((performance.now() - this.lastChange) / 1000);
+      const stalled = wait >= 5;
+      let status = stalled ? "等待数据 "+wait+" 秒，正在重新估算" : "正在估算剩余时间…";
       if (!stalled && rate > 0) {
         status = formatBytes(rate) + "/s";
         if (total) {
@@ -1162,10 +1163,16 @@
           if (this.later) status += "（全部约 " + duration((total-loaded+this.later)/rate) + "）";
         } else status += " · 总大小未知";
       }
-      if (total && loaded >= total) status = "传输已结束，等待校验…";
-      this.info.textContent = size + " · " + (this.phase || status);
+      if (total && loaded >= total) status = "正在确认传输结果…";
+      if (this.phase) {
+        const elapsed = Math.floor((performance.now()-this.phaseTime)/1000);
+        status = this.phase + (elapsed>=3 ? "（"+elapsed+" 秒）" : "");
+      }
+      this.info.textContent = (this.upload ? "训练机已收到 " : "") + size + " · " + status;
       const eta = !stalled && rate > 0 && total > loaded ? " · 约剩 " + duration((total-loaded+(this.later || 0))/rate) : "";
-      this.compact = this.percent.textContent + eta;
+      if (total && loaded >= total) this.percent.textContent = this.phase ? "校验中" : "确认中";
+      if (this.retrying && this.phase) this.percent.textContent = "重试中";
+      this.compact = this.percent.textContent + (this.phase ? "" : eta);
       if (!byId("transfers").open) updateTransfers();
     }
     finish(message, failed=false) {
@@ -1176,7 +1183,11 @@
       this.info.textContent = message;
       this.close.hidden = false;
       updateTransfers();
-      if (!failed) setTimeout(() => this.remove(), 6500);
+      if (!failed) {
+        const dismiss = ()=>setTimeout(()=>this.remove(),6500);
+        if (document.hidden) document.addEventListener("visibilitychange",dismiss,{once:true});
+        else dismiss();
+      }
     }
     remove() { jobs.delete(this); this.el.remove(); updateTransfers(); }
   }
@@ -1198,46 +1209,44 @@
     }
   }
 
-  // XHR exposes upload progress as well as downloaded bytes. Image batches
-  // are sent as base64 JSON. Map wire progress to the original file sizes.
-  function transferRequest(url, job, body=null, offset=0, batchBytes=0, download=false) {
-    return new Promise((resolve,reject) => {
-      const xhr = new XMLHttpRequest();
-      const upload = body !== null && !download;
-      xhr.open(body!==null ? "POST" : "GET", url);
-      xhr.responseType = upload ? "json" : "blob";
-      if (upload) {
-        xhr.setRequestHeader("Content-Type", typeof body === "string" ? "application/json" : "application/octet-stream");
-        xhr.upload.onprogress = e => {
-          if (e.lengthComputable && e.total) job.report(offset + Math.round(batchBytes * e.loaded/e.total), job.total);
+  // Keep the worker alive even when its initiating tab or gallery row is hidden/replaced.
+  const activeTransfers = new Set();
+  window.addEventListener("beforeunload",e=>{
+    if (activeTransfers.size) { e.preventDefault(); e.returnValue=""; }
+  });
+  async function transferRequest(job, payload) {
+    job.upload = !!payload.files;
+    const worker = new Worker("/transfer-worker.js");
+    activeTransfers.add(worker);
+    try {
+      return await new Promise((resolve,reject)=>{
+        worker.onerror = ()=>reject(new Error("传输服务加载失败，请检查连接后重试"));
+        worker.onmessage = ({data})=>{
+          if (data.error) return reject(new Error(data.error));
+          if ("result" in data) return resolve(data.result);
+          if (data.title) job.name(data.title);
+          if (data.saved) job.saved=(job.saved||0)+data.saved;
+          if ("loaded" in data) job.report(data.loaded,data.total);
+          if (data.phase) {
+            job.phase=data.phase;
+            job.retrying=!!data.retrying;
+            job.phaseTime=performance.now();
+            job.paint();
+          }
         };
-        xhr.upload.onload = () => {
-          job.report(offset + batchBytes, job.total);
-          job.phase = "服务器正在保存并校验…";
-          job.paint();
-        };
-      } else {
-        if(body!==null) xhr.setRequestHeader("Content-Type","application/json");
-        xhr.onprogress = e => job.report(e.loaded, e.lengthComputable ? e.total : 0);
-      }
-      xhr.onload = async () => {
-        if (xhr.status >= 200 && xhr.status < 300 && xhr.response) return resolve(xhr.response);
-        let detail = xhr.response?.detail;
-        if (!upload) {
-          try { detail = JSON.parse(await xhr.response.text()).detail; } catch {}
-        }
-        reject(new Error(typeof detail === "string" ? detail : "传输失败，请检查大小和格式（" + xhr.status + "）"));
-      };
-      xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new Error("连接中断，请检查网络后重试"));
-      xhr.send(body);
-    });
+        worker.postMessage(payload);
+      });
+    } finally {
+      activeTransfers.delete(worker);
+      worker.terminate();
+    }
   }
 
   async function downloadFile(button, body=null) {
     const job = new Transfer("下载 · " + button.download);
     button.setAttribute("aria-busy","true");
     try {
-      const blob = await transferRequest(button.href, job, body,0,0,true);
+      const blob = await transferRequest(job,{url:button.href,body});
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = button.download;
@@ -1262,26 +1271,19 @@
     const hint = byId("imgUploadMsg");
     if (!files.length) { hint.textContent = "请选择格式正确且每张不超过 30 MB 的图片。"; return; }
     const {project, trigger_word} = collectTrainPayload();
-    const size = group => group.reduce((sum,f) => sum + f.size, 0);
-    const job = new Transfer("上传训练图片", size(files));
+    const job = new Transfer("上传训练图片",files.reduce((sum,f)=>sum+f.size,0));
     uploading = true;
     byId("dropzone").disabled = byId("projectName").disabled = true;
     overview();
-    let saved = 0, offset = 0;
+
     try {
-      for (let i=0; i<files.length; i+=3) {
-        const group = files.slice(i,i+3);
-        job.name("上传图片 · " + (i+1) + (group.length > 1 ? "–" + (i+group.length) : "") + " / " + files.length);
-        hint.textContent = "正在上传到「" + project + "」，请保持页面打开。";
-        const body = JSON.stringify({project,trigger_word,files:await Promise.all(group.map(readFileAsDataUrl))});
-        const data = await transferRequest("/api/upload_images",job,body,offset,size(group));
-        saved += data.saved;
-        offset += size(group);
-      }
+      hint.textContent = "正在上传到「" + project + "」，可切换页面，请勿刷新或关闭训练台。";
+      await transferRequest(job,{files,meta:{kind:"image",project,trigger:trigger_word}});
+      const saved = job.saved || 0;
       hint.textContent = "已保存 " + saved + " 张" + (saved === all.length ? "，同名图片会自动编号。" : "，跳过 " + (all.length-saved) + " 张，请检查格式、大小或文件是否损坏。");
       job.finish(hint.textContent, saved !== all.length);
     } catch (e) {
-      hint.textContent = "已确认保存 " + saved + " 张。" + e.message + "。重试前请核对图片列表，避免重复。";
+      hint.textContent = "已确认保存 " + (job.saved||0) + " 张。" + e.message + "。重试前请核对图片列表，避免重复。";
       job.finish(hint.textContent,true);
     } finally {
       uploading = false;
@@ -1305,9 +1307,9 @@
     const job = new Transfer("上传 · " + file.name,file.size);
     uploadingLora = byId("uploadLora").disabled = true;
     overview();
-    msg.textContent = "上传中，请保持页面打开。";
+    msg.textContent = "上传中，可切换页面，请勿刷新或关闭训练台。";
     try {
-      const data = await transferRequest("/api/upload_lora?filename=" + encodeURIComponent(file.name),job,file,0,file.size);
+      const data = await transferRequest(job,{files:[file],meta:{kind:"lora"}});
       job.finish("已保存 " + formatBytes(file.size));
       await refreshStatus(true);
       addAdapter("character",data.id);
@@ -1813,15 +1815,6 @@
   dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
   dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("drag"); handleFiles(e.dataTransfer.files); });
 
-  function readFileAsDataUrl(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve({ name: file.name, data_url: reader.result });
-      reader.onerror = () => reject(new Error(`读取 ${file.name} 失败`));
-      reader.readAsDataURL(file);
-    });
-  }
-
   async function applyTriggerAll() {
     if (!document.getElementById("triggerWord").value.trim()) return showToast("请先填写触发词");
     const overwrite = document.getElementById("overwriteCaptions").checked;
@@ -2301,7 +2294,7 @@
   }
 
   async function refreshStatus(force=false) {
-    if (!force && (isRefreshing || document.hidden)) return;
+    if (!force && (isRefreshing || (document.hidden && !modelJob))) return;
     const id = ++refreshId;
     isRefreshing = true;
     try {
