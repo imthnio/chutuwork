@@ -157,6 +157,10 @@ class SaveConfigPayload(BaseModel):
     config: dict[str, Any]
 
 
+class BatchDeletePayload(BaseModel):
+    filenames: list[str]
+
+
 class GeneratePayload(BaseModel):
     prompt: str
     negative_prompt: str = ""
@@ -1099,6 +1103,26 @@ num_repeats = {plan["num_repeats"]}
             raise HTTPException(status_code=404, detail="文件不存在")
         return FileResponse(target, filename=target.name, media_type="application/octet-stream")
 
+    @app.delete("/api/outputs/{filename}")
+    def delete_output_lora(filename: str) -> JSONResponse:
+        target = safe_child_path(state.output_dir, filename)
+        if target.is_file():
+            target.unlink()
+        return JSONResponse({"ok": True, "deleted": 1})
+
+    @app.post("/api/outputs/batch_delete")
+    def batch_delete_output_loras(payload: BatchDeletePayload) -> JSONResponse:
+        deleted = 0
+        for name in payload.filenames:
+            try:
+                target = safe_child_path(state.output_dir, name)
+            except HTTPException:
+                continue
+            if target.is_file():
+                target.unlink()
+                deleted += 1
+        return JSONResponse({"ok": True, "deleted": deleted})
+
     @app.post("/api/upload_lora")
     async def upload_lora(request: Request, filename: str = "custom_lora.safetensors") -> JSONResponse:
         safe_name = safe_filename(filename, fallback="custom_lora.safetensors")
@@ -1306,6 +1330,26 @@ num_repeats = {plan["num_repeats"]}
         if not target.is_file():
             raise HTTPException(status_code=404, detail="图片不存在")
         return FileResponse(target, filename=target.name, media_type="application/octet-stream")
+
+    @app.delete("/api/gen_images/{filename}")
+    def delete_gen_image(filename: str) -> JSONResponse:
+        target = safe_child_path(state.gen_output_dir, filename)
+        if target.is_file():
+            target.unlink()
+        return JSONResponse({"ok": True, "deleted": 1})
+
+    @app.post("/api/gen_images/batch_delete")
+    def batch_delete_gen_images(payload: BatchDeletePayload) -> JSONResponse:
+        deleted = 0
+        for name in payload.filenames:
+            try:
+                target = safe_child_path(state.gen_output_dir, name)
+            except HTTPException:
+                continue
+            if target.is_file():
+                target.unlink()
+                deleted += 1
+        return JSONResponse({"ok": True, "deleted": deleted})
 
     return app
 
