@@ -672,7 +672,7 @@ num_repeats = {preset["num_repeats"]}
                         "--save_every_n_epochs", str(max(1, epochs // 4)),
                         "--output_dir", str(state.output_dir),
                         "--output_name", proj,
-                        *(["--fp8_base", "--fp8_scaled"] if use_fp8 else []),
+                        *(["--fp8_base", "--fp8_scaled"] if (use_fp8 or "fp8" in Path(dit_path).name.lower()) else []),
                         *(["--blocks_to_swap", str(blocks_to_swap)] if blocks_to_swap > 0 else []),
                     ],
                 ),
@@ -898,7 +898,6 @@ num_repeats = {preset["num_repeats"]}
             cmd = [
                 str(state.musubi_python),
                 str(gen_script),
-                prompt,
                 "--dit", dit_path,
                 "--vae", models["vae"]["path"],
                 "--text_encoder", models["text_encoder"]["path"],
@@ -913,7 +912,7 @@ num_repeats = {preset["num_repeats"]}
                 cmd.extend(["--negative_prompt", payload.negative_prompt.strip()])
             if payload.seed is not None:
                 cmd.extend(["--seed", str(payload.seed)])
-            if low_vram or "fp8" in Path(dit_path).name:
+            if low_vram or "fp8" in Path(dit_path).name.lower():
                 cmd.append("--fp8_scaled")
             if low_vram:
                 cmd.extend(["--blocks_to_swap", "12", "--text_encoder_cpu"])
@@ -921,6 +920,7 @@ num_repeats = {preset["num_repeats"]}
             lora_path = state.resolve_lora_path(payload.lora_id)
             if lora_path:
                 cmd.extend(["--lora_weight", str(lora_path), "--lora_multiplier", str(lora_strength)])
+            cmd.extend(["--", prompt])
         except Exception:
             with state.lock:
                 state.gen_status["state"] = "idle"

@@ -162,6 +162,53 @@ _json_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
+# 工具函数：从已有硬件报告中读取指定字段，避免快速更新时覆盖网络区域配置
+_read_hw_field() {
+  local hw_file="$1"
+  local key="$2"
+  local fallback="$3"
+  if [[ -f "$hw_file" ]]; then
+    local v
+    v=$(sed -n "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$hw_file" | head -n1 || true)
+    if [[ -n "$v" ]]; then
+      echo "$v"
+      return 0
+    fi
+  fi
+  echo "$fallback"
+}
+
+# 工具函数：自动软链接 AutoDL 公共模型库中的 Krea 2 模型（零磁盘占用，不覆盖已有文件）
+_try_link_autodl_krea2_models() {
+  local target_dir="$1"
+  local autodl_krea="/.autodl-model/data/krea"
+  [[ -d "$autodl_krea" ]] || return 0
+  mkdir -p "$target_dir/qwen3-vl-tokenizer"
+  local raw_dir="$autodl_krea/Krea-2-Raw"
+  local turbo_dir="$autodl_krea/Krea-2-Turbo"
+  local linked=0
+  if [[ -d "$raw_dir" ]]; then
+    [[ -f "$raw_dir/raw.safetensors" && ! -e "$target_dir/krea2_raw_bf16.safetensors" ]] && ln -sfn "$raw_dir/raw.safetensors" "$target_dir/krea2_raw_bf16.safetensors" && linked=$((linked + 1))
+    [[ -f "$raw_dir/text_encoder/model.safetensors" && ! -e "$target_dir/qwen3_vl_4b.safetensors" ]] && ln -sfn "$raw_dir/text_encoder/model.safetensors" "$target_dir/qwen3_vl_4b.safetensors" && linked=$((linked + 1))
+    [[ -f "$raw_dir/vae/diffusion_pytorch_model.safetensors" && ! -e "$target_dir/qwen_image_vae.safetensors" ]] && ln -sfn "$raw_dir/vae/diffusion_pytorch_model.safetensors" "$target_dir/qwen_image_vae.safetensors" && linked=$((linked + 1))
+    if [[ -d "$raw_dir/tokenizer" ]]; then
+      for tf in "$raw_dir/tokenizer/"*; do
+        if [[ -f "$tf" && ! -e "$target_dir/qwen3-vl-tokenizer/$(basename "$tf")" ]]; then
+          ln -sfn "$tf" "$target_dir/qwen3-vl-tokenizer/$(basename "$tf")"
+          linked=$((linked + 1))
+        fi
+      done
+    fi
+  fi
+  if [[ -d "$turbo_dir" && -f "$turbo_dir/turbo.safetensors" && ! -e "$target_dir/krea2_turbo_bf16.safetensors" ]]; then
+    ln -sfn "$turbo_dir/turbo.safetensors" "$target_dir/krea2_turbo_bf16.safetensors"
+    linked=$((linked + 1))
+  fi
+  if [[ "$linked" -gt 0 ]]; then
+    echo "  - 已自动秒级软链接 AutoDL 公共 Krea 2 模型 (${linked} 项，0 字节本地占用)"
+  fi
+}
+
 # 工具函数：同步小白 WebUI 与脚本文件（覆盖更新，清理已移除的旧代码文件，绝不碰用户数据）
 _sync_easy_ui_and_scripts() {
   local repo_root="$1"
@@ -303,6 +350,8 @@ if [[ "$IS_INSTALLED" == "1" ]]; then
 
   # 刷新硬件配置报告（保留已有的网络区域配置）
   mkdir -p "$REPO_ROOT/config"
+  PREV_NET_REGION=$(_read_hw_field "$REPO_ROOT/config/krea2_hardware.json" "net_region" "${NET_REGION:-global}")
+  PREV_MODEL_HUB=$(_read_hw_field "$REPO_ROOT/config/krea2_hardware.json" "model_hub" "${MODEL_HUB:-huggingface}")
   cat > "$REPO_ROOT/config/krea2_hardware.json" <<EOF
 {
   "gpu_name": "$(_json_escape "$GPU_NAME")",
@@ -317,10 +366,12 @@ if [[ "$IS_INSTALLED" == "1" ]]; then
   "data_dir": "$(_json_escape "$DATA_DIR")",
   "models_dir": "$(_json_escape "${REPO_ROOT}/sd-models/krea2")",
   "disk_free_gb": ${DISK_FREE_GB},
-  "net_region": "${NET_REGION:-global}",
-  "model_hub": "${MODEL_HUB:-huggingface}"
+  "net_region": "${PREV_NET_REGION}",
+  "model_hub": "${PREV_MODEL_HUB}"
 }
 EOF
+
+  _try_link_autodl_krea2_models "$MODELS_ROOT/krea2"
 
   # 可选：更新上游 lora-scripts-next
   if [[ "$UPDATE_UPSTREAM" == "1" ]]; then
@@ -457,6 +508,7 @@ if [[ "$MODELS_ROOT" != "$REPO_ROOT/sd-models" ]]; then
   fi
   ln -sfn "$MODELS_ROOT" "$REPO_ROOT/sd-models"
 fi
+_try_link_autodl_krea2_models "$MODELS_ROOT/krea2"
 
 echo "[5/6] 正在配置双 Python 环境 (lora-next + musubi_tuner/.venv)..."
 # 5.1 WebUI 环境: lora-next (Python 3.11)
@@ -468,7 +520,7 @@ conda activate lora-next
 set -u
 
 pip install -U pip uv -i "$PIP_INDEX_URL"
-uv pip install --python "$(which python)" torch==2.8.0 torchvision torchaudio \
+uv pip install --python "$(which python)" --index-strategy unsafe-best-match torch==2.8.0 torchvision torchaudio \
   --index-url "$PYTORCH_INDEX_URL" \
   --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
   --extra-index-url "$PIP_INDEX_URL"
@@ -480,6 +532,7 @@ uv pip install --python "$(which python)" fastapi uvicorn pydantic --index-url "
 MUSUBI_COMMIT="e0cbd8f3dfe38365b10f8bc790b980f8894e8ba1"
 mkdir -p "$REPO_ROOT/extensions"
 if [[ ! -d "$MUSUBI_DIR/.git" && ! -f "$MUSUBI_DIR/pyproject.toml" ]]; then
+  rm -rf "$MUSUBI_DIR"
   fast_git_clone "https://github.com/kohya-ss/musubi-tuner.git" "$MUSUBI_DIR"
   git -C "$MUSUBI_DIR" checkout "$MUSUBI_COMMIT" || echo "  - 提示: 保留 musubi-tuner 当前分支"
 fi
@@ -489,12 +542,12 @@ if [[ ! -d ".venv" ]]; then
   uv venv .venv --python 3.11
 fi
 
-if ! uv pip install --python "$MUSUBI_PY" torch==2.11.0 torchvision torchaudio \
+if ! uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match torch==2.11.0 torchvision torchaudio \
   --index-url "$PYTORCH_INDEX_URL" \
   --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
   --extra-index-url "$PIP_INDEX_URL"; then
   echo "  - 回退安装兼容当前 CUDA 的最新 PyTorch..."
-  uv pip install --python "$MUSUBI_PY" torch torchvision torchaudio \
+  uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match torch torchvision torchaudio \
     --index-url "$PYTORCH_INDEX_URL" \
     --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
     --extra-index-url "$PIP_INDEX_URL"

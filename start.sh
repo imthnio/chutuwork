@@ -58,6 +58,12 @@ MONITOR_PORT="${TRAIN_MONITOR_PORT:-6008}"
 export OMP_NUM_THREADS=1
 export HF_HOME="${REPO_ROOT}/huggingface"
 export PYTHONUTF8=1
+if [[ -z "${HF_ENDPOINT:-}" && -f "$REPO_ROOT/config/download-sources.local.json" ]]; then
+  DETECTED_HF_EP=$(sed -n 's/.*"hf_endpoint"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/config/download-sources.local.json" | head -n1 || true)
+  if [[ -n "$DETECTED_HF_EP" ]]; then
+    export HF_ENDPOINT="$DETECTED_HF_EP"
+  fi
+fi
 export EASY_UI_PORT="$EASY_PORT"
 export PRO_UI_PORT="$PRO_PORT"
 export MIKAZUKI_PORT="$PRO_PORT"
