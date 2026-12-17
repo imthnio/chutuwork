@@ -3,407 +3,1180 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Krea 2 LoRA 小白一键训练台</title>
+  <title>Krea 2 LoRA 训练工作台</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --card-2: #263348;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --primary: #6366f1;
-      --primary-hover: #4f46e5;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --err: #ef4444;
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e5e9f2;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --muted: #64748b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+      --ok: #16a34a;
+      --ok-soft: #f0fdf4;
+      --ok-border: #bbf7d0;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --warn-border: #fde68a;
+      --err: #dc2626;
+      --err-soft: #fef2f2;
+      --err-border: #fecaca;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
     }
     * { box-sizing: border-box; }
+    html, body { height: 100%; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.55;
+      font-size: 14px;
     }
-    .wrap { max-width: 1020px; margin: 0 auto; padding: 20px 16px 60px; }
-    header {
-      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
-      margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+
+    /* 整体三栏布局 */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
     }
-    h1 { font-size: 22px; margin: 0; display: flex; align-items: center; gap: 8px; }
-    .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .badge {
-      font-size: 12px; padding: 4px 10px; border-radius: 999px;
-      background: var(--card); border: 1px solid var(--border); color: var(--text);
+
+    /* 左侧导航栏 */
+    .sidebar {
+      width: 216px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
     }
-    .badge.ok { border-color: rgba(34,197,94,.45); color: #86efac; }
-    .badge.warn { border-color: rgba(245,158,11,.45); color: #fcd34d; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: #fff;
+      font-weight: 800;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+    }
+    .brand-title { font-weight: 700; font-size: 15px; line-height: 1.2; }
+    .brand-ver { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .nav-list { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: .15s ease;
+    }
+    .nav-item:hover { background: var(--surface-soft); color: var(--text); }
+    .nav-item.active {
+      background: var(--primary-soft);
+      color: var(--primary-hover);
+      font-weight: 600;
+    }
+    .nav-pill {
+      margin-left: auto;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: var(--text-secondary);
+    }
+    .nav-item.active .nav-pill {
+      background: var(--primary-border);
+      color: var(--primary-hover);
+    }
+
+    .sidebar-foot {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .status-chip {
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .status-chip.ok { background: var(--ok-soft); border-color: var(--ok-border); color: var(--ok); }
+    .status-chip.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn); }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: currentColor;
+    }
+    .side-link {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--muted); text-decoration: none;
+      padding: 6px 8px; border-radius: 8px;
+    }
+    .side-link:hover { background: var(--surface-soft); color: var(--text); }
+
+    /* 主工作区 */
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      padding: 22px 26px 60px;
+      display: flex;
+      gap: 22px;
+      align-items: flex-start;
+    }
+    .center-col {
+      flex: 1;
+      min-width: 0;
+      max-width: 920px;
+    }
+    .right-col {
+      width: 320px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 18px;
+    }
+
+    .page-head { margin-bottom: 18px; }
+    .page-head h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+    .page-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+
+    /* 卡片 */
     .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 14px; padding: 18px 20px; margin-bottom: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-sm);
     }
-    .card-title {
-      font-size: 16px; font-weight: 700; margin: 0 0 12px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #f1f5f9;
     }
-    .step-num {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 24px; height: 24px; border-radius: 50%; background: var(--primary);
-      font-size: 13px; margin-right: 8px;
+    .card-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .card-count { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+    /* 表单项与小白说明 */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px dashed #eef2f7;
     }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
-    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
-    input[type="text"], input[type="number"], select {
-      width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); font-size: 14px; outline: none;
+    .field-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .field-info { flex: 1; min-width: 0; }
+    .field-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 2px;
     }
-    input:focus, select:focus { border-color: var(--primary); }
+    .field-key {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      background: #f1f5f9;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .field-tip {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .field-ctrl { width: 210px; flex-shrink: 0; }
+
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    }
+    textarea { resize: vertical; min-height: 86px; }
+    input[readonly] { background: var(--surface-soft); color: var(--text-secondary); }
+
+    /* 开关 */
+    .switch {
+      position: relative; display: inline-block; width: 42px; height: 24px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0;
+      background: #cbd5e1; border-radius: 999px; transition: .2s;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px;
+      background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.2);
+    }
+    .switch input:checked + .slider { background: var(--primary); }
+    .switch input:checked + .slider:before { transform: translateX(18px); }
+
+    /* 分段选择（如 LoRA / 全量微调） */
+    .seg-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .seg-btn {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: #fff;
+      color: var(--primary-hover);
+      box-shadow: var(--shadow-sm);
+    }
+    .seg-btn:disabled { cursor: not-allowed; opacity: .55; }
+
+    /* 预设卡片 */
+    .preset-card {
+      background: var(--surface-soft);
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 12px 13px;
+      cursor: pointer;
+      transition: .15s ease;
+    }
+    .preset-card:hover { border-color: var(--primary-border); background: #fff; }
+    .preset-card.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .preset-card h4 { margin: 0 0 3px; font-size: 14px; color: var(--text); }
+    .preset-card p { margin: 0; font-size: 12px; color: var(--muted); }
+
+    /* 按钮 */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 9px 16px; border-radius: 9px; border: 1px solid transparent;
-      font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none;
-      transition: .15s ease;
+      padding: 8px 14px; border-radius: 9px; border: 1px solid transparent;
+      font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+      transition: .15s ease; background: #fff; color: var(--text);
     }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-hover); }
-    .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
-    .btn-ghost { background: var(--card-2); color: var(--text); border-color: var(--border); }
-    .btn-ghost:hover { border-color: var(--muted); }
-    .btn-danger { background: rgba(239,68,68,.18); color: #fca5a5; border-color: rgba(239,68,68,.4); }
-    .btn-ok { background: rgba(34,197,94,.18); color: #86efac; border-color: rgba(34,197,94,.4); }
-    .btn-lg { padding: 13px 24px; font-size: 16px; width: 100%; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary-hover); border-color: var(--primary-border); }
+    .btn-soft:hover:not(:disabled) { background: #dbeafe; }
+    .btn-outline { background: #fff; color: var(--text-secondary); border-color: var(--border-strong); }
+    .btn-outline:hover:not(:disabled) { border-color: var(--primary); color: var(--primary-hover); }
+    .btn-danger { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+    .btn-danger:hover:not(:disabled) { background: #fecaca; }
+    .btn-ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .btn-lg { padding: 11px 16px; font-size: 14px; width: 100%; border-radius: 10px; }
 
+    /* 右侧 TOML 预览面板 */
+    .toml-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: #334155;
+      height: 290px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin: 12px 0;
+    }
+    .tool-btn {
+      padding: 7px 6px;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: .15s;
+    }
+    .tool-btn:hover { background: #fff; border-color: var(--primary); color: var(--primary-hover); }
+
+    .action-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    /* 校验结果列表 */
+    .check-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .check-item {
+      font-size: 12px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .check-item.ok { background: var(--ok-soft); border-color: var(--ok-border); color: #166534; }
+    .check-item.warn { background: var(--warn-soft); border-color: var(--warn-border); color: #92400e; }
+    .check-item.error { background: var(--err-soft); border-color: var(--err-border); color: #991b1b; }
+
+    /* 模型列表 */
+    .model-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 0; border-bottom: 1px dashed #eef2f7; font-size: 13px;
+    }
+    .model-row:last-child { border-bottom: none; }
+    .tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; padding: 2px 8px; border-radius: 999px; font-weight: 500;
+    }
+    .tag-ok { background: var(--ok-soft); color: var(--ok); }
+    .tag-warn { background: var(--warn-soft); color: var(--warn); }
+
+    /* 上传与图片网格 */
     .dropzone {
-      margin-top: 12px; border: 2px dashed var(--border); border-radius: 12px;
-      padding: 26px 16px; text-align: center; cursor: pointer; background: rgba(15,23,42,.45);
+      margin-top: 12px;
+      border: 2px dashed var(--border-strong);
+      border-radius: 12px;
+      padding: 26px 16px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--surface-soft);
       transition: .15s ease;
     }
-    .dropzone:hover, .dropzone.drag { border-color: var(--primary); background: rgba(99,102,241,.08); }
+    .dropzone:hover, .dropzone.drag {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
     .thumb-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 10px; margin-top: 14px; max-height: 360px; overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+      max-height: 440px;
+      overflow-y: auto;
     }
     .thumb {
-      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
-      overflow: hidden; position: relative;
+      background: #fff; border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; position: relative; box-shadow: var(--shadow-sm);
     }
-    .thumb img { width: 100%; height: 120px; object-fit: cover; display: block; }
+    .thumb img { width: 100%; height: 122px; object-fit: cover; display: block; }
     .thumb input {
-      width: 100%; border: none; border-top: 1px solid var(--border);
-      background: transparent; color: var(--text); padding: 6px 8px; font-size: 12px;
+      width: 100%; border: none; border-top: 1px solid var(--border); border-radius: 0;
+      padding: 6px 8px; font-size: 12px;
     }
     .thumb .del {
       position: absolute; top: 5px; right: 5px; width: 22px; height: 22px;
-      border-radius: 50%; border: none; background: rgba(0,0,0,.7); color: #fff;
+      border-radius: 50%; border: none; background: rgba(15,23,42,.65); color: #fff;
       cursor: pointer; font-size: 12px;
     }
 
-    .preset-card {
-      background: var(--bg); border: 2px solid var(--border); border-radius: 12px;
-      padding: 14px; cursor: pointer; transition: .15s ease;
-    }
-    .preset-card.active { border-color: var(--primary); background: rgba(99,102,241,.12); }
-    .preset-card h3 { margin: 0 0 4px; font-size: 15px; }
-    .preset-card p { margin: 0; font-size: 12px; color: var(--muted); }
-
+    /* 进度条与日志 */
     .progress-bar {
-      width: 100%; height: 12px; background: var(--bg); border-radius: 999px;
-      overflow: hidden; border: 1px solid var(--border); margin: 10px 0;
+      width: 100%; height: 10px; background: #e2e8f0; border-radius: 999px;
+      overflow: hidden; margin: 8px 0;
     }
     .progress-fill {
-      height: 100%; width: 0%; background: linear-gradient(90deg, #6366f1, #22c55e);
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #16a34a);
       transition: width .3s ease;
     }
     .log-box {
-      background: #090d16; border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px 12px; font-family: ui-monospace, monospace; font-size: 12px;
-      color: #cbd5e1; max-height: 200px; overflow-y: auto; white-space: pre-wrap;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #334155;
+      max-height: 240px;
+      overflow-y: auto;
+      white-space: pre-wrap;
     }
-    .model-row {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 13px;
-    }
-    .model-row:last-child { border-bottom: none; }
+
     .out-row {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);
+      padding: 10px 12px; background: var(--surface-soft); border: 1px solid var(--border);
       border-radius: 10px; margin-top: 8px;
     }
-    details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
-    .tabs { display: flex; gap: 10px; margin-bottom: 16px; }
-    .tab-btn {
-      flex: 1; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border);
-      background: var(--card); color: var(--muted); font-size: 15px; font-weight: 700;
-      cursor: pointer; transition: .15s ease;
-    }
-    .tab-btn.active {
-      background: var(--primary); color: #fff; border-color: var(--primary);
-    }
-    textarea {
-      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); font-size: 14px; outline: none;
-      resize: vertical; min-height: 84px; font-family: inherit;
-    }
-    textarea:focus { border-color: var(--primary); }
+
     .pill {
       display: inline-block; font-size: 12px; padding: 4px 10px; border-radius: 999px;
-      background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+      background: var(--surface-soft); border: 1px solid var(--border); color: var(--text-secondary);
       cursor: pointer; margin: 6px 6px 0 0;
     }
-    .pill:hover { border-color: var(--primary); color: var(--text); }
+    .pill:hover { border-color: var(--primary); color: var(--primary-hover); background: var(--primary-soft); }
+
     .gallery {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
       gap: 12px; margin-top: 12px;
     }
     .gal-item {
-      background: var(--bg); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+      background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+      box-shadow: var(--shadow-sm);
     }
-    .gal-item img { width: 100%; height: 240px; object-fit: cover; display: block; cursor: pointer; }
+    .gal-item img { width: 100%; height: 220px; object-fit: cover; display: block; cursor: pointer; }
     .gal-foot {
       display: flex; align-items: center; justify-content: space-between;
       padding: 8px 10px; font-size: 12px; color: var(--muted);
     }
-    .upload-hint { font-size: 12px; color: #fcd34d; margin-top: 8px; min-height: 18px; }
+
+    details summary {
+      cursor: pointer; font-weight: 600; font-size: 14px; color: var(--text);
+      list-style: none; display: flex; align-items: center; justify-content: space-between;
+    }
+    details summary::-webkit-details-marker { display: none; }
+
+    /* 轻量弹窗 */
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-mask.show { display: flex; }
+    .modal-box {
+      background: #fff; border-radius: 14px; border: 1px solid var(--border);
+      width: 100%; max-width: 520px; max-height: 80vh; overflow-y: auto;
+      padding: 20px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+    }
+
+    .toast {
+      position: fixed; bottom: 22px; right: 22px; background: #0f172a; color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; z-index: 200;
+      opacity: 0; transform: translateY(10px); transition: .2s ease; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 1120px) {
+      .main-area { flex-direction: column; }
+      .right-col { width: 100%; position: static; }
+    }
+    @media (max-width: 780px) {
+      .app-shell { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .field-row { flex-direction: column; align-items: stretch; }
+      .field-ctrl { width: 100%; }
+    }
   </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>✨ Krea 2 LoRA 小白一键训练台</h1>
-      <div class="sub">无需懂代码与复杂参数 · 上传图片 → 选类型 → 一键训练并下载 LoRA <span id="verBadge" style="margin-left:6px; opacity:.75;"></span></div>
-    </div>
-    <div class="badges">
-      <span id="gpuBadge" class="badge">正在检测显卡...</span>
-      <span id="modelBadge" class="badge warn">模型检查中...</span>
-      <a id="proLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" style="padding:5px 12px;font-size:12px;">🔧 专业版 (6007)</a>
-    </div>
-  </header>
-
-  <!-- 模型准备卡片 -->
-  <section class="card" id="modelCard">
-    <div class="card-title">
-      <span>📦 环境与 Krea 2 底模准备</span>
-      <button class="btn btn-primary" id="btnDownloadModels" onclick="startDownloadModels()">⚡ 一键极速下载缺失模型</button>
-    </div>
-    <div id="modelList"></div>
-    <div id="dlBox" style="display:none; margin-top:10px;">
-      <div style="font-size:13px; color:#fcd34d; margin-bottom:6px;" id="dlMsg">准备下载...</div>
-      <div class="log-box" id="dlLogs"></div>
-    </div>
-  </section>
-
-  <!-- 模式切换栏 -->
-  <div class="tabs">
-    <button class="tab-btn active" id="tabBtnTrain" onclick="switchTab('train')">🔥 训练 LoRA（三步小白模式）</button>
-    <button class="tab-btn" id="tabBtnGen" onclick="switchTab('gen')">🎨 一键出图（生图 + 上传 LoRA）</button>
-  </div>
-
-  <div id="paneTrain">
-
-  <!-- 第 1 步：上传图片 -->
-  <section class="card">
-    <div class="card-title">
-      <span><span class="step-num">1</span>上传训练图片 &amp; 设置触发词</span>
-      <span id="imgCount" style="font-size:13px; color:var(--muted);">已上传 0 张</span>
-    </div>
-    <div class="grid-2">
+<div class="app-shell">
+  <!-- 左侧导航栏 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">K2</div>
       <div>
-        <label>给你的 LoRA 起个名字（英文/数字，例如 my_role）</label>
-        <input type="text" id="projectName" value="my_krea2_lora" onchange="refreshStatus(true)" />
-      </div>
-      <div>
-        <label>触发词（生图时用来唤醒这个 LoRA，例如 sks_girl）</label>
-        <div style="display:flex; gap:8px;">
-          <input type="text" id="triggerWord" placeholder="例如 sks_style" value="sks_krea" />
-          <button class="btn btn-ghost" onclick="applyTriggerAll()" title="把触发词自动写入所有图片描述">🏷️ 批量打标</button>
-        </div>
+        <div class="brand-title">Krea 2 Studio</div>
+        <div class="brand-ver" id="verBadge">小白训练工作台</div>
       </div>
     </div>
 
-    <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
-      <div style="font-size:15px; font-weight:600;">📁 点击选择图片，或直接把图片拖到这里</div>
-      <div style="font-size:12px; color:var(--muted); margin-top:4px;">支持 PNG / JPG / WEBP，建议准备 10~30 张清晰无水印图片</div>
-      <input type="file" id="fileInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files); this.value='';" />
+    <nav class="nav-list">
+      <button class="nav-item active" id="navTrain" onclick="switchTab('train')">
+        <span>🎛️</span><span>训练配置</span>
+      </button>
+      <button class="nav-item" id="navDataset" onclick="switchTab('dataset')">
+        <span>📁</span><span>数据集与打标</span>
+        <span class="nav-pill" id="navImgCount">0</span>
+      </button>
+      <button class="nav-item" id="navGen" onclick="switchTab('gen')">
+        <span>🎨</span><span>一键出图</span>
+      </button>
+      <button class="nav-item" id="navTasks" onclick="switchTab('tasks')">
+        <span>📊</span><span>任务与成品</span>
+        <span class="nav-pill" id="navOutCount">0</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div id="gpuBadge" class="status-chip"><span class="dot"></span>检测显卡中...</div>
+      <div id="modelBadge" class="status-chip warn"><span class="dot"></span>检查模型中...</div>
+      <a id="proLink" href="#" target="_blank" rel="noopener noreferrer" class="side-link">
+        <span>🔧 Next Trainer 专业版</span><span id="proPortTxt">6007 ↗</span>
+      </a>
     </div>
-    <div id="imgUploadMsg" class="upload-hint"></div>
+  </aside>
 
-    <div class="thumb-grid" id="thumbGrid"></div>
-  </section>
+  <!-- 主内容区 -->
+  <main class="main-area">
+    <div class="center-col">
 
-  <!-- 第 2 步：选择训练类型 -->
-  <section class="card">
-    <div class="card-title">
-      <span><span class="step-num">2</span>选择你想训练的类型（已为小白调好最佳参数）</span>
+      <!-- ==================== 页面 1：训练配置 ==================== -->
+      <div id="paneTrain">
+        <div class="page-head">
+          <h1>训练</h1>
+          <p>已为你调好 Krea 2 最佳默认参数——新手只需选一个类型直接点右侧「开始训练」，进阶玩家也可按需微调每一项。</p>
+        </div>
+
+        <!-- 主控设置 -->
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">主控设置</div>
+            <span id="envReadyBadge" class="tag tag-ok">● 训练环境准备就绪</span>
+          </div>
+          <div class="grid-2" style="margin-bottom:14px;">
+            <div>
+              <div class="field-label">基础模型</div>
+              <input type="text" value="Krea 2" readonly />
+            </div>
+            <div>
+              <div class="field-label">训练引擎</div>
+              <input type="text" value="Musubi-Tuner" readonly />
+            </div>
+          </div>
+          <div style="margin-bottom:14px;">
+            <div class="field-label" style="margin-bottom:6px;">训练目标</div>
+            <div class="seg-bar">
+              <button class="seg-btn active" type="button">LoRA（轻量微调，推荐）</button>
+              <button class="seg-btn" type="button" disabled title="Krea 2 暂不支持全量微调">全量微调（暂不支持）</button>
+            </div>
+          </div>
+          <div>
+            <div class="field-label" style="margin-bottom:6px;">一键场景预设（点选自动填入最佳参数）</div>
+            <div class="grid-3">
+              <div class="preset-card active" data-preset="character" onclick="selectPreset('character')">
+                <h4>🎭 人物 / 角色</h4>
+                <p>固定长相、二次元角色、虚拟偶像（14轮 · LR 1e-4）</p>
+              </div>
+              <div class="preset-card" data-preset="style" onclick="selectPreset('style')">
+                <h4>🎨 画风 / 风格</h4>
+                <p>插画笔触、摄影色调、材质纹理（16轮 · LR 8e-5）</p>
+              </div>
+              <div class="preset-card" data-preset="object" onclick="selectPreset('object')">
+                <h4>📦 产品 / 服装</h4>
+                <p>商品包装、特定道具、服饰款式（12轮 · LR 1e-4）</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 训练用模型 -->
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">训练用模型</div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-soft btn-sm" onclick="refreshStatus(true); showToast('已重新探测本地模型');">🔍 探测</button>
+              <button class="btn btn-primary btn-sm" id="btnDownloadModels" onclick="startDownloadModels()">⚡ 一键下载缺失模型</button>
+            </div>
+          </div>
+          <div id="modelList"></div>
+          <div id="dlBox" style="display:none; margin-top:10px;">
+            <div style="font-size:12px; color:var(--warn); margin-bottom:6px;" id="dlMsg">准备下载...</div>
+            <div class="log-box" id="dlLogs"></div>
+          </div>
+
+          <div style="margin-top:12px; border-top:1px solid #f1f5f9; padding-top:8px;">
+            <div class="field-row">
+              <div class="field-info">
+                <div class="field-label">显存策略与底模精度 <span class="field-key">vram_mode</span></div>
+                <div class="field-tip">显存 ≥32GB 自动用 BF16 高画质；24GB 显存自动切 FP8 + Swap 省显存模式。</div>
+              </div>
+              <div class="field-ctrl">
+                <select id="vramMode" onchange="onParamChange()">
+                  <option value="auto" selected>自动适配当前显卡（推荐）</option>
+                  <option value="quality">高画质 BF16（需 ≥30G 显存）</option>
+                  <option value="low_vram">省显存 FP8 + Swap（24G 推荐）</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-info">
+                <div class="field-label">关联 Turbo 采样底模 <span class="field-key">turbo_dit</span></div>
+                <div class="field-tip">可选：若已下载 Turbo 底模，开启后可配合训练过程做高速蒸馏采样（一般保持关闭即可）。</div>
+              </div>
+              <div class="field-ctrl" style="display:flex; justify-content:flex-end; align-items:center; gap:12px;">
+                <label class="switch"><input type="checkbox" id="useTurboDit" onchange="onParamChange()" /><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="field-row" id="turboCacheRow" style="display:none;">
+              <div class="field-info">
+                <div class="field-label">Turbo 底模常驻缓存 <span class="field-key">turbo_dit_cache</span></div>
+                <div class="field-tip">把量化后的 Turbo 权重缓存以加速采样，会略微增加内存占用。</div>
+              </div>
+              <div class="field-ctrl" style="display:flex; justify-content:flex-end;">
+                <label class="switch"><input type="checkbox" id="turboDitCache" onchange="onParamChange()" /><span class="slider"></span></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 数据集与输出设置 -->
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">数据集与输出设置</div>
+            <button class="btn btn-soft btn-sm" onclick="switchTab('dataset')">📁 去上传图片 / 打标 (<span id="trainImgCount">0</span> 张)</button>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">LoRA 输出名称 <span class="field-key">output_name</span></div>
+              <div class="field-tip">训练完成后生成的 .safetensors 文件名（建议英文或数字，如 my_role）。</div>
+            </div>
+            <div class="field-ctrl">
+              <input type="text" id="projectName" value="my_krea2_lora" onchange="refreshStatus(true); onParamChange();" />
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">训练分辨率 <span class="field-key">resolution</span></div>
+              <div class="field-tip">1024×1024 画质最清晰；显存紧张或想快速测试可选 768×768。</div>
+            </div>
+            <div class="field-ctrl">
+              <select id="resolution" onchange="onParamChange()">
+                <option value="1024" selected>1024 × 1024（推荐高画质）</option>
+                <option value="768">768 × 768（更快更省显存）</option>
+                <option value="512">512 × 512（极速测试）</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">单图每轮重复次数 <span class="field-key">num_repeats</span></div>
+              <div class="field-tip">每张图在一轮里被学习几遍。图片少（&lt;10张）可设 3~5，图片多（&gt;20张）设 1~2。</div>
+            </div>
+            <div class="field-ctrl">
+              <input type="number" id="numRepeats" value="2" min="1" max="50" onchange="onParamChange()" />
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">启用多比例分桶 <span class="field-key">enable_bucket</span></div>
+              <div class="field-tip">开启后自动适配竖图、横图等任意长宽比，不需要提前把图片裁剪成正方形。</div>
+            </div>
+            <div class="field-ctrl" style="display:flex; justify-content:flex-end;">
+              <label class="switch"><input type="checkbox" id="enableBucket" checked onchange="onParamChange()" /><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">禁止小图强行放大 <span class="field-key">bucket_no_upscale</span></div>
+              <div class="field-tip">防止尺寸偏小的素材图被强行拉伸变糊，保持画面清晰度。</div>
+            </div>
+            <div class="field-ctrl" style="display:flex; justify-content:flex-end;">
+              <label class="switch"><input type="checkbox" id="bucketNoUpscale" checked onchange="onParamChange()" /><span class="slider"></span></label>
+            </div>
+          </div>
+        </section>
+
+        <!-- 核心训练参数 -->
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">训练轮数与保存策略</div>
+            <span class="card-count">7 项</span>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">训练总轮数 <span class="field-key">max_train_epochs</span></div>
+              <div class="field-tip">所有图片整体学几轮。太少学不像，太多容易死板过拟合，一般 10~20 轮最佳。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="epochs" value="14" min="1" max="200" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">每 N 轮保存一个版本 <span class="field-key">save_every_n_epochs</span></div>
+              <div class="field-tip">训练中途定期存档，方便练完后对比不同轮数挑出效果最自然的一版（填 0 自动按 1/4 轮数存）。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="saveEvery" value="2" min="0" max="100" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">单步批次大小 <span class="field-key">train_batch_size</span></div>
+              <div class="field-tip">每次同时看几张图。显存 ≤32GB 建议保持 1，显存很大时可调 2 加速。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="batchSize" value="1" min="1" max="8" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">梯度累积步数 <span class="field-key">gradient_accumulation_steps</span></div>
+              <div class="field-tip">显存不够大 Batch 时用来“凑批”让训练更稳，一般保持 1 即可。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="gradAccum" value="1" min="1" max="16" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">模型保存精度 <span class="field-key">save_precision</span></div>
+              <div class="field-tip">推荐 BF16：画质与原始训练完全一致，且文件体积小、ComfyUI 完美兼容。</div>
+            </div>
+            <div class="field-ctrl">
+              <select id="savePrecision" onchange="onParamChange()">
+                <option value="bf16" selected>bf16（推荐）</option>
+                <option value="fp16">fp16</option>
+                <option value="fp32">fp32（文件更大）</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">随机种子 <span class="field-key">seed</span></div>
+              <div class="field-tip">就像“固定剧本编号”：填同一个数字（默认 42）能让每次训练的随机过程保持一致，方便对比改参数前后的差异，平时不用改。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="seed" value="42" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">保存断点续训状态 <span class="field-key">save_state</span></div>
+              <div class="field-tip">开启后如果训练中断可以接着练，但会额外占用几百 MB 硬盘空间（新手一般关闭）。</div>
+            </div>
+            <div class="field-ctrl" style="display:flex; justify-content:flex-end;">
+              <label class="switch"><input type="checkbox" id="saveState" onchange="onParamChange()" /><span class="slider"></span></label>
+            </div>
+          </div>
+        </section>
+
+        <!-- 学习率、优化器与 LoRA 结构 -->
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">学习率、优化器与 LoRA 结构</div>
+            <span class="card-count">7 项</span>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">学习率 <span class="field-key">learning_rate</span></div>
+              <div class="field-tip">每次调整参数的步子大小。人物/物体推荐 1e-4，画风推荐 8e-5；太大容易学崩，太小学不动。</div>
+            </div>
+            <div class="field-ctrl"><input type="text" id="learningRate" value="1e-4" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">学习率调度策略 <span class="field-key">lr_scheduler</span></div>
+              <div class="field-tip">constant（全程恒定，Krea 2 最稳）；cosine（后期逐渐放慢精修细节）。</div>
+            </div>
+            <div class="field-ctrl">
+              <select id="lrScheduler" onchange="onParamChange()">
+                <option value="constant" selected>constant（恒定，推荐）</option>
+                <option value="cosine">cosine（余弦衰减）</option>
+                <option value="constant_with_warmup">constant_with_warmup（热身+恒定）</option>
+                <option value="linear">linear（线性衰减）</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">预热步数 <span class="field-key">lr_warmup_steps</span></div>
+              <div class="field-tip">刚开始训练先小步慢走，等稳定后再加速，通常保持 0 或 50。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="lrWarmup" value="0" min="0" max="5000" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">优化器类型 <span class="field-key">optimizer_type</span></div>
+              <div class="field-tip">AdamW8bit 兼顾效果与省显存，是 Krea 2 LoRA 训练的首选。</div>
+            </div>
+            <div class="field-ctrl">
+              <select id="optimizerType" onchange="onParamChange()">
+                <option value="adamw8bit" selected>AdamW8bit（省显存首选）</option>
+                <option value="adamw">AdamW（标准精度）</option>
+                <option value="adafactor">Adafactor（极致省显存）</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">最大梯度裁剪 <span class="field-key">max_grad_norm</span></div>
+              <div class="field-tip">防止某一步波动过大导致模型学坏的“安全阀”，保持默认 1.0 即可。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="maxGradNorm" value="1" step="0.1" min="0" max="10" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">LoRA 网络维度 (Rank) <span class="field-key">network_dim</span></div>
+              <div class="field-tip">决定 LoRA 的“脑容量”大小：人物/画风推荐 32，物体 24；越大细节越丰富但文件也越大。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="networkDim" value="32" min="4" max="256" step="4" onchange="onParamChange()" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field-info">
+              <div class="field-label">LoRA 缩放权重 (Alpha) <span class="field-key">network_alpha</span></div>
+              <div class="field-tip">控制学习力度的比例系数：人物一般与 Rank 相等（32），画风可设一半（16）更柔和。</div>
+            </div>
+            <div class="field-ctrl"><input type="number" id="networkAlpha" value="32" min="1" max="256" step="4" onchange="onParamChange()" /></div>
+          </div>
+        </section>
+
+        <!-- Krea 2 进阶采样与显存微调（默认折叠） -->
+        <section class="card">
+          <details>
+            <summary>
+              <span>⚙️ Krea 2 进阶采样与显存微调（新手保持默认即可）</span>
+              <span class="card-count">点击展开 6 项 ▾</span>
+            </summary>
+            <div style="margin-top:12px; border-top:1px solid #f1f5f9; padding-top:8px;">
+              <div class="field-row">
+                <div class="field-info">
+                  <div class="field-label">时间步采样方式 <span class="field-key">timestep_sampling</span></div>
+                  <div class="field-tip">控制训练更侧重整体构图还是精细纹理：sigmoid 或 shift 均表现稳定。</div>
+                </div>
+                <div class="field-ctrl">
+                  <select id="timestepSampling" onchange="onParamChange()">
+                    <option value="sigmoid" selected>sigmoid（Next Trainer 默认）</option>
+                    <option value="shift">shift（经典流匹配）</option>
+                    <option value="krea2_shift">krea2_shift（Krea 2 专用偏移）</option>
+                    <option value="uniform">uniform（均匀采样）</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field-info">
+                  <div class="field-label">Sigmoid 缩放系数 <span class="field-key">sigmoid_scale</span></div>
+                  <div class="field-tip">仅在 sigmoid 采样时生效，默认 1.0 表示标准钟形分布。</div>
+                </div>
+                <div class="field-ctrl"><input type="number" id="sigmoidScale" value="1" step="0.1" min="0.1" max="10" onchange="onParamChange()" /></div>
+              </div>
+              <div class="field-row">
+                <div class="field-info">
+                  <div class="field-label">离散流偏移 <span class="field-key">discrete_flow_shift</span></div>
+                  <div class="field-tip">控制去噪节奏偏移：人物/物体推荐 2.5，画风推荐 3.0，追求标准也可设 1.0。</div>
+                </div>
+                <div class="field-ctrl"><input type="number" id="flowShift" value="2.5" step="0.1" min="0.1" max="10" onchange="onParamChange()" /></div>
+              </div>
+              <div class="field-row">
+                <div class="field-info">
+                  <div class="field-label">引导系数 <span class="field-key">guidance_scale</span></div>
+                  <div class="field-tip">训练时的 CFG 引导强度，Krea 2 LoRA 训练保持 1.0 即可。</div>
+                </div>
+                <div class="field-ctrl"><input type="number" id="guidanceScale" value="1" step="0.1" min="0" max="20" onchange="onParamChange()" /></div>
+              </div>
+              <div class="field-row">
+                <div class="field-info">
+                  <div class="field-label">梯度检查点 <span class="field-key">gradient_checkpointing</span></div>
+                  <div class="field-tip">用极少时间换取大幅省显存，强烈建议始终开启。</div>
+                </div>
+                <div class="field-ctrl" style="display:flex; justify-content:flex-end;">
+                  <label class="switch"><input type="checkbox" id="gradCkpt" checked onchange="onParamChange()" /><span class="slider"></span></label>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field-info">
+                  <div class="field-label">显存块交换数 <span class="field-key">blocks_to_swap</span></div>
+                  <div class="field-tip">留空自动分配（32G+ 显卡为 0 满速跑，24G 显卡为 12）；显存报警时可手动填 12~20。</div>
+                </div>
+                <div class="field-ctrl"><input type="number" id="blocksToSwap" placeholder="留空自动" min="0" max="40" onchange="onParamChange()" /></div>
+              </div>
+            </div>
+          </details>
+        </section>
+      </div><!-- /paneTrain -->
+
+      <!-- ==================== 页面 2：数据集与打标 ==================== -->
+      <div id="paneDataset" style="display:none;">
+        <div class="page-head">
+          <h1>数据集与打标</h1>
+          <p>上传你的训练素材图片，并给每张图写上触发词或画面描述（建议 10~30 张清晰无水印图片）。</p>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">素材管理与触发词</div>
+            <span id="imgCount" class="tag tag-ok">已上传 0 张</span>
+          </div>
+          <div class="grid-2">
+            <div>
+              <div class="field-label">当前项目 / LoRA 名称</div>
+              <input type="text" id="dsProjectName" value="my_krea2_lora" onchange="syncProjectName(this.value)" />
+              <div class="field-tip" style="margin-top:4px;">切换名称可管理不同项目的独立图片集。</div>
+            </div>
+            <div>
+              <div class="field-label">触发词（生图时用来唤醒 LoRA，如 sks_girl）</div>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="triggerWord" placeholder="例如 sks_krea" value="sks_krea" />
+                <button class="btn btn-soft" style="white-space:nowrap;" onclick="applyTriggerAll()">🏷️ 批量打标</button>
+              </div>
+              <div class="field-tip" style="margin-top:4px;">点击「批量打标」会自动把触发词写入全部图片的 .txt 描述中。</div>
+            </div>
+          </div>
+
+          <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+            <div style="font-size:15px; font-weight:600; color:var(--text);">📁 点击选择图片，或直接把图片拖到这里</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">支持 PNG / JPG / WEBP / BMP，支持一次多选批量上传</div>
+            <input type="file" id="fileInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files); this.value='';" />
+          </div>
+          <div id="imgUploadMsg" style="font-size:12px; color:var(--primary-hover); margin-top:8px; min-height:18px;"></div>
+
+          <div class="thumb-grid" id="thumbGrid"></div>
+        </section>
+      </div>
+
+      <!-- ==================== 页面 3：一键出图 ==================== -->
+      <div id="paneGen" style="display:none;">
+        <div class="page-head">
+          <h1>一键出图</h1>
+          <p>直接使用 Krea 2 底模生图，或挂载你刚训练好 / 本地上传的 LoRA 检验出图效果。</p>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">1. 选择或上传 LoRA（可选）</div>
+            <div>
+              <input type="file" id="loraFileInput" accept=".safetensors" style="display:none" onchange="uploadCustomLora(this.files[0]); this.value='';" />
+              <button class="btn btn-soft btn-sm" onclick="document.getElementById('loraFileInput').click()">📤 上传本地 LoRA (.safetensors)</button>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <div class="field-label">挂载 LoRA</div>
+              <select id="genLoraSelect">
+                <option value="">不使用 LoRA（纯 Krea 2 底模生图）</option>
+              </select>
+            </div>
+            <div>
+              <div class="field-label">LoRA 强度：<span id="loraStrengthVal" style="color:var(--primary-hover);">0.85</span>（推荐 0.7 ~ 1.0）</div>
+              <input type="range" id="loraStrength" min="0.1" max="1.5" step="0.05" value="0.85"
+                oninput="document.getElementById('loraStrengthVal').textContent=this.value" style="width:100%; margin-top:8px;" />
+            </div>
+          </div>
+          <div id="loraUploadMsg" style="font-size:12px; color:var(--primary-hover); margin-top:6px;"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">2. 画面描述与参数</div>
+          </div>
+          <div class="field-label">画面提示词（选了 LoRA 记得把触发词写进去）</div>
+          <textarea id="genPrompt" placeholder="例如：sks_krea, a cinematic portrait of a young woman in golden hour sunlight, ultra detailed, 8k"></textarea>
+          <div>
+            <span class="pill" onclick="fillPrompt('a cute cat sitting on a sunlit windowsill, warm cozy photography, ultra detailed')">🐱 阳光窗台小猫</span>
+            <span class="pill" onclick="fillPrompt('cinematic portrait of a young woman in rain with neon reflections, cyberpunk city night, 8k')">🌃 赛博霓虹人像</span>
+            <span class="pill" onclick="fillPrompt('watercolor illustration of a quiet mountain village in autumn, soft pastel colors')">🎨 秋日水彩插画</span>
+          </div>
+
+          <div class="grid-3" style="margin-top:14px;">
+            <div>
+              <div class="field-label">画幅比例</div>
+              <select id="genAspect">
+                <option value="1024x1024" selected>1:1 正方形 / 头像主图 (1024×1024)</option>
+                <option value="896x1152">3:4 竖图 / 小红书人像 (896×1152)</option>
+                <option value="1152x896">4:3 横图 / 常规摄影 (1152×896)</option>
+                <option value="832x1248">2:3 经典竖版写真 / 海报 (832×1248)</option>
+                <option value="1248x832">3:2 相机单反横构图 (1248×832)</option>
+                <option value="896x1120">4:5 社交平台竖图 (896×1120)</option>
+                <option value="1120x896">5:4 横版插画 (1120×896)</option>
+                <option value="768x1344">9:16 手机壁纸 / 抖音竖屏 (768×1344)</option>
+                <option value="1344x768">16:9 电脑壁纸 / B站封面 (1344×768)</option>
+                <option value="1536x640">21:9 电影超宽银幕 (1536×640)</option>
+              </select>
+            </div>
+            <div>
+              <div class="field-label">生成张数（最多 20 张）</div>
+              <select id="genNumImages">
+                <option value="1" selected>1 张</option>
+                <option value="2">2 张</option>
+                <option value="4">4 张</option>
+                <option value="6">6 张</option>
+                <option value="8">8 张</option>
+                <option value="10">10 张</option>
+                <option value="12">12 张</option>
+                <option value="16">16 张</option>
+                <option value="20">20 张</option>
+              </select>
+            </div>
+            <div>
+              <div class="field-label">随机种子（选填）</div>
+              <input type="number" id="genSeed" placeholder="留空 = 每次随机抽新图" />
+              <div class="field-tip" style="margin-top:4px;">💡 就像“抽卡编号”：<b>留空</b>每次画出不同构图；<b>填固定数字</b>（如 12345）配合相同提示词会反复画出几乎一样的图，方便微调词句或对比 LoRA 强度。</div>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; margin-top:16px;">
+            <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()">🎨 一键出图</button>
+            <button class="btn btn-danger" id="btnStopGen" onclick="stopGenerate()" style="display:none; min-width:110px;">⏹️ 停止</button>
+          </div>
+          <div style="margin-top:12px;">
+            <div style="font-size:13px; color:var(--text-secondary);" id="genMsg">等待开始出图</div>
+            <details style="margin-top:8px;">
+              <summary style="font-size:12px; color:var(--muted);">📜 查看出图日志 ▾</summary>
+              <div class="log-box" id="genLogs" style="margin-top:8px;">暂无日志</div>
+            </details>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><div class="card-title">🖼️ 出图画廊（点击看大图 / 下载）</div></div>
+          <div class="gallery" id="genGallery"><div style="font-size:13px; color:var(--muted);">暂无生成图片</div></div>
+        </section>
+      </div>
+
+      <!-- ==================== 页面 4：任务与成品 ==================== -->
+      <div id="paneTasks" style="display:none;">
+        <div class="page-head">
+          <h1>任务与成品</h1>
+          <p>实时查看训练进度、日志输出、下载已生成的 LoRA 文件，以及一键复现历史训练参数。</p>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">实时训练监控</div>
+            <span id="trainMeta" style="font-size:12px; color:var(--muted);"></span>
+          </div>
+          <div style="font-size:13px; font-weight:600;" id="trainMsg">等待开始训练</div>
+          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="log-box" id="trainLogs" style="margin-top:10px; max-height:300px;">暂无日志</div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">📥 已生成的 LoRA 成品</div>
+            <span class="card-count">放入 ComfyUI 的 models/loras/ 即可使用</span>
+          </div>
+          <div id="outputList"><div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><div class="card-title">🕘 历史训练记录</div></div>
+          <div id="historyList"><div style="font-size:13px; color:var(--muted);">暂无历史记录</div></div>
+        </section>
+      </div>
+    </div><!-- /center-col -->
+
+    <!-- ==================== 右侧悬浮控制面板（对齐 Next Trainer） ==================== -->
+    <aside class="right-col" id="rightPanel">
+      <div class="card" style="padding:16px;">
+        <div class="card-head" style="margin-bottom:10px; padding-bottom:8px;">
+          <div class="card-title" style="font-size:14px;">TOML 参数预览 <span class="card-count" id="tomlCount">0 项</span></div>
+          <button class="btn btn-outline btn-sm" onclick="copyToml()">复制</button>
+        </div>
+        <div class="toml-box" id="tomlPreview">加载中...</div>
+
+        <div class="tool-grid">
+          <button class="tool-btn" onclick="openPresetModal()">训练预设</button>
+          <button class="tool-btn" onclick="saveCurrentConfig()">保存参数</button>
+          <button class="tool-btn" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
+          <button class="tool-btn" onclick="switchTab('tasks')">历史记录</button>
+          <button class="tool-btn" onclick="exportToml()">导出 TOML</button>
+          <button class="tool-btn" onclick="resetDefaults()">重置</button>
+        </div>
+        <input type="file" id="importCfgInput" accept=".json,.toml" style="display:none" onchange="importConfigFile(this.files[0]); this.value='';" />
+
+        <button class="btn btn-outline btn-lg" onclick="validateCurrentParams()" style="margin-bottom:4px;">✅ 校验当前参数</button>
+        <div id="validateBox" class="check-list" style="display:none;"></div>
+
+        <div class="action-pair">
+          <button class="btn btn-primary btn-lg" id="btnTrain" onclick="startTrain()">开始训练</button>
+          <button class="btn btn-danger btn-lg" id="btnStop" onclick="stopTrain()" disabled>停止训练</button>
+        </div>
+
+        <!-- 迷你训练进度条 -->
+        <div id="miniProgressBox" style="display:none; margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <span id="miniTrainMsg" style="font-weight:600; color:var(--primary-hover);">训练中...</span>
+            <span id="miniTrainPct" style="color:var(--muted);">0%</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="miniProgressFill"></div></div>
+          <button class="btn btn-soft btn-sm" style="width:100%;" onclick="switchTab('tasks')">查看实时日志 →</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- 预设与已保存配置弹窗 -->
+<div class="modal-mask" id="presetModal" onclick="if(event.target===this) closePresetModal()">
+  <div class="modal-box">
+    <div class="card-head">
+      <div class="card-title">📦 训练预设与已保存参数</div>
+      <button class="btn btn-outline btn-sm" onclick="closePresetModal()">关闭</button>
     </div>
-    <div class="grid-3">
-      <div class="preset-card active" data-preset="character" onclick="selectPreset('character')">
-        <h3>🎭 人物 / 角色</h3>
-        <p>适合固定人物长相、二次元角色、虚拟偶像（默认 14 轮）</p>
-      </div>
-      <div class="preset-card" data-preset="style" onclick="selectPreset('style')">
-        <h3>🎨 画风 / 艺术风格</h3>
-        <p>适合插画风格、摄影色调、特定材质纹理（默认 16 轮）</p>
-      </div>
-      <div class="preset-card" data-preset="object" onclick="selectPreset('object')">
-        <h3>📦 产品 / 物体 / 服装</h3>
-        <p>适合商品包装、特定道具、服饰款式（默认 12 轮）</p>
-      </div>
+    <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">官方推荐场景预设</div>
+    <div class="grid-3" style="margin-bottom:16px;">
+      <button class="btn btn-soft" onclick="selectPreset('character'); closePresetModal();">🎭 人物/角色</button>
+      <button class="btn btn-soft" onclick="selectPreset('style'); closePresetModal();">🎨 画风/风格</button>
+      <button class="btn btn-soft" onclick="selectPreset('object'); closePresetModal();">📦 产品/物体</button>
     </div>
-
-    <details>
-      <summary>⚙️ 可选微调（一般保持默认即可）</summary>
-      <div class="grid-3" style="margin-top:10px;">
-        <div>
-          <label>训练轮数 (Epochs，越大越像但别过高)</label>
-          <input type="number" id="epochs" value="14" min="1" max="100" />
-        </div>
-        <div>
-          <label>训练分辨率</label>
-          <select id="resolution">
-            <option value="1024" selected>1024 x 1024（推荐高画质）</option>
-            <option value="768">768 x 768（更快更省显存）</option>
-          </select>
-        </div>
-        <div>
-          <label>显存策略</label>
-          <select id="vramMode">
-            <option value="auto" selected>自动适配当前显卡</option>
-            <option value="low_vram">省显存模式 (FP8 + Swap)</option>
-            <option value="quality">高画质模式 (BF16，需 >=30G 显存)</option>
-          </select>
-        </div>
-      </div>
-    </details>
-  </section>
-
-  <!-- 第 3 步：开始训练 & 下载结果 -->
-  <section class="card">
-    <div class="card-title">
-      <span><span class="step-num">3</span>一键开始训练 &amp; 下载 LoRA</span>
-    </div>
-    <div style="display:flex; gap:10px;">
-      <button class="btn btn-primary btn-lg" id="btnTrain" onclick="startTrain()">🚀 一键开始训练</button>
-      <button class="btn btn-danger" id="btnStop" onclick="stopTrain()" style="display:none; min-width:120px;">⏹️ 停止</button>
-    </div>
-
-    <div style="margin-top:14px;">
-      <div style="display:flex; justify-content:space-between; font-size:13px;">
-        <span id="trainMsg">等待开始训练</span>
-        <span id="trainMeta" style="color:var(--muted);"></span>
-      </div>
-      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-      <details>
-        <summary>📜 查看实时训练日志</summary>
-        <div class="log-box" id="trainLogs" style="margin-top:8px;">暂无日志</div>
-      </details>
-    </div>
-
-    <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
-      <div style="font-size:14px; font-weight:700; margin-bottom:6px;">📥 已生成的 LoRA 模型文件</div>
-      <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">
-        用法提示：下载 <code>.safetensors</code> 后，放入 ComfyUI 的 <code>models/loras/</code> 目录，配合 <b>Krea 2 Raw / Turbo</b> 底模即可生图！
-      </div>
-      <div id="outputList"><div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div></div>
-    </div>
-  </section>
-  </div><!-- /paneTrain -->
-
-  <!-- 一键出图面板 -->
-  <div id="paneGen" style="display:none;">
-    <section class="card">
-      <div class="card-title">
-        <span><span class="step-num">1</span>选择或上传你的 LoRA 模型（可选）</span>
-        <div>
-          <input type="file" id="loraFileInput" accept=".safetensors" style="display:none" onchange="uploadCustomLora(this.files[0]); this.value='';" />
-          <button class="btn btn-ghost" onclick="document.getElementById('loraFileInput').click()">📤 上传自己的 LoRA (.safetensors)</button>
-        </div>
-      </div>
-      <div class="grid-2">
-        <div>
-          <label>选择要使用的 LoRA（包含你刚训练的 &amp; 手动上传的）</label>
-          <select id="genLoraSelect">
-            <option value="">不使用 LoRA（纯底模生图）</option>
-          </select>
-        </div>
-        <div>
-          <label>LoRA 强度：<span id="loraStrengthVal">0.85</span>（推荐 0.7 ~ 1.0）</label>
-          <input type="range" id="loraStrength" min="0.1" max="1.5" step="0.05" value="0.85"
-            oninput="document.getElementById('loraStrengthVal').textContent=this.value" style="width:100%; margin-top:10px;" />
-        </div>
-      </div>
-      <div id="loraUploadMsg" style="font-size:12px; color:#fcd34d; margin-top:6px;"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-title">
-        <span><span class="step-num">2</span>输入画面描述 &amp; 一键出图</span>
-      </div>
-      <label>你想画什么？（如果选了 LoRA，记得把触发词写进去！）</label>
-      <textarea id="genPrompt" placeholder="例如：sks_krea, a cinematic portrait of a girl in golden hour sunlight, ultra detailed, 8k"></textarea>
-      <div>
-        <span class="pill" onclick="fillPrompt('a cute cat sitting on a sunlit windowsill, warm cozy photography, ultra detailed')">🐱 阳光窗台小猫</span>
-        <span class="pill" onclick="fillPrompt('cinematic portrait of a young woman in rain with neon reflections, cyberpunk city night, 8k')">🌃 赛博霓虹人像</span>
-        <span class="pill" onclick="fillPrompt('watercolor illustration of a quiet mountain village in autumn, soft pastel colors')">🎨 秋日水彩插画</span>
-      </div>
-
-      <div class="grid-3" style="margin-top:14px;">
-        <div>
-          <label>画幅比例</label>
-          <select id="genAspect">
-            <option value="1024x1024" selected>1:1 正方形 (1024×1024)</option>
-            <option value="896x1152">3:4 竖图/人像 (896×1152)</option>
-            <option value="1152x896">4:3 横图 (1152×896)</option>
-            <option value="768x1344">9:16 手机壁纸 (768×1344)</option>
-            <option value="1344x768">16:9 宽屏壁纸 (1344×768)</option>
-          </select>
-        </div>
-        <div>
-          <label>生成张数</label>
-          <select id="genNumImages">
-            <option value="1" selected>1 张</option>
-            <option value="2">2 张</option>
-            <option value="4">4 张</option>
-          </select>
-        </div>
-        <div>
-          <label>随机种子（留空则每次随机）</label>
-          <input type="number" id="genSeed" placeholder="留空自动随机" />
-        </div>
-      </div>
-
-      <div style="display:flex; gap:10px; margin-top:16px;">
-        <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()">🎨 一键出图</button>
-        <button class="btn btn-danger" id="btnStopGen" onclick="stopGenerate()" style="display:none; min-width:120px;">⏹️ 停止</button>
-      </div>
-
-      <div style="margin-top:12px;">
-        <div style="font-size:13px;" id="genMsg">等待开始出图</div>
-        <details>
-          <summary>📜 查看出图日志</summary>
-          <div class="log-box" id="genLogs" style="margin-top:8px;">暂无日志</div>
-        </details>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-title"><span>🖼️ 出图画廊（点击图片可看大图 / 下载）</span></div>
-      <div class="gallery" id="genGallery"><div style="font-size:13px; color:var(--muted);">暂无生成图片</div></div>
-    </section>
+    <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">我保存的参数方案</div>
+    <div id="savedConfigList"><div style="font-size:12px; color:var(--muted);">暂无保存方案，可点「保存参数」存下当前配置。</div></div>
   </div>
 </div>
 
+<div class="toast" id="toast"></div>
+
 <script>
   let currentPreset = "character";
+  let currentTab = "train";
   let isRefreshing = false;
   let lastImagesSig = "";
   let lastOutputsSig = "";
   let lastGenGallerySig = "";
   let lastLorasSig = "";
-  const presetEpochs = { character: 14, style: 16, object: 12 };
+  let lastStatusData = null;
+
+  const PRESET_DEFAULTS = {
+    character: { epochs: 14, save_every_n_epochs: 2, num_repeats: 2, learning_rate: "1e-4", network_dim: 32, network_alpha: 32, discrete_flow_shift: 2.5 },
+    style:     { epochs: 16, save_every_n_epochs: 2, num_repeats: 2, learning_rate: "8e-5", network_dim: 32, network_alpha: 16, discrete_flow_shift: 3.0 },
+    object:    { epochs: 12, save_every_n_epochs: 2, num_repeats: 2, learning_rate: "1e-4", network_dim: 24, network_alpha: 24, discrete_flow_shift: 2.5 }
+  };
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("show"), 2600);
+  }
 
   function escapeHtml(str) {
     return String(str ?? "")
@@ -425,89 +1198,404 @@
 
   function updateProLink(port) {
     const p = Number(port) || 6007;
-    const link = document.getElementById("proLink");
-    link.href = `${location.protocol}//${location.hostname}:${p}`;
-    link.textContent = `🔧 专业版 (${p})`;
+    document.getElementById("proLink").href = `${location.protocol}//${location.hostname}:${p}`;
+    document.getElementById("proPortTxt").textContent = `${p} ↗`;
   }
   updateProLink(6007);
 
   function switchTab(tab) {
-    const isTrain = tab === "train";
-    document.getElementById("paneTrain").style.display = isTrain ? "block" : "none";
-    document.getElementById("paneGen").style.display = isTrain ? "none" : "block";
-    document.getElementById("tabBtnTrain").classList.toggle("active", isTrain);
-    document.getElementById("tabBtnGen").classList.toggle("active", !isTrain);
+    currentTab = tab;
+    const map = { train: "paneTrain", dataset: "paneDataset", gen: "paneGen", tasks: "paneTasks" };
+    const nav = { train: "navTrain", dataset: "navDataset", gen: "navGen", tasks: "navTasks" };
+    Object.keys(map).forEach(k => {
+      document.getElementById(map[k]).style.display = k === tab ? "block" : "none";
+      document.getElementById(nav[k]).classList.toggle("active", k === tab);
+    });
+    document.getElementById("rightPanel").style.display = (tab === "train") ? "block" : "none";
   }
 
-  function fillPrompt(txt) {
-    document.getElementById("genPrompt").value = txt;
-  }
-
-  async function uploadCustomLora(file) {
-    if (!file) return;
-    const msg = document.getElementById("loraUploadMsg");
-    msg.textContent = `正在上传 ${file.name} (${(file.size / 1048576).toFixed(1)} MB)...`;
-    try {
-      const resp = await fetch(`/api/upload_lora?filename=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: file
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        msg.textContent = `上传失败：${data.detail || "未知错误"}`;
-        return;
-      }
-      msg.textContent = `✅ 已上传 ${file.name} (${data.size_mb} MB)，已自动选中！`;
-      await refreshStatus(true);
-      document.getElementById("genLoraSelect").value = data.id;
-    } catch (e) {
-      msg.textContent = `上传异常：${e}`;
-    }
-  }
-
-  async function startGenerate() {
-    try {
-      const seedVal = document.getElementById("genSeed").value.trim();
-      const resp = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: document.getElementById("genPrompt").value,
-          lora_id: document.getElementById("genLoraSelect").value,
-          lora_strength: parseFloat(document.getElementById("loraStrength").value || "0.85"),
-          aspect: document.getElementById("genAspect").value,
-          num_images: parseInt(document.getElementById("genNumImages").value || "1", 10),
-          seed: seedVal ? parseInt(seedVal, 10) : null
-        })
-      });
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({ detail: "出图启动失败" }));
-        alert(err.detail || "出图启动失败");
-      }
-    } catch (e) {
-      alert("网络请求失败：" + e);
-    }
+  function syncProjectName(val) {
+    document.getElementById("projectName").value = val;
+    document.getElementById("dsProjectName").value = val;
+    onParamChange();
     refreshStatus(true);
   }
 
-  async function stopGenerate() {
-    try {
-      await fetch("/api/stop_generate", { method: "POST" });
-    } catch (e) {
-      alert("停止请求失败：" + e);
+  function collectTrainPayload() {
+    const btsRaw = document.getElementById("blocksToSwap").value.trim();
+    return {
+      project: document.getElementById("projectName").value.trim() || "my_krea2_lora",
+      preset: currentPreset,
+      trigger_word: document.getElementById("triggerWord").value.trim(),
+      epochs: parseInt(document.getElementById("epochs").value || "14", 10),
+      save_every_n_epochs: parseInt(document.getElementById("saveEvery").value || "0", 10),
+      save_precision: document.getElementById("savePrecision").value,
+      save_state: document.getElementById("saveState").checked,
+      resolution: parseInt(document.getElementById("resolution").value || "1024", 10),
+      train_batch_size: parseInt(document.getElementById("batchSize").value || "1", 10),
+      enable_bucket: document.getElementById("enableBucket").checked,
+      bucket_no_upscale: document.getElementById("bucketNoUpscale").checked,
+      num_repeats: parseInt(document.getElementById("numRepeats").value || "2", 10),
+      vram_mode: document.getElementById("vramMode").value,
+      gradient_checkpointing: document.getElementById("gradCkpt").checked,
+      gradient_accumulation_steps: parseInt(document.getElementById("gradAccum").value || "1", 10),
+      blocks_to_swap: btsRaw === "" ? null : parseInt(btsRaw, 10),
+      seed: parseInt(document.getElementById("seed").value || "42", 10),
+      learning_rate: document.getElementById("learningRate").value.trim() || "1e-4",
+      lr_scheduler: document.getElementById("lrScheduler").value,
+      lr_warmup_steps: parseInt(document.getElementById("lrWarmup").value || "0", 10),
+      optimizer_type: document.getElementById("optimizerType").value,
+      max_grad_norm: parseFloat(document.getElementById("maxGradNorm").value || "1"),
+      network_dim: parseInt(document.getElementById("networkDim").value || "32", 10),
+      network_alpha: parseInt(document.getElementById("networkAlpha").value || "32", 10),
+      timestep_sampling: document.getElementById("timestepSampling").value,
+      sigmoid_scale: parseFloat(document.getElementById("sigmoidScale").value || "1"),
+      discrete_flow_shift: parseFloat(document.getElementById("flowShift").value || "2.5"),
+      guidance_scale: parseFloat(document.getElementById("guidanceScale").value || "1"),
+      use_turbo_dit: document.getElementById("useTurboDit").checked,
+      turbo_dit_cache: document.getElementById("turboDitCache").checked
+    };
+  }
+
+  function applyConfigToForm(cfg) {
+    if (!cfg || typeof cfg !== "object") return;
+    if (cfg.preset) {
+      currentPreset = cfg.preset;
+      document.querySelectorAll(".preset-card").forEach(el => el.classList.toggle("active", el.dataset.preset === currentPreset));
     }
-    refreshStatus(true);
+    const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = v; };
+    const setChk = (id, v) => { if (v !== undefined) document.getElementById(id).checked = Boolean(v); };
+    setVal("projectName", cfg.project);
+    setVal("dsProjectName", cfg.project);
+    setVal("triggerWord", cfg.trigger_word);
+    setVal("epochs", cfg.epochs);
+    setVal("saveEvery", cfg.save_every_n_epochs);
+    setVal("savePrecision", cfg.save_precision);
+    setChk("saveState", cfg.save_state);
+    setVal("resolution", cfg.resolution);
+    setVal("batchSize", cfg.train_batch_size);
+    setChk("enableBucket", cfg.enable_bucket);
+    setChk("bucketNoUpscale", cfg.bucket_no_upscale);
+    setVal("numRepeats", cfg.num_repeats);
+    setVal("vramMode", cfg.vram_mode);
+    setChk("gradCkpt", cfg.gradient_checkpointing);
+    setVal("gradAccum", cfg.gradient_accumulation_steps);
+    document.getElementById("blocksToSwap").value = (cfg.blocks_to_swap === null || cfg.blocks_to_swap === undefined) ? "" : cfg.blocks_to_swap;
+    setVal("seed", cfg.seed);
+    setVal("learningRate", cfg.learning_rate);
+    setVal("lrScheduler", cfg.lr_scheduler);
+    setVal("lrWarmup", cfg.lr_warmup_steps);
+    setVal("optimizerType", cfg.optimizer_type);
+    setVal("maxGradNorm", cfg.max_grad_norm);
+    setVal("networkDim", cfg.network_dim);
+    setVal("networkAlpha", cfg.network_alpha);
+    setVal("timestepSampling", cfg.timestep_sampling);
+    setVal("sigmoidScale", cfg.sigmoid_scale);
+    setVal("flowShift", cfg.discrete_flow_shift);
+    setVal("guidanceScale", cfg.guidance_scale);
+    setChk("useTurboDit", cfg.use_turbo_dit);
+    setChk("turboDitCache", cfg.turbo_dit_cache);
+    onParamChange();
+  }
+
+  function renderTomlPreview() {
+    const p = collectTrainPayload();
+    document.getElementById("turboCacheRow").style.display = p.use_turbo_dit ? "flex" : "none";
+    const m = lastStatusData?.models || {};
+    const hw = lastStatusData?.hardware || {};
+    const useFp8 = p.vram_mode === "low_vram" || (p.vram_mode === "auto" && Boolean(hw.recommended_fp8));
+    const ditPath = (useFp8 && m.dit_fp8?.exists) ? m.dit_fp8.path : (m.dit_bf16?.path || "./sd-models/krea2/krea2_raw_bf16.safetensors");
+    const vaePath = m.vae?.path || "./sd-models/krea2/qwen_image_vae.safetensors";
+    const tePath = m.text_encoder?.path || "./sd-models/krea2/qwen3_vl_4b.safetensors";
+    const turboPath = m.turbo_bf16?.exists ? m.turbo_bf16.path : (m.turbo_fp8?.path || "./sd-models/krea2/krea2_turbo_bf16.safetensors");
+    const bts = p.blocks_to_swap !== null ? p.blocks_to_swap : (useFp8 ? 12 : 0);
+
+    const lines = [
+      `model_train_type = "krea2-lora"`,
+      `dit = "${ditPath}"`,
+      `vae = "${vaePath}"`,
+      `text_encoder = "${tePath}"`,
+    ];
+    if (p.use_turbo_dit) {
+      lines.push(`turbo_dit = "${turboPath}"`);
+      lines.push(`turbo_dit_cache = ${p.turbo_dit_cache}`);
+    }
+    lines.push(
+      `timestep_sampling = "${p.timestep_sampling}"`,
+      `sigmoid_scale = ${p.sigmoid_scale}`,
+      `discrete_flow_shift = ${p.discrete_flow_shift}`,
+      `guidance_scale = ${p.guidance_scale}`,
+      `train_data_dir = "./data/krea2_easy/${p.project}/img"`,
+      `resolution = "${p.resolution},${p.resolution}"`,
+      `enable_bucket = ${p.enable_bucket}`,
+      `bucket_no_upscale = ${p.bucket_no_upscale}`,
+      `caption_extension = ".txt"`,
+      `num_repeats = ${p.num_repeats}`,
+      `output_name = "${p.project}"`,
+      `output_dir = "./output"`,
+      `save_precision = "${p.save_precision}"`,
+      `save_every_n_epochs = ${p.save_every_n_epochs || Math.max(1, Math.floor(p.epochs / 4))}`,
+      `save_state = ${p.save_state}`,
+      `max_train_epochs = ${p.epochs}`,
+      `train_batch_size = ${p.train_batch_size}`,
+      `gradient_checkpointing = ${p.gradient_checkpointing}`,
+      `gradient_accumulation_steps = ${p.gradient_accumulation_steps}`,
+      `seed = ${p.seed}`,
+      `learning_rate = ${p.learning_rate}`,
+      `lr_scheduler = "${p.lr_scheduler}"`,
+      `lr_warmup_steps = ${p.lr_warmup_steps}`,
+      `optimizer_type = "${p.optimizer_type}"`,
+      `max_grad_norm = ${p.max_grad_norm}`,
+      `network_dim = ${p.network_dim}`,
+      `network_alpha = ${p.network_alpha}`,
+      `fp8_mode = ${useFp8}`,
+      `blocks_to_swap = ${bts}`
+    );
+    document.getElementById("tomlPreview").textContent = lines.join("\n");
+    document.getElementById("tomlCount").textContent = `${lines.length} 项`;
+  }
+
+  function onParamChange() {
+    document.getElementById("dsProjectName").value = document.getElementById("projectName").value;
+    renderTomlPreview();
   }
 
   function selectPreset(p) {
     currentPreset = p;
-    document.querySelectorAll(".preset-card").forEach(el => {
-      el.classList.toggle("active", el.dataset.preset === p);
-    });
-    document.getElementById("epochs").value = presetEpochs[p] || 14;
+    document.querySelectorAll(".preset-card").forEach(el => el.classList.toggle("active", el.dataset.preset === p));
+    const d = PRESET_DEFAULTS[p] || PRESET_DEFAULTS.character;
+    document.getElementById("epochs").value = d.epochs;
+    document.getElementById("saveEvery").value = d.save_every_n_epochs;
+    document.getElementById("numRepeats").value = d.num_repeats;
+    document.getElementById("learningRate").value = d.learning_rate;
+    document.getElementById("networkDim").value = d.network_dim;
+    document.getElementById("networkAlpha").value = d.network_alpha;
+    document.getElementById("flowShift").value = d.discrete_flow_shift;
+    onParamChange();
+    showToast(`已套用预设：${p === "character" ? "人物/角色" : p === "style" ? "画风/风格" : "产品/服装"}`);
   }
 
+  function resetDefaults() {
+    document.getElementById("resolution").value = "1024";
+    document.getElementById("vramMode").value = "auto";
+    document.getElementById("batchSize").value = "1";
+    document.getElementById("gradAccum").value = "1";
+    document.getElementById("savePrecision").value = "bf16";
+    document.getElementById("saveState").checked = false;
+    document.getElementById("enableBucket").checked = true;
+    document.getElementById("bucketNoUpscale").checked = true;
+    document.getElementById("seed").value = "42";
+    document.getElementById("lrScheduler").value = "constant";
+    document.getElementById("lrWarmup").value = "0";
+    document.getElementById("optimizerType").value = "adamw8bit";
+    document.getElementById("maxGradNorm").value = "1";
+    document.getElementById("timestepSampling").value = "sigmoid";
+    document.getElementById("sigmoidScale").value = "1";
+    document.getElementById("guidanceScale").value = "1";
+    document.getElementById("gradCkpt").checked = true;
+    document.getElementById("blocksToSwap").value = "";
+    document.getElementById("useTurboDit").checked = false;
+    document.getElementById("turboDitCache").checked = false;
+    selectPreset("character");
+    showToast("已重置为推荐默认参数");
+  }
+
+  async function copyToml() {
+    const txt = document.getElementById("tomlPreview").textContent;
+    try {
+      await navigator.clipboard.writeText(txt);
+      showToast("已复制 TOML 参数到剪贴板");
+    } catch {
+      showToast("复制失败，请手动选中复制");
+    }
+  }
+
+  function exportToml() {
+    const txt = document.getElementById("tomlPreview").textContent;
+    const name = (document.getElementById("projectName").value.trim() || "krea2_lora") + ".toml";
+    const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast(`已导出 ${name}`);
+  }
+
+  async function importConfigFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (file.name.endsWith(".json")) {
+        applyConfigToForm(JSON.parse(text));
+        showToast("已导入 JSON 参数配置");
+      } else {
+        // 轻量解析 key = value TOML
+        const cfg = {};
+        for (const rawLine of text.split(/\r?\n/)) {
+          const line = rawLine.trim();
+          if (!line || line.startsWith("#") || !line.includes("=")) continue;
+          const [k, ...rest] = line.split("=");
+          const key = k.trim();
+          let val = rest.join("=").trim().replace(/^"(.*)"$/, "$1");
+          if (val === "true") val = true;
+          else if (val === "false") val = false;
+          if (key === "output_name") cfg.project = val;
+          else if (key === "max_train_epochs") cfg.epochs = Number(val);
+          else if (key === "resolution") cfg.resolution = Number(String(val).split(",")[0]);
+          else if (key in collectTrainPayload()) cfg[key] = val;
+        }
+        applyConfigToForm(cfg);
+        showToast("已导入 TOML 参数配置");
+      }
+    } catch (e) {
+      alert("导入配置失败：" + e);
+    }
+  }
+
+  function openPresetModal() {
+    renderSavedConfigs();
+    document.getElementById("presetModal").classList.add("show");
+  }
+  function closePresetModal() {
+    document.getElementById("presetModal").classList.remove("show");
+  }
+
+  function renderSavedConfigs() {
+    const cfgs = lastStatusData?.saved_configs || {};
+    const keys = Object.keys(cfgs);
+    const box = document.getElementById("savedConfigList");
+    if (!keys.length) {
+      box.innerHTML = `<div style="font-size:12px; color:var(--muted);">暂无保存方案，可点击「保存参数」存下当前配置。</div>`;
+      return;
+    }
+    box.innerHTML = keys.map(k => `
+      <div class="out-row">
+        <div>
+          <div style="font-weight:600; font-size:13px;">${escapeHtml(k)}</div>
+          <div style="font-size:11px; color:var(--muted);">${escapeHtml(cfgs[k].saved_at || "")}</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-soft btn-sm" onclick='loadSavedConfig(${JSON.stringify(k)})'>载入</button>
+          <button class="btn btn-danger btn-sm" onclick='deleteSavedConfig(${JSON.stringify(k)})'>删除</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function loadSavedConfig(name) {
+    const item = lastStatusData?.saved_configs?.[name];
+    if (item?.config) {
+      applyConfigToForm(item.config);
+      closePresetModal();
+      showToast(`已载入方案：${name}`);
+    }
+  }
+
+  async function saveCurrentConfig() {
+    const name = prompt("请为当前参数方案起个名字（例如：二次元人物高精版）：", document.getElementById("projectName").value || "my_preset");
+    if (!name || !name.trim()) return;
+    try {
+      const resp = await fetch("/api/configs/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), config: collectTrainPayload() })
+      });
+      if (!resp.ok) throw new Error("保存失败");
+      showToast(`已保存参数方案：${name.trim()}`);
+      refreshStatus(true);
+    } catch (e) {
+      alert("保存失败：" + e);
+    }
+  }
+
+  async function deleteSavedConfig(name) {
+    try {
+      await fetch(`/api/configs/${encodeURIComponent(name)}`, { method: "DELETE" });
+      await refreshStatus(true);
+      renderSavedConfigs();
+      showToast("已删除配置方案");
+    } catch (e) {
+      alert("删除失败：" + e);
+    }
+  }
+
+  async function validateCurrentParams() {
+    const box = document.getElementById("validateBox");
+    box.style.display = "flex";
+    box.innerHTML = `<div class="check-item">正在校验参数与环境...</div>`;
+    try {
+      const resp = await fetch("/api/validate_train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(collectTrainPayload())
+      });
+      const data = await resp.json();
+      box.innerHTML = (data.checks || []).map(c => `
+        <div class="check-item ${escapeHtml(c.level)}">
+          <div style="font-weight:600;">${c.level === "ok" ? "✅" : c.level === "warn" ? "⚠️" : "❌"} ${escapeHtml(c.title)}</div>
+          <div style="opacity:.9; margin-top:2px;">${escapeHtml(c.detail)}</div>
+        </div>
+      `).join("");
+      if (data.toml_preview) {
+        document.getElementById("tomlPreview").textContent = data.toml_preview;
+      }
+      showToast(data.ok ? "校验通过，可以开始训练！" : "存在待处理项，请查看右侧提示");
+    } catch (e) {
+      box.innerHTML = `<div class="check-item error">校验请求失败：${escapeHtml(e)}</div>`;
+    }
+  }
+
+  // ==================== 训练控制 ====================
+  async function startTrain() {
+    try {
+      const resp = await fetch("/api/start_train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(collectTrainPayload())
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ detail: "启动失败" }));
+        alert(err.detail || "启动失败");
+        return;
+      }
+      showToast("🚀 训练任务已启动！");
+      refreshStatus(true);
+    } catch (e) {
+      alert("网络请求失败：" + e);
+    }
+  }
+
+  async function stopTrain() {
+    try {
+      await fetch("/api/stop_train", { method: "POST" });
+      showToast("已发送停止信号");
+    } catch (e) {
+      alert("停止失败：" + e);
+    }
+    refreshStatus(true);
+  }
+
+  async function startDownloadModels() {
+    try {
+      const resp = await fetch("/api/download_models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variant: "auto", include_turbo: false })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ detail: "启动下载失败" }));
+        alert(err.detail || "启动下载失败");
+      } else {
+        showToast("已开始极速下载缺失模型");
+      }
+    } catch (e) {
+      alert("请求下载失败：" + e);
+    }
+    refreshStatus(true);
+  }
+
+  // ==================== 数据集上传与打标 ====================
   const dz = document.getElementById("dropzone");
   dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
@@ -545,13 +1633,12 @@
             files: payloadFiles
           })
         });
-        if (!resp.ok) {
-          throw new Error(await resp.text());
-        }
+        if (!resp.ok) throw new Error(await resp.text());
         const data = await resp.json();
         totalSaved += data.saved || 0;
       }
       hint.textContent = `✅ 已成功上传 ${totalSaved} 张图片！`;
+      showToast(`已上传 ${totalSaved} 张训练图片`);
     } catch (e) {
       hint.textContent = `❌ 上传失败：${e.message || e}`;
     }
@@ -572,6 +1659,7 @@
       if (!resp.ok) throw new Error("批量打标失败");
       const data = await resp.json();
       document.getElementById("imgUploadMsg").textContent = `✅ 已为 ${data.updated || 0} 张图片写入触发词`;
+      showToast(`已为 ${data.updated || 0} 张图片写入触发词`);
     } catch (e) {
       alert("批量打标失败：" + (e.message || e));
     }
@@ -583,11 +1671,7 @@
       const resp = await fetch("/api/captions/single", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          project: document.getElementById("projectName").value,
-          filename,
-          caption: val
-        })
+        body: JSON.stringify({ project: document.getElementById("projectName").value, filename, caption: val })
       });
       if (!resp.ok) throw new Error("保存失败");
     } catch (e) {
@@ -598,48 +1682,54 @@
   async function deleteImage(filename) {
     try {
       const proj = encodeURIComponent(document.getElementById("projectName").value || "my_krea2_lora");
-      const resp = await fetch(`/api/images/${proj}/${encodeURIComponent(filename)}`, { method: "DELETE" });
-      if (!resp.ok) throw new Error("删除失败");
+      await fetch(`/api/images/${proj}/${encodeURIComponent(filename)}`, { method: "DELETE" });
     } catch (e) {
-      alert("删除图片失败：" + (e.message || e));
+      alert("删除失败：" + e);
     }
     refreshStatus(true);
   }
 
-  async function startDownloadModels() {
+  // ==================== 出图控制 ====================
+  function fillPrompt(txt) { document.getElementById("genPrompt").value = txt; }
+
+  async function uploadCustomLora(file) {
+    if (!file) return;
+    const msg = document.getElementById("loraUploadMsg");
+    msg.textContent = `正在上传 ${file.name} (${(file.size / 1048576).toFixed(1)} MB)...`;
     try {
-      const resp = await fetch("/api/download_models", {
+      const resp = await fetch(`/api/upload_lora?filename=${encodeURIComponent(file.name)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ variant: "auto", include_turbo: false })
+        headers: { "Content-Type": "application/octet-stream" },
+        body: file
       });
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({ detail: "启动下载失败" }));
-        alert(err.detail || "启动下载失败");
-      }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) { msg.textContent = `上传失败：${data.detail || "未知错误"}`; return; }
+      msg.textContent = `✅ 已上传 ${file.name} (${data.size_mb} MB)，已自动选中！`;
+      await refreshStatus(true);
+      document.getElementById("genLoraSelect").value = data.id;
     } catch (e) {
-      alert("请求下载失败：" + e);
+      msg.textContent = `上传异常：${e}`;
     }
-    refreshStatus(true);
   }
 
-  async function startTrain() {
+  async function startGenerate() {
     try {
-      const resp = await fetch("/api/start_train", {
+      const seedVal = document.getElementById("genSeed").value.trim();
+      const resp = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          project: document.getElementById("projectName").value,
-          preset: currentPreset,
-          trigger_word: document.getElementById("triggerWord").value,
-          epochs: parseInt(document.getElementById("epochs").value || "14", 10),
-          resolution: parseInt(document.getElementById("resolution").value || "1024", 10),
-          vram_mode: document.getElementById("vramMode").value
+          prompt: document.getElementById("genPrompt").value,
+          lora_id: document.getElementById("genLoraSelect").value,
+          lora_strength: parseFloat(document.getElementById("loraStrength").value || "0.85"),
+          aspect: document.getElementById("genAspect").value,
+          num_images: parseInt(document.getElementById("genNumImages").value || "1", 10),
+          seed: seedVal ? parseInt(seedVal, 10) : null
         })
       });
       if (!resp.ok) {
-        const err = await resp.json().catch(() => ({ detail: "启动失败" }));
-        alert(err.detail || "启动失败");
+        const err = await resp.json().catch(() => ({ detail: "出图启动失败" }));
+        alert(err.detail || "出图启动失败");
       }
     } catch (e) {
       alert("网络请求失败：" + e);
@@ -647,48 +1737,35 @@
     refreshStatus(true);
   }
 
-  async function stopTrain() {
-    try {
-      await fetch("/api/stop_train", { method: "POST" });
-    } catch (e) {
-      alert("停止训练请求失败：" + e);
-    }
+  async function stopGenerate() {
+    try { await fetch("/api/stop_generate", { method: "POST" }); } catch {}
     refreshStatus(true);
   }
 
+  // ==================== 状态轮询与渲染 ====================
   function renderImages(images) {
     document.getElementById("imgCount").textContent = `已上传 ${images.length} 张`;
+    document.getElementById("navImgCount").textContent = String(images.length);
+    document.getElementById("trainImgCount").textContent = String(images.length);
     const grid = document.getElementById("thumbGrid");
     if (document.activeElement && grid.contains(document.activeElement)) return;
     const sig = JSON.stringify(images);
     if (sig === lastImagesSig) return;
     lastImagesSig = sig;
-
     grid.innerHTML = "";
     const frag = document.createDocumentFragment();
     for (const img of images) {
       const card = document.createElement("div");
       card.className = "thumb";
-
       const imageEl = document.createElement("img");
-      imageEl.src = img.url;
-      imageEl.loading = "lazy";
-      imageEl.alt = img.name || "";
-
+      imageEl.src = img.url; imageEl.loading = "lazy"; imageEl.alt = img.name || "";
       const delBtn = document.createElement("button");
-      delBtn.className = "del";
-      delBtn.type = "button";
-      delBtn.textContent = "×";
+      delBtn.className = "del"; delBtn.type = "button"; delBtn.textContent = "×";
       delBtn.addEventListener("click", () => deleteImage(img.name));
-
       const inputEl = document.createElement("input");
-      inputEl.type = "text";
-      inputEl.value = img.caption || "";
+      inputEl.type = "text"; inputEl.value = img.caption || "";
       inputEl.addEventListener("change", () => saveSingleCaption(img.name, inputEl.value));
-
-      card.appendChild(imageEl);
-      card.appendChild(delBtn);
-      card.appendChild(inputEl);
+      card.append(imageEl, delBtn, inputEl);
       frag.appendChild(card);
     }
     grid.appendChild(frag);
@@ -710,43 +1787,43 @@
       const resp = await fetch(`/api/status?project=${proj}`);
       if (!resp.ok) return;
       const data = await resp.json();
+      lastStatusData = data;
 
       if (data.pro_port) updateProLink(data.pro_port);
-      if (data.ui_version) {
-        document.getElementById("verBadge").textContent = `· 版本 ${data.ui_version}`;
-      }
+      if (data.ui_version) document.getElementById("verBadge").textContent = `版本 ${data.ui_version.split(" ")[0]}`;
 
-      // 硬件徽章
       const hw = data.hardware || {};
-      document.getElementById("gpuBadge").textContent = `${hw.gpu_name || "GPU"} · ${hw.vram_gb || "?"}GB`;
-      document.getElementById("gpuBadge").className = "badge ok";
+      const gpuEl = document.getElementById("gpuBadge");
+      gpuEl.innerHTML = `<span class="dot"></span>${escapeHtml(hw.gpu_name || "GPU")} · ${escapeHtml(hw.vram_gb || "?")}GB`;
+      gpuEl.className = "status-chip ok";
 
-      // 模型状态
       const m = data.models || {};
       const mb = document.getElementById("modelBadge");
-      mb.textContent = m.ready ? "✅ 模型已就绪" : "⚠️ 缺少底模，请点击下载";
-      mb.className = "badge " + (m.ready ? "ok" : "warn");
+      mb.innerHTML = `<span class="dot"></span>${m.ready ? "Krea 2 模型已就绪" : "缺少底模，点击下载"}`;
+      mb.className = "status-chip " + (m.ready ? "ok" : "warn");
 
       const ditOk = Boolean(m.dit_bf16?.exists || m.dit_fp8?.exists);
       let ditDesc = "未下载";
       if (m.dit_bf16?.exists) ditDesc = `${m.dit_bf16.size_gb} GB (BF16)`;
       else if (m.dit_fp8?.exists) ditDesc = `${m.dit_fp8.size_gb} GB (FP8)`;
       else if (m.dit_bf16?.downloading) ditDesc = `下载中 (${m.dit_bf16.size_gb || 0} GB)...`;
-      else if (m.dit_fp8?.downloading) ditDesc = `下载中 (${m.dit_fp8.size_gb || 0} GB)...`;
+
+      const turboOk = Boolean(m.turbo_bf16?.exists || m.turbo_fp8?.exists);
+      const turboDesc = m.turbo_bf16?.exists ? `${m.turbo_bf16.size_gb} GB (BF16)` : (m.turbo_fp8?.exists ? `${m.turbo_fp8.size_gb} GB (FP8)` : "可选未下载");
 
       document.getElementById("modelList").innerHTML = [
-        ["Krea 2 主底模 (BF16 / FP8)", ditOk, ditDesc],
+        ["Krea 2 主底模 (dit)", ditOk, ditDesc],
         ["文本编码器 (Qwen3-VL-4B)", Boolean(m.text_encoder?.exists), fmtModelDesc(m.text_encoder)],
         ["VAE (qwen_image_vae)", Boolean(m.vae?.exists), fmtModelDesc(m.vae)],
         ["分词器 (qwen3-vl-tokenizer)", Boolean(m.tokenizer_ready), m.tokenizer_ready ? "已就绪" : "未下载"],
+        ["Turbo 采样底模 (可选)", turboOk, turboDesc],
       ].map(([name, ok, desc]) => `
         <div class="model-row">
           <span>${ok ? "✅" : "⏳"} ${escapeHtml(name)}</span>
-          <span style="color:${ok ? "#86efac" : "#fcd34d"}">${escapeHtml(desc)}</span>
+          <span class="tag ${ok ? "tag-ok" : "tag-warn"}">${escapeHtml(desc)}</span>
         </div>
       `).join("");
 
-      // 下载状态
       const dl = data.download || {};
       const dlBox = document.getElementById("dlBox");
       if (dl.state === "running" || (dl.logs && dl.logs.length > 0)) {
@@ -756,22 +1833,30 @@
       }
       document.getElementById("btnDownloadModels").disabled = dl.state === "running";
 
-      // 图片
       renderImages(data.images || []);
 
       // 训练状态
       const t = data.train || {};
       const running = t.state === "running";
       document.getElementById("btnTrain").disabled = running;
-      document.getElementById("btnStop").style.display = running ? "inline-flex" : "none";
+      document.getElementById("btnStop").disabled = !running;
       document.getElementById("trainMsg").textContent = t.message || "";
       document.getElementById("trainMeta").textContent =
         t.total_epochs ? `Epoch ${t.epoch}/${t.total_epochs}${t.loss ? ` · Loss ${t.loss}` : ""}` : "";
       document.getElementById("progressFill").style.width = `${t.progress || 0}%`;
       updateLogBox("trainLogs", t.logs || []);
 
-      // 输出 LoRA（仅变化时重绘）
+      const miniBox = document.getElementById("miniProgressBox");
+      if (running || t.state === "done" || t.state === "error") {
+        miniBox.style.display = "block";
+        document.getElementById("miniTrainMsg").textContent = t.message || "";
+        document.getElementById("miniTrainPct").textContent = `${t.progress || 0}%`;
+        document.getElementById("miniProgressFill").style.width = `${t.progress || 0}%`;
+      }
+
+      // 输出 LoRA
       const outs = data.outputs || [];
+      document.getElementById("navOutCount").textContent = String(outs.length);
       const outsSig = JSON.stringify(outs);
       if (outsSig !== lastOutputsSig) {
         lastOutputsSig = outsSig;
@@ -781,25 +1866,37 @@
               <div style="font-weight:600; font-size:14px;">🎉 ${escapeHtml(o.name)}</div>
               <div style="font-size:12px; color:var(--muted);">${escapeHtml(o.size_mb)} MB · ${escapeHtml(o.mtime)}</div>
             </div>
-            <a class="btn btn-ok" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载到本地</a>
+            <a class="btn btn-ok btn-sm" href="/api/download_lora/${encodeURIComponent(o.name)}">📥 下载到本地</a>
           </div>
         `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无成品，训练完成后会出现在这里。</div>`;
       }
 
-      // 出图 LoRA 下拉列表（仅变化时重绘）
+      // 历史记录
+      const hist = data.history || [];
+      document.getElementById("historyList").innerHTML = hist.length ? hist.map((h, i) => `
+        <div class="out-row">
+          <div>
+            <div style="font-weight:600; font-size:13px;">${escapeHtml(h.project)} · ${escapeHtml(h.preset || "")}</div>
+            <div style="font-size:12px; color:var(--muted);">${escapeHtml(h.time)} · ${escapeHtml(h.epochs)}轮 · ${escapeHtml(h.resolution)}px · LR ${escapeHtml(h.lr)} · Rank ${escapeHtml(h.network_dim)}/${escapeHtml(h.network_alpha)}</div>
+          </div>
+          <button class="btn btn-soft btn-sm" onclick="restoreHistory(${i})">载入参数</button>
+        </div>
+      `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无历史记录</div>`;
+
+      // LoRA 下拉列表
       const loras = data.loras || [];
       const lorasSig = JSON.stringify(loras);
       if (lorasSig !== lastLorasSig) {
         lastLorasSig = lorasSig;
         const sel = document.getElementById("genLoraSelect");
         const prevVal = sel.value;
-        sel.innerHTML = [`<option value="">不使用 LoRA（纯底模生图）</option>`].concat(
+        sel.innerHTML = [`<option value="">不使用 LoRA（纯 Krea 2 底模生图）</option>`].concat(
           loras.map(l => `<option value="${escapeHtml(l.id)}">[${escapeHtml(l.tag)}] ${escapeHtml(l.name)} (${escapeHtml(l.size_mb)} MB)</option>`)
         ).join("");
         if (prevVal) sel.value = prevVal;
       }
 
-      // 出图状态
+      // 出图状态与画廊
       const g = data.generate || {};
       const gRunning = g.state === "running";
       document.getElementById("btnGen").disabled = gRunning;
@@ -807,7 +1904,6 @@
       document.getElementById("genMsg").textContent = g.message || "";
       updateLogBox("genLogs", g.logs || []);
 
-      // 出图画廊（仅变化时重绘，避免闪烁）
       const gImgs = data.gen_images || [];
       const gSig = JSON.stringify(gImgs);
       if (gSig !== lastGenGallerySig) {
@@ -817,11 +1913,13 @@
             <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${escapeHtml(im.name)}" /></a>
             <div class="gal-foot">
               <span>${escapeHtml(im.mtime)}</span>
-              <a class="btn btn-ok" style="padding:4px 10px;font-size:12px;" href="${escapeHtml(im.download_url)}">📥 下载</a>
+              <a class="btn btn-ok btn-sm" href="${escapeHtml(im.download_url)}">📥 下载</a>
             </div>
           </div>
         `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无生成图片，输入描述后点击「一键出图」吧！</div>`;
       }
+
+      renderTomlPreview();
     } catch (e) {
       console.error(e);
     } finally {
@@ -829,6 +1927,16 @@
     }
   }
 
+  function restoreHistory(idx) {
+    const item = lastStatusData?.history?.[idx];
+    if (item?.config) {
+      applyConfigToForm(item.config);
+      switchTab("train");
+      showToast(`已载入历史参数：${item.project}`);
+    }
+  }
+
+  renderTomlPreview();
   refreshStatus(true);
   setInterval(() => refreshStatus(false), 2500);
 </script>
