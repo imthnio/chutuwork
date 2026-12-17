@@ -1,7 +1,5 @@
 # Krea 2 LoRA 一键全自动部署与小白训练台 (`krea2xunlian`)
 
-基于 [Musubi_Krea2_部署手册.md](./Musubi_Krea2_部署手册.md) 打造，专为 **新购 GPU 云实例（AutoDL / RunPod / Vast.ai / 阿里云 / 纯净 Ubuntu）** 设计：
-
 - **全自动硬件检测**：自动识别显卡型号、显存大小、CUDA 驱动版本、最大数据盘（如 `/root/autodl-tmp` / `/workspace`），自动软链接模型目录，避免撑爆系统盘。
 - **国内/海外网络自适应 & 满速下载**：
   - 自动检测 GitHub 是否可直连；若受限或较慢，自动对 `ghfast.top` / `gh-proxy.com` / `mirror.ghproxy.com` 等镜像测速并切换最快源。
