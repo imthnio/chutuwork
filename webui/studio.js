@@ -144,7 +144,71 @@ async function loadReference(file) {
   finally { bitmap?.close(); readingReference = false; }
 }
 
+function bindImagePrompts() {
+  const dialog = byId("imagePromptDialog");
+  const field = byId("savedPrompt");
+  let version = 0;
+  dialog.onclose = ()=>{
+    version++;
+    field.value = "";
+    byId("promptThumbnail").removeAttribute("src");
+    setText("savedCaption","");
+    setText("savedNegative","");
+  };
+  async function view(event) {
+    const button = event.target.closest("[data-image-prompt]");
+    if (!button) return;
+    const id = ++version;
+    const filename = button.dataset.imagePrompt;
+    const url = "/api/gen_images/" + encodeURIComponent(filename);
+    byId("promptThumbnail").src = url;
+    setText("promptFilename",filename);
+    setText("promptCopyState","");
+    setText("promptState","正在读取提示词…");
+    byId("promptSeed").hidden = byId("promptContent").hidden = true;
+    dialog.showModal();
+    try {
+      const row = await (await request(url+"/prompt")).json();
+      if (id !== version || !dialog.open) return;
+      if (!row) {
+        setText("promptState","这张图片没有可用的提示词记录。旧版生成的图片可能未保存提示词。");
+        return;
+      }
+      field.value = row.prompt;
+      field.scrollTop = 0;
+      byId("promptSeed").hidden = row.seed == null;
+      setText("promptSeed","种子 "+row.seed);
+      for (const [key,text] of [["savedCaption",row.reference_caption],["savedNegative",row.negative_prompt]]) {
+        const box = byId(key+"Box");
+        box.open = false;
+        box.hidden = !text;
+        setText(key,text || "");
+      }
+      setText("promptState","");
+      byId("promptContent").hidden = false;
+    } catch (error) {
+      if (id === version) setText("promptState","无法读取提示词，"+error.message);
+    }
+  }
+  for (const grid of ["genGallery","mgrImgGallery"]) byId(grid).addEventListener("click",view);
+  byId("copyImagePrompt").onclick = async()=>{
+    const id = version;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(field.value);
+      copied = true;
+    } catch {
+      if (id !== version) return;
+      field.focus();
+      field.select();
+      try { copied = document.execCommand("copy"); } catch {}
+    }
+    if (id === version) setText("promptCopyState",copied ? "已复制提示词" : "已选中全文，请手动复制");
+  };
+}
+
 function bindStudio() {
+  bindImagePrompts();
   byId("profile").addEventListener("input",e=>{
     if (characterKeys.includes(e.target.id)) byId("character_enabled").checked = true;
     previewPrompts();

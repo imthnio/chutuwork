@@ -205,7 +205,15 @@ class PromptTests(unittest.TestCase):
             describe = MagicMock(returncode=0)
             describe.communicate.return_value = ("[KREA-CAPTION] watercolor\n", None)
             generate = MagicMock()
-            generate.wait.return_value = 0
+
+            def save_batch(mode=mode):
+                cmd = launch.call_args.args[1]
+                folder = Path(cmd[cmd.index("--save_path") + 1])
+                for seed in (5, 6):
+                    (folder / f"{mode}_{seed}.png").write_bytes(buf.getvalue())
+                return 0
+
+            generate.wait.side_effect = save_batch
             with (
                 patch.object(AppState, "run_worker", lambda _, kind, run: run()),
                 patch.object(AppState, "launch", side_effect=[describe, generate]) as launch,
@@ -214,6 +222,10 @@ class PromptTests(unittest.TestCase):
                 self.assertEqual(res.status_code, 200, res.text)
             first, second = launch.call_args_list
             self.assertIn("art style and rendering", first.args[1])
+            for seed in (5, 6):
+                record = self.client.get(f"/api/gen_images/{mode}_{seed}.png/prompt").json()
+                self.assertEqual(record["prompt"], "tree, watercolor")
+                self.assertEqual(record["reference_caption"], "watercolor")
             self.assertEqual(second.args[1][-1], "tree, watercolor")
             self.assertEqual("KREA_REFERENCE" in second.args[2], mode == "deep")
             self.assertFalse(Path(first.args[1][-4]).exists())

@@ -40,6 +40,7 @@ if TYPE_CHECKING or __package__:
     from .check_files import complete
     from .chunks import Manifest, Uploads, downloadable
     from .epoch_control import update_progress
+    from .gallery import publish_image, read_prompt, remove_image, rename_image
     from .generation import (
         filter_caption,
         reference_aspects,
@@ -55,6 +56,7 @@ else:
     from check_files import complete
     from chunks import Manifest, Uploads, downloadable
     from epoch_control import update_progress
+    from gallery import publish_image, read_prompt, remove_image, rename_image
     from generation import (
         filter_caption,
         reference_aspects,
@@ -1773,7 +1775,6 @@ num_repeats = {plan["num_repeats"]}
                 "--steps", str(steps),
                 "--guidance_scale", str(guidance),
                 "--num-images", str(num_images),
-                "--save_path", str(state.gen_output_dir),
             ]
             if is_turbo:
                 cmd.extend(["--mu", "1.15"])
@@ -1793,7 +1794,7 @@ num_repeats = {plan["num_repeats"]}
             cmd.extend(state.adapter_args(payload.loras))
             if lora_path:
                 cmd.extend(["--lora_weight", str(lora_path), "--lora_multiplier", str(lora_strength)])
-            cmd.extend(["--", prompt])
+            # The worker adds the output directory and final prompt after reference analysis.
         except Exception:
             with state.lock:
                 state.gen_status.update(state="idle", message="等待开始出图")
@@ -1816,6 +1817,7 @@ num_repeats = {plan["num_repeats"]}
             }
 
         def analyze(path, env):
+            nonlocal prompt
             aspects = ", ".join(REFERENCE_ASPECTS[key] for key in selected)
             analysis_env = env.copy()
             if priority:
@@ -1843,10 +1845,10 @@ num_repeats = {plan["num_repeats"]}
                     raise RuntimeError("参考图分析失败，请检查 Qwen3-VL 视觉权重和显存")
                 if priority:
                     caption = filter_caption(caption, selected, payload.prompt)
-                cmd[-1] = ", ".join(filter(None, (prompt, caption)))
-                if not cmd[-1]:
+                prompt = ", ".join(filter(None, (prompt, caption)))
+                if not prompt:
                     raise RuntimeError("未得到可用的参考描述，请补充画面描述")
-                state.gen_status.update(reference_caption=caption, effective_prompt=cmd[-1],
+                state.gen_status.update(reference_caption=caption, effective_prompt=prompt,
                                         message="参考图已分析，正在生成图片…")
                 state.gen_status["logs"].append(f"[参考] {reference.mode} {reference.strength}% · {caption}")
 
@@ -1859,11 +1861,11 @@ num_repeats = {plan["num_repeats"]}
             proc: subprocess.Popen | None = None
             for key in ("KREA_REFERENCE", "KREA_SUBJECT_PRIORITY"):
                 env.pop(key, None)
-            temp = None
+            staging = None
             try:
+                staging = tempfile.TemporaryDirectory(prefix=".generating-", dir=state.gen_output_dir)
                 if reference:
-                    temp = tempfile.TemporaryDirectory(prefix="krea-reference-")
-                    path = Path(temp.name) / "input.jpg"
+                    path = Path(staging.name) / "input.jpg"
                     path.write_bytes(image_data)
                     if selected:
                         analyze(path, env)
@@ -1872,6 +1874,7 @@ num_repeats = {plan["num_repeats"]}
                                    KREA_SUBJECT_PRIORITY="1" if priority else "0")
                 if "--text_encoder_cpu" in cmd:
                     env["OMP_NUM_THREADS"] = str(min(6, os.cpu_count() or 1))
+                cmd.extend(["--save_path", staging.name, "--", prompt])
                 proc = state.launch("gen", cmd, env)
                 if proc is None:
                     return
@@ -1883,6 +1886,12 @@ num_repeats = {plan["num_repeats"]}
                             state.gen_status["logs"].append(clean)
                             state.gen_status["logs"] = state.gen_status["logs"][-200:]
                 rc = proc.wait()
+                if rc == 0:
+                    for image, _ in listed_files(Path(staging.name), {".png"}):
+                        target = safe_child_path(state.gen_output_dir, image.name)
+                        publish_image(image, target, prompt,
+                                      negative=payload.negative_prompt.strip() if guidance > 1 else "",
+                                      caption=state.gen_status.get("reference_caption", ""))
                 with state.lock:
                     if state.gen_status["state"] != "running":
                         return
@@ -1901,8 +1910,8 @@ num_repeats = {plan["num_repeats"]}
                     state.gen_status["state"] = "error"
                     state.gen_status["message"] = f"出图异常: {exc}"
             finally:
-                if temp:
-                    temp.cleanup()
+                if staging:
+                    staging.cleanup()
                 if proc and proc.stdout:
                     with suppress(OSError):
                         proc.stdout.close()
@@ -1916,6 +1925,13 @@ num_repeats = {plan["num_repeats"]}
     @app.post("/api/stop_generate")
     def stop_generate() -> JSONResponse:
         return state.stop("gen")
+
+    @app.get("/api/gen_images/{filename}/prompt")
+    def get_gen_prompt(filename: str) -> JSONResponse:
+        with state.files_lock:
+            target = existing_file(state.gen_output_dir, filename, ALLOWED_IMG_EXTS)
+            record = read_prompt(target)
+        return JSONResponse(record, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/gen_images/{filename}")
     def get_gen_image(filename: str) -> FileResponse:
@@ -1931,7 +1947,7 @@ num_repeats = {plan["num_repeats"]}
     @state.idle_files
     def delete_gen_image(filename: str) -> JSONResponse:
         target = existing_file(state.gen_output_dir, filename, ALLOWED_IMG_EXTS)
-        target.unlink()
+        remove_image(target)
         return JSONResponse({"ok": True, "deleted": 1})
 
     @app.post("/api/gen_images/zip")
@@ -1962,7 +1978,7 @@ num_repeats = {plan["num_repeats"]}
                 target = existing_file(state.gen_output_dir, name, ALLOWED_IMG_EXTS)
             except HTTPException:
                 continue
-            target.unlink()
+            remove_image(target)
             deleted += 1
         return JSONResponse({"ok": True, "deleted": deleted})
 
@@ -1981,7 +1997,10 @@ num_repeats = {plan["num_repeats"]}
             return JSONResponse({"ok": True, "name": dst.name})
         if dst.exists():
             raise HTTPException(status_code=400, detail=f"已存在同名图片：{dst.name}")
-        src.rename(dst)
+        try:
+            rename_image(src, dst)
+        except FileExistsError:
+            raise HTTPException(409, "存在同名提示词记录，请换一个文件名")
         return JSONResponse({"ok": True, "name": dst.name})
 
     return app

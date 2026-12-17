@@ -190,6 +190,19 @@
     .gal-item {border:1px solid var(--border);border-radius:13px;overflow:hidden}
     .gal-item img {border-radius:0;object-fit:contain}
     .gal-foot {padding:10px;display:grid;gap:7px}
+    .gal-foot .line .view-prompt {flex:1.55;min-width:80px}
+    #mgrImgGallery .gal-foot .line {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    #imagePromptDialog .prompt-info div {min-width:0;overflow-wrap:anywhere}
+    #imagePromptDialog {width:min(640px,94vw)}
+    #imagePromptDialog .prompt-info {display:flex;align-items:center;gap:14px;margin-top:16px}
+    #imagePromptDialog img {width:112px;height:90px;object-fit:contain;background:var(--surface);border-radius:10px}
+    #imagePromptDialog .badge {margin-top:7px}
+    #imagePromptDialog label {margin-top:16px}
+    #imagePromptDialog textarea {height:clamp(125px,25vh,226px);padding:12px;line-height:1.65}
+    #imagePromptDialog details {margin-top:10px}
+    #imagePromptDialog details p {white-space:pre-wrap;margin-top:4px}
+    #imagePromptDialog .tools {justify-content:space-between}
+    #imagePromptDialog .tools p {margin:0}
     .gal-foot strong {font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .gal-foot .line {gap:5px}
     .gal-foot .btn {flex:1;padding-inline:5px}
@@ -1058,6 +1071,24 @@
     </section>
   </div>
 </main>
+<dialog id="imagePromptDialog" aria-labelledby="imagePromptTitle">
+  <h2 id="imagePromptTitle">图片提示词</h2>
+  <div class="prompt-info">
+    <img id="promptThumbnail" alt="所选生成图片">
+    <div><strong id="promptFilename"></strong><br><span id="promptSeed" class="badge" hidden></span></div>
+  </div>
+  <p id="promptState" role="status"></p>
+  <div id="promptContent" hidden>
+    <label for="savedPrompt">实际生成提示词</label>
+    <textarea id="savedPrompt" readonly spellcheck="false"></textarea>
+    <details id="savedCaptionBox" hidden><summary>其中的参考图描述</summary><p id="savedCaption"></p></details>
+    <details id="savedNegativeBox" hidden><summary>反向提示词</summary><p id="savedNegative"></p></details>
+    <div class="tools">
+      <p role="status" id="promptCopyState"></p>
+      <button class="btn btn-primary" id="copyImagePrompt">复制提示词</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="privacyDialog">
   <h2>清除训练机隐私数据</h2>
   <p>以下内容来自本训练台的全部项目，包括共用 output 目录下的模型和图片。删除后无法恢复，请先下载需要保留的文件。</p>
@@ -2301,7 +2332,8 @@
       ${pickBox("genimg", im.name)}
       <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${name}"></a>
       <div class="gal-foot"><strong title="${name}">${manage ? name : escapeHtml(im.mtime)}</strong>
-        <div class="line">${downloadLink(im.download_url,im.name)}${manage ? fileActions("genimg",im.name) :
+        <div class="line"><button class="btn btn-soft btn-sm view-prompt" data-image-prompt="${name}">查看提示词</button>
+          ${downloadLink(im.download_url,im.name)}${manage ? fileActions("genimg",im.name) :
           `<button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${escapeHtml(JSON.stringify(im.name))})'>删除</button>`}</div>
       </div></div>`;
   }
