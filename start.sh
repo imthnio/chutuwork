@@ -72,7 +72,7 @@ export LORA_ENABLE_ANIMA_FAST=0
 export LORA_ENABLE_MUSUBI=1
 export MUSUBI_PYTHON="${REPO_ROOT}/extensions/musubi_tuner/.venv/bin/python"
 
-# 清理占用端口的旧进程（兼容精简镜像无 fuser 的场景）
+# 清理占用端口的旧进程（兼容精简镜像无 fuser / lsof / ss 的场景，内置纯 Python /proc 兜底）
 _kill_port() {
   local port="$1"
   if command -v fuser >/dev/null 2>&1; then
@@ -89,6 +89,58 @@ _kill_port() {
     if [[ -n "$pids" ]]; then
       kill -TERM $pids >/dev/null 2>&1 || true
     fi
+  else
+    python - "$port" <<'PY' 2>/dev/null || true
+import os, signal, sys, time
+target_port = int(sys.argv[1])
+inodes = set()
+for proc_net in ("/proc/net/tcp", "/proc/net/tcp6"):
+    try:
+        with open(proc_net, "r", encoding="utf-8") as f:
+            next(f, None)
+            for line in f:
+                parts = line.split()
+                if len(parts) < 10 or parts[3] != "0A":
+                    continue
+                port_hex = parts[1].split(":")[-1]
+                if int(port_hex, 16) == target_port:
+                    inodes.add(f"socket:[{parts[9]}]")
+    except OSError:
+        pass
+if not inodes:
+    sys.exit(0)
+my_pids = {os.getpid(), os.getppid()}
+pids = set()
+for entry in os.listdir("/proc"):
+    if not entry.isdigit():
+        continue
+    pid = int(entry)
+    if pid in my_pids:
+        continue
+    fd_dir = f"/proc/{pid}/fd"
+    try:
+        for fd in os.listdir(fd_dir):
+            try:
+                if os.readlink(f"{fd_dir}/{fd}") in inodes:
+                    pids.add(pid)
+                    break
+            except OSError:
+                pass
+    except OSError:
+        pass
+for pid in pids:
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        pass
+if pids:
+    time.sleep(1.5)
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+PY
   fi
 }
 
