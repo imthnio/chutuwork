@@ -1519,6 +1519,21 @@
   }
 
   const jobs = new Set();
+  const XFER_STORE = "krea2_transfers_v1";
+  function saveTransfers() {
+    try {
+      const list = [...jobs].filter(j => !j.ephemeral).slice(0, 20).map(j => ({
+        title: j.title.textContent,
+        total: j.total,
+        loaded: j.loaded,
+        finished: !!j.finished,
+        failed: !!j.failed,
+        note: j.info.textContent,
+        pct: j.bar.hasAttribute("value") ? j.bar.value : null,
+      }));
+      sessionStorage.setItem(XFER_STORE, JSON.stringify(list));
+    } catch {}
+  }
   function updateTransfers() {
     const active = [...jobs].filter(job => !job.finished);
     const failed = [...jobs].filter(job => job.failed).length;
@@ -1527,9 +1542,16 @@
     const running = single ? active[0].compact || "正在连接" : active.length ? active.length + " 项进行中" : "";
     byId("transferCount").classList.toggle("error",failed>0);
     setText("transferCount",[running,failed ? failed+" 项未完成" : ""].filter(Boolean).join(" · ") || "已完成");
+    saveTransfers();
   }
 
   byId("transfers").ontoggle = updateTransfers;
+  window.addEventListener("beforeunload", e => {
+    if (activeTransfers.size > 0) {
+      e.preventDefault();
+      e.returnValue = "有正在进行的上传或下载，刷新会中断传输。";
+    }
+  });
 
   class Transfer {
     constructor(title, total = 0) {
@@ -2419,6 +2441,7 @@
     byId("trainTools").hidden = tab !== "train";
     byId("envBtn").hidden = tab === "train" || tab === "gem";
     setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",files:"文件管理"}[tab]);
+    try { sessionStorage.setItem("krea2_tab", tab); } catch {}
     positionTab();
     window.scrollTo(0,0);
   }
@@ -2456,7 +2479,27 @@
     }
   });
   new ResizeObserver(positionTab).observe(document.querySelector("nav"));
-  switchTab("train");
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(XFER_STORE) || "[]");
+    for (const rec of saved.reverse()) {
+      const job = new Transfer(rec.title, rec.total || 0);
+      job.loaded = rec.loaded || 0;
+      if (rec.pct !== null && rec.pct !== undefined) setProgress(job.bar, rec.pct);
+      if (rec.finished) {
+        job.finish(rec.note || "已完成", !!rec.failed);
+      } else {
+        const partial = rec.total ? `（已传 ${formatBytes(rec.loaded || 0)} / ${formatBytes(rec.total)}）` : "";
+        job.finish(`页面刷新导致中断${partial}，请重新选择文件上传`, true);
+      }
+    }
+    if (saved.length) byId("transfers").open = false;
+  } catch {}
+  let initialTab = "train";
+  try {
+    const t = sessionStorage.getItem("krea2_tab");
+    if (["train", "gen", "gem", "files"].includes(t)) initialTab = t;
+  } catch {}
+  switchTab(initialTab);
 
   function updateProLink(port) {
     const url = new URL(location.origin);

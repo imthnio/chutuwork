@@ -2,7 +2,16 @@
   const el=id=>document.getElementById("gem"+id);
   el("Neg").value="worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
   const imageURL=name=>"/api/gem/image/"+encodeURIComponent(name);
-  let sig="",timer,version=0,stepTrack={total:0,samples:[]};
+  let sig="",timer,version=0,gemJob=null;
+  const STEP_STORE="gem_step_track_v1";
+  let stepTrack={total:0,samples:[]};
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(STEP_STORE)||"null");
+    if(saved&&saved.total&&Array.isArray(saved.samples)) stepTrack=saved;
+  } catch {}
+  function saveStepTrack(){
+    try { sessionStorage.setItem(STEP_STORE,JSON.stringify(stepTrack)); } catch {}
+  }
   function formatStepEta(sec){
     sec=Math.max(0,Math.round(sec));
     const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60;
@@ -11,7 +20,10 @@
     return `${s} 秒`;
   }
   function stepMetrics(active,msg){
-    if(!active){stepTrack={total:0,samples:[]};return ""}
+    if(!active){
+      if(stepTrack.total){stepTrack={total:0,samples:[]};saveStepTrack();}
+      return "";
+    }
     const match=String(msg||"").match(/(\d+)\s*\/\s*(\d+)\s*步/);
     if(!match) return "";
     const cur=Number(match[1]),total=Number(match[2]),now=Date.now();
@@ -23,6 +35,7 @@
     if(!last||cur>last.cur){
       stepTrack.samples.push({cur,t:now});
       if(stepTrack.samples.length>10) stepTrack.samples.shift();
+      saveStepTrack();
     }
     if(stepTrack.samples.length<2) return " · 计算速度中…";
     const first=stepTrack.samples[0],end=stepTrack.samples[stepTrack.samples.length-1];
@@ -49,10 +62,10 @@
       el("Prompt").focus();
     } catch(e) {el("Msg").textContent=e.message}
   }
-  async function poll() {
+  async function poll(force=false) {
     clearTimeout(timer);
     const v=++version;
-    if(uploading||(byId("paneGem").hidden&&byId("installBanner").hidden)) return;
+    if(uploading||(!force&&byId("paneGem").hidden&&byId("installBanner").hidden&&!gemJob)) return;
     let wait=7000;
     try {
       const data=await (await request("/api/gem/status",{cache:"no-store"})).json();
@@ -72,9 +85,25 @@
       el("Progress").hidden=!active||installing;
       if(data.progress) el("Progress").value=data.progress; else el("Progress").removeAttribute("value");
       const metrics=stepMetrics(active,data.message);
-      el("Msg").textContent=data.busy&&!active?"请等待工作台中的其他任务结束":data.message+metrics+(data.seed!=null?" · 种子 "+data.seed:"");
+      const statusLine=data.busy&&!active?"请等待工作台中的其他任务结束":data.message+metrics+(data.seed!=null?" · 种子 "+data.seed:"");
+      el("Msg").textContent=statusLine;
       el("Msg").style.color=data.state==="error"?"var(--danger)":"";
       el("Feedback").classList.toggle("idle",!active&&!data.busy&&data.state==="idle"&&data.ready);
+      if(active&&!installing){
+        const title=data.mode==="train"?"Anima-Gem · LoRA 训练":"Anima-Gem · 图像生成";
+        if(!gemJob){gemJob=new Transfer(title,100);gemJob.ephemeral=true;}
+        gemJob.name(title);
+        const pct=Number(data.progress)||0;
+        gemJob.loaded=pct;
+        setProgress(gemJob.bar,pct>0?pct:null);
+        gemJob.percent.textContent=pct>0?pct+"%":"进行中";
+        gemJob.info.textContent=statusLine;
+        gemJob.compact=`${title} · ${pct>0?pct+"%":"进行中"}`;
+        updateTransfers();
+      } else if(gemJob){
+        gemJob.finish(data.state==="error"?(data.message||"任务失败"):(data.message||"已完成"),data.state==="error");
+        gemJob=null;
+      }
       if(active) wait=1200;
       const key=data.images.join(",");
       if(key!==sig&&!active) {
@@ -85,6 +114,7 @@
     finally{if(v===version) timer=setTimeout(poll,wait)}
   }
   let ready=false,training=false,uploading=false,modelsSig="",reference=null,crop=null,origin=null;
+  try { training=sessionStorage.getItem("gem_mode")==="train"; } catch {}
   function display() {
     window.gemReady=ready;
     el("Install").hidden=ready;
@@ -95,8 +125,8 @@
       el(name).setAttribute("aria-pressed",on);
     }
   }
-  el("TrainTab").onclick=()=>{training=true;display()};
-  el("DrawTab").onclick=()=>{training=false;display()};
+  el("TrainTab").onclick=()=>{training=true;try{sessionStorage.setItem("gem_mode","train")}catch{}display()};
+  el("DrawTab").onclick=()=>{training=false;try{sessionStorage.setItem("gem_mode","draw")}catch{}display()};
   el("Skip").onclick=()=>switchTab("train");
   function listModels(names){
     const sig=JSON.stringify(names);
@@ -366,5 +396,5 @@
   if(location.protocol==="https:"&&location.port!=="6006") byId("proLink").hidden=true;
   if(location.hash==="#anima")switchTab("gem");
   window.addEventListener("hashchange",()=>{if(location.hash==="#anima") switchTab("gem")});
-  poll();
+  poll(true);
 })();
