@@ -116,6 +116,40 @@
     finally { el("Upload").disabled = false; }
   };
 
+  let refVideoId = "", refVideoUrl = "", uploadingRefVideo = false;
+  el("RefVideoInput").onchange = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 80 * 1024**2) return showToast("参考视频不能超过 80 MB");
+    uploadingRefVideo = true;
+    el("RefVideoMsg").textContent = `正在上传参考视频 ${file.name}…`;
+    try {
+      const resp = await request(`${api}upload_ref_video?filename=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: file,
+      });
+      const data = await resp.json();
+      refVideoId = data.id;
+      if (refVideoUrl) URL.revokeObjectURL(refVideoUrl);
+      refVideoUrl = URL.createObjectURL(file);
+      el("RefVideoPreview").src = refVideoUrl;
+      el("RefVideoPreview").hidden = el("RefVideoRemove").hidden = false;
+      el("RefVideoMsg").textContent = `已加载参考视频：${file.name}（建议搭配下方人物设定图或 H3 LoRA）`;
+    } catch (err) {
+      el("RefVideoMsg").textContent = "上传失败：" + err.message;
+    } finally {
+      uploadingRefVideo = false;
+    }
+  };
+  el("RefVideoRemove").onclick = () => {
+    refVideoId = "";
+    if (refVideoUrl) { URL.revokeObjectURL(refVideoUrl); refVideoUrl = ""; }
+    el("RefVideoPreview").removeAttribute("src");
+    el("RefVideoPreview").hidden = el("RefVideoRemove").hidden = true;
+    el("RefVideoMsg").textContent = "";
+  };
   const targets=[];
   const generationHelp = el("RefHelp").textContent;
   function mode(train) {
@@ -123,6 +157,7 @@
     if (train) el("Video").pause();
     el("TrainForm").hidden=el("Targets").hidden=!train;
     el("Adapter").hidden=train;
+    el("RefVideoCard").hidden=train;
     el("TrainTab").setAttribute("aria-pressed",String(train));
     el("GenerateTab").setAttribute("aria-pressed",String(!train));
     el("RefRequirement").textContent=train?"必填":"选填";
@@ -316,12 +351,13 @@
   el("Form").onsubmit = e => {
     e.preventDefault();
     if (pendingRefs) return showToast("正在读取人物设定图，请稍候");
+    if (uploadingRefVideo) return showToast("正在上传参考视频，请稍候");
     if (!el("Prompt").value.trim()) return showToast("请先填写视频分镜");
     const value = name=>el(name).value;
     submit("start",{images:refs.map(src=>src.split(",")[1]),prompt:value("Prompt").trim(),
       size:value("Size"),hold:Number(value("Hold")),duration:Number(value("Duration")),steps:Number(value("Steps")),
       seed:value("Seed")===""?-1:Number(value("Seed")),anime:el("Anime").checked,
-      audio:el("Audio").checked,lora:value("Lora"),weight:Number(value("Weight"))});
+      audio:el("Audio").checked,lora:value("Lora"),weight:Number(value("Weight")),ref_video:refVideoId});
   };
   el("Stop").onclick=()=>submit("stop");
   el("Enable").onclick=()=>submit("enable");

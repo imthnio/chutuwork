@@ -872,7 +872,7 @@ class UploadLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "POST":
             request = Request(scope)
-            limit = {"/api/h3/train": 32 * 1024**2, "/api/h3/start": 12 * 1024**2, "/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
+            limit = {"/api/h3/upload_ref_video": 80 * 1024**2, "/api/h3/train": 32 * 1024**2, "/api/h3/start": 12 * 1024**2, "/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
             maximum = limit.get(request.url.path, 2 * 1024**2)
             size = request.headers.get("content-length", "0")
             if "content-length" not in request.headers and "transfer-encoding" in request.headers and request.url.path != "/api/upload_lora":

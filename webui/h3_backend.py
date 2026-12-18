@@ -32,6 +32,7 @@ else:
 
 HERE = Path(__file__).resolve().parent
 VIDEO = re.compile(r"h3-[0-9a-f]{16}(?:-x[234])?\.mp4")
+REF_VIDEO = re.compile(r"ref-[0-9a-f]{16}\.(?:mp4|webm|mov)")
 FILES = {
     "dit": ("diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", 20970379616),
     "clip": ("text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", 27141342152),
@@ -69,6 +70,7 @@ class Job(BaseModel):
     audio: bool = True
     lora: str = ""
     weight: float = Field(0.8, ge=0.05, le=1.5, allow_inf_nan=False)
+    ref_video: str = ""
 
 
 def frame_count(seconds):
@@ -132,6 +134,13 @@ def engine(root):
 
 def prompt(job):
     style = "日式二维手绘动画，细腻线稿、赛璐璐上色，动作连贯自然。" if job.anime else ""
+    if job.ref_video:
+        if job.images:
+            tags = "、".join(f"<Picture {i+1}>" for i in range(len(job.images)))
+            return (style + f"参考 <Video 1> 的动作、镜头运动、构图和节奏，将视频中的主体人物替换为 {tags} 的同一角色，"
+                    "保持脸型、发型、服饰和配色一致。不展示设定图或分屏。" + job.prompt.strip())
+        return (style + "参考 <Video 1> 的动作、镜头运动、构图和节奏，将视频中的主体人物替换为分镜描述的角色。"
+                + job.prompt.strip())
     if not job.images:
         return style + job.prompt.strip()
     tags = "、".join(f"<Picture {i+1}>" for i in range(len(job.images)))
@@ -157,6 +166,7 @@ def install(app, state):
     root = state.repo_root
     output = root / "output_h3"
     loras = root / "output_h3_loras"
+    ref_videos_dir = root / "config/h3-refs"
     enabled = root / "config/h3.enabled"
 
     latest = {}
@@ -316,6 +326,37 @@ def install(app, state):
             stream.close()
             raise
 
+    @app.post("/api/h3/upload_ref_video")
+    async def upload_ref_video(request: Request, filename: str = "ref.mp4"):
+        ext = Path(filename or "ref.mp4").suffix.lower()
+        if ext not in {".mp4", ".webm", ".mov"}:
+            raise HTTPException(422, "仅支持上传 MP4、WebM 或 MOV 参考视频")
+        ref_videos_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        import time
+        for old in ref_videos_dir.glob("ref-*"):
+            try:
+                if not old.is_symlink() and old.stat().st_mtime < time.time() - 86400:
+                    old.unlink(missing_ok=True)
+            except OSError:
+                continue
+        key = f"ref-{secrets.token_hex(8)}{ext}"
+        target = ref_videos_dir / key
+        written = 0
+        try:
+            with target.open("xb") as f:
+                async for chunk in request.stream():
+                    written += len(chunk)
+                    if written > 80 * 1024**2:
+                        raise HTTPException(413, "参考视频不能超过 80 MB")
+                    f.write(chunk)
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        if written < 1024:
+            target.unlink(missing_ok=True)
+            raise HTTPException(422, "参考视频文件无效或为空")
+        return {"id": key, "name": Path(filename).name}
+
     @app.post("/api/h3/stop")
     def stop():
         return state.stop("h3")
@@ -382,8 +423,10 @@ def install(app, state):
                         else:
                             dest = output / ("h3-" + secrets.token_hex(8) + ".mp4")
                             temp = Path(tmp) / "render.mp4"
+                            ref_vid_path = str(checked(ref_videos_dir, REF_VIDEO, job.ref_video)) if job.ref_video else ""
                             params.update(comfy=runtime[0], frames=frame_count(job.duration),
                                           text=prompt(job), decoder=str(decoder(root)),
+                                          ref_video=ref_vid_path,
                                           preview=str(Path(tmp) / "preview.webp"))
                             python, script = runtime[1], "h3_worker.py"
                         params["output"] = str(temp)

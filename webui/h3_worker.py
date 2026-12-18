@@ -115,13 +115,43 @@ def render(job):
             with Image.open(path) as im:
                 rgb = ImageOps.exif_transpose(im).convert("RGB")
                 refs[f"ref_image_{i}"] = torch.from_numpy(np.array(rgb)).float()[None] / 255
-        report(6, "加载 Qwen3-VL，理解人设与分镜" if refs else "加载 Qwen3-VL，理解视频分镜")
-        clip = comfy.sd.load_clip(ckpt_paths=[paths["clip"]], clip_type=comfy.sd.CLIPType.MINIMAX)
         w, h = map(int, job["size"].split("x"))
+        ref_videos = {}
+        if job.get("ref_video"):
+            report(5, "抽取参考视频 24 fps 帧")
+            max_frames = min(job["frames"], 124)
+            target_area = max(352 * 352, min(w * h, 640 * 352))
+            sampled = []
+            with av.open(job["ref_video"]) as container:
+                stream = container.streams.video[0]
+                src_fps = float(stream.average_rate or 24)
+                step_ratio = max(src_fps / 24.0, 1e-3)
+                next_pos = 0.0
+                for idx, frame in enumerate(container.decode(video=0)):
+                    if idx + 1e-6 < next_pos:
+                        continue
+                    next_pos += step_ratio
+                    im = frame.to_image().convert("RGB")
+                    scale = min(1.0, (target_area / float(im.width * im.height)) ** 0.5)
+                    rw = max(32, round(im.width * scale / 32) * 32)
+                    rh = max(32, round(im.height * scale / 32) * 32)
+                    if (rw, rh) != im.size:
+                        im = im.resize((rw, rh), Image.Resampling.LANCZOS)
+                    sampled.append(np.array(im, dtype=np.float32) / 255.0)
+                    if len(sampled) >= max_frames:
+                        break
+            if len(sampled) < 5:
+                print("FAIL:参考视频有效帧太少（至少需要 5 帧）")
+                raise ValueError("Reference video too short")
+            # Resize all frames to first frame size in case container changed dimensions mid-stream.
+            ref_videos["ref_video_0"] = torch.from_numpy(np.stack(sampled, axis=0))
+        report(6, "加载 Qwen3-VL，理解人设与分镜" if (refs or ref_videos) else "加载 Qwen3-VL，理解视频分镜")
+        clip = comfy.sd.load_clip(ckpt_paths=[paths["clip"]], clip_type=comfy.sd.CLIPType.MINIMAX)
         pos, latent = MiniMaxH3ReferenceToVideo.execute(
-            clip, job["text"], w, h, job["frames"], vae=video_vae, ref_images=refs
+            clip, job["text"], w, h, job["frames"], vae=video_vae,
+            ref_images=refs, ref_videos=ref_videos,
         )
-        del clip, refs
+        del clip, refs, ref_videos
         release()
         report(15, "加载 MiniMax H3 Ref2VA")
         model = comfy.sd.load_diffusion_model(paths["dit"])
