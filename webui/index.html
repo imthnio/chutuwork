@@ -1319,8 +1319,25 @@
           <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
           <label for="gemPrompt">正向提示词</label>
           <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
-          <label for="gemSize" style="margin-top:12px">画幅</label>
-          <select id="gemSize"><option value="1024x1024">方图 · 1024 × 1024</option><option value="896x1152">竖图 · 896 × 1152</option><option value="1152x896">横图 · 1152 × 896</option><option value="832x1216">长竖图 · 832 × 1216</option><option value="1216x832">宽横图 · 1216 × 832</option></select>
+          <div class="pair" style="margin-top:12px">
+            <label>画幅与比例<select id="gemSize">
+              <option value="1024x1024">1:1 正方形 / 头像 (1024×1024)</option>
+              <option value="896x1152">3:4 竖图 / 人像 (896×1152)</option>
+              <option value="1152x896">4:3 横图 / 插画 (1152×896)</option>
+              <option value="832x1216">2:3 经典竖版立绘 (832×1216)</option>
+              <option value="1216x832">3:2 横版场景 (1216×832)</option>
+              <option value="896x1120">4:5 社交竖图 (896×1120)</option>
+              <option value="1120x896">5:4 横版构图 (1120×896)</option>
+              <option value="768x1344">9:16 手机壁纸 (768×1344)</option>
+              <option value="1344x768">16:9 电脑壁纸 (1344×768)</option>
+              <option value="1536x640">21:9 电影宽屏 (1536×640)</option>
+            </select></label>
+            <label>输出清晰度<select id="gemUpscale">
+              <option value="1">1K 原生 · 最快</option>
+              <option value="2" selected>2K 高清 · 自动 2× 放大</option>
+              <option value="4">4K 超清 · 自动 4× 放大</option>
+            </select></label>
+          </div>
           <details><summary>高级设置</summary>
             <label for="gemNeg">负向提示词 · 不想出现的内容</label>
             <textarea id="gemNeg" maxlength="4000"></textarea>

@@ -57,6 +57,7 @@
     try {
       const row=await (await request("/api/gem/settings/"+encodeURIComponent(name))).json();
       for(const field of ["Prompt","Neg","Size","Steps","Cfg","Seed","Weight","Lora","Denoise"]) el(field).value=row[field];
+      if(row.Upscale) el("Upscale").value=String(row.Upscale);
       el("Denoise").oninput();el("Remove").click();
       el("Msg").textContent=row.hadReference?"已复用参数，请重新上传原参考图。":"已填入这张图的参数。清空种子即可随机生成。";
       el("Prompt").focus();
@@ -326,7 +327,8 @@
       const ref=reference?await sendImage(reference,crop):"";
       await postJSON("/api/gem/start",{prompt:el("Prompt").value.trim(),negative:el("Neg").value,size:el("Size").value,
         steps:Number(el("Steps").value),cfg:Number(el("Cfg").value),seed:el("Seed").value===""?-1:Number(el("Seed").value),
-        reference:ref,denoise:Number(el("Denoise").value),lora:el("Lora").value,weight:Number(el("Weight").value)});
+        reference:ref,denoise:Number(el("Denoise").value),lora:el("Lora").value,weight:Number(el("Weight").value),
+        upscale:Number(el("Upscale").value)||1});
     });
   };
   el("TrainForm").onsubmit=e=>{

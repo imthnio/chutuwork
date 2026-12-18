@@ -29,7 +29,10 @@ else:
 HERE = Path(__file__).resolve().parent
 VALID = re.compile(r"(?:[\w -]{1,60}--)?(?:verify-v1|studio-[a-f0-9]{16})_\d+_\.png")
 LORA = re.compile(r"[^\x00-\x1f/\\<>:\"|?*]{1,180}\.safetensors", re.IGNORECASE)
-SIZES = {"1024x1024", "896x1152", "1152x896", "832x1216", "1216x832"}
+SIZES = {
+    "1024x1024", "896x1152", "1152x896", "832x1216", "1216x832",
+    "896x1120", "1120x896", "768x1344", "1344x768", "1536x640",
+}
 
 
 class Selection(BaseModel):
@@ -56,6 +59,7 @@ class Job(BaseModel):
     denoise: float = Field(0.5, ge=0.1, le=1, allow_inf_nan=False)
     lora: str = ""
     weight: float = Field(0.8, ge=0.05, le=1.5, allow_inf_nan=False)
+    upscale: Literal[1, 2, 4] = 1
 
 
 class Training(BaseModel):
@@ -121,6 +125,7 @@ def install(app, state):
                     "Lora": meta["lora"],
                     "Weight": meta["weight"],
                     "Denoise": meta["denoise"],
+                    "Upscale": str(s.get("upscale", 1)),
                     "hadReference": meta["reference"],
                 }
             w = {
