@@ -116,10 +116,12 @@
   try { training=sessionStorage.getItem("gem_mode")==="train"; } catch {}
   function display() {
     window.gemReady=ready;
+    window.gemTrainingMode=training;
     el("Install").hidden=ready;
     el("Bar").hidden=!ready||byId("paneGem").hidden;
     el("Training").hidden=!ready||!training;
     el("Drawing").hidden=!ready||training;
+    if(!byId("paneGem").hidden) byId("envBtn").hidden=training;
     for(const [name,on] of [["TrainTab",training],["DrawTab",!training]]) {
       el(name).setAttribute("aria-pressed",on);
     }
