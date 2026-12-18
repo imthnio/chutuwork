@@ -59,7 +59,10 @@ def configured(root):
         ):
             return None
         for kind, name, _, _ in FILES:
-            if stamp(Path(info["models"]) / kind / name) != info["stamps"][name]:
+            cur = stamp(Path(info["models"]) / kind / name)
+            saved = info["stamps"][name]
+            # Ignore st_dev (index 0) because overlayfs/AutoFS device IDs change across container reboots.
+            if cur[1:] != saved[1:]:
                 return None
         return info
     except (OSError, ValueError, TypeError, KeyError):
