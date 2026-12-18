@@ -27,6 +27,21 @@ def pixels(path, size, fit=False):
         return torch.from_numpy(np.array(image).astype(np.float32) / 255.0)[None]
 
 
+def training_conditions(job, encode):
+    """Keep conditions in image order. Comfy broadcasts a single shared prompt."""
+    trigger = job["trigger"].strip()
+    captions = job.get("captions") or [""]
+    encoded = {}
+    conditions = []
+    for text in captions:
+        text = text.strip()
+        prompt = f"{trigger}, {text}" if text and text.casefold() != trigger.casefold() else trigger
+        if prompt not in encoded:
+            encoded[prompt] = encode(prompt)
+        conditions.append(encoded[prompt])
+    return conditions[:1] if len(encoded) == 1 else conditions
+
+
 def train(job, model, clip, vae):
     import comfy.model_management as mm
 
@@ -42,7 +57,8 @@ def train(job, model, clip, vae):
     comfy.quant_ops.ck.rms_rope_split_half = rms_rope_split_half
     latents = []
     with torch.no_grad():
-        (pos,) = nodes.CLIPTextEncode().encode(clip, job["trigger"])
+        encoder = nodes.CLIPTextEncode()
+        positive = training_conditions(job, lambda text: encoder.encode(clip, text)[0])
         for index, path in enumerate(job["images"], 1):
             print(f"GEM:编码训练图片 {index} / {len(job['images'])}")
             (latent,) = nodes.VAEEncode().encode(
@@ -73,7 +89,7 @@ def train(job, model, clip, vae):
         "bypass_mode": False,
     }
     result = TrainLoraNode.execute(
-        latents=latents, positive=[pos], **{k: [v] for k, v in params.items()}
+        latents=latents, positive=positive, **{k: [v] for k, v in params.items()}
     )
     losses = result[1]["loss"]
     if len(losses) != job["steps"] or not all(math.isfinite(x) for x in losses):

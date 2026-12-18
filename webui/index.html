@@ -111,6 +111,8 @@
     #dropzone:hover,#dropzone.drag {border-color:var(--primary);background-color:#e0f2fe}
     #dropzone:hover .art,#dropzone.drag .art {transform:translateY(-4px) rotate(-5deg)}
     #captionTools {margin-top:14px}
+    label.filename-caption {margin:14px 0 10px}
+    #gemTrainForm .filename-caption input {margin:0}
     .line label,.bulk-bar label,.chk-label {margin:0;font-size:13px;font-weight:500}
     .thumb-grid {grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:12px;max-height:465px;overflow:auto}
     .thumb-grid:not(:empty) {margin-top:14px;padding:4px}
@@ -502,7 +504,9 @@
     #gemModels span{flex:1}
     #gemRefPanel,#gemThumbs{margin-top:10px}
     #gemCanvas{display:block;max-height:300px;max-width:100%;margin:auto;border-radius:8px;touch-action:none;cursor:crosshair}
-    #gemThumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+    #gemThumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-height:420px;overflow:auto}
+    #gemThumbs .gem-sample{display:flex;align-items:center;gap:8px;flex:1 1 270px;min-width:0}
+    #gemThumbs .gem-sample input{flex:1;min-width:0;margin:0}
     #gemThumbs .gem-thumb{position:relative;width:58px;height:58px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:var(--surface)}
     #gemThumbs .gem-thumb img{width:100%;height:100%;object-fit:cover;display:block;border-radius:0}
     #gemThumbs .gem-thumb button{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(15,23,42,.72);color:white;font-size:13px;line-height:1;display:grid;place-items:center}
@@ -653,6 +657,7 @@
     #h3Picker button:hover img {outline:2px solid #3475ff}
     #h3ModelList .out-row,#h3ModelList .line {flex-wrap:wrap;overflow-wrap:anywhere}
     #h3TargetList {max-height:430px;overflow:auto}
+    #h3TargetList input {flex:1 1 140px;min-width:0;margin:0}
     @media(min-width:851px){#h3Monitor:has(#h3Preview:not([hidden])) {position:sticky;top:82px}}
     #h3Monitor .line:has(#h3State) {margin-top:12px}
     #h3Empty {border-radius:12px;background:#eff7ff;color:var(--muted)}
@@ -840,6 +845,7 @@
             </div>
           </div>
         </details>
+        <label class="chk-label filename-caption"><input type="checkbox" id="kreaFilenameCaption">用文件名自动填写新图描述</label>
         <input type="file" id="fileInput" multiple accept=".png,.jpg,.jpeg,.webp,.bmp" hidden onchange="handleFiles(this.files); this.value=''">
         <button id="dropzone" onclick="byId('fileInput').click()">
           <svg class="drop-frame" aria-hidden="true"><rect x="1" y="1" width="100%" height="100%" rx="13" style="width:calc(100% - 2px);height:calc(100% - 2px)"/></svg>
@@ -1332,6 +1338,7 @@
         <section>
           <div class="card-title"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem · 40 层 BF16</span></div>
           <form id="gemTrainForm">
+            <label class="chk-label filename-caption"><input type="checkbox" id="gemFilenameCaption">用文件名自动填写新图描述</label>
             <label>训练图片 · 1 至 80 张（可分批多次追加）<input id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
             <div id="gemThumbs"></div>
             <p>选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
@@ -1482,7 +1489,8 @@
         </section>
         <section id="h3Targets" hidden>
           <div class="card-title"><h2>训练目标图</h2><small id="h3TargetCount">0 / 30 张</small></div>
-          <p>选择 2–30 张目标图，可分批添加。建议补充每张图的动作和场景描述。</p>
+          <p>选择同一角色的 2–30 张图，可分批添加侧面、背面和不同动作。勾选后，「女生微笑.png」会填为「女生微笑」。</p>
+          <label class="chk-label filename-caption"><input type="checkbox" id="h3FilenameCaption">用文件名自动填写新图描述</label>
           <input type="file" id="h3TrainInput" accept="image/jpeg,image/png,image/webp" multiple>
           <div id="h3TargetList"></div>
         </section>
@@ -1756,6 +1764,16 @@
   }
 
   const byId = id => document.getElementById(id);
+  for (const box of document.querySelectorAll(".filename-caption input")) {
+    const key = "studio." + box.id;
+    try { box.checked = localStorage.getItem(key) === "1"; } catch {}
+    box.addEventListener("change", () => {
+      try { localStorage.setItem(key, box.checked ? "1" : "0"); } catch {}
+    });
+  }
+  function filenameCaption(file) {
+    return file.name.replace(/\.[^.]+$/, "").replace(/[\r\n]+/g, " ").trim().slice(0,500);
+  }
   // Only animate user actions or changed values. Polling should leave the page still.
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   function feedback(el, frames, duration=240) {
@@ -2011,7 +2029,7 @@
 
     try {
       hint.textContent = "正在上传到「" + project + "」，可切换页面，请勿刷新或关闭训练台。";
-      await transferRequest(job,{files,meta:{kind:"image",project,trigger:trigger_word}});
+      await transferRequest(job,{files,meta:{kind:"image",project,trigger:trigger_word,caption_from_filename:byId("kreaFilenameCaption").checked}});
       const saved = job.saved || 0;
       hint.textContent = "已保存 " + saved + " 张" + (saved === all.length ? "，同名图片会自动编号。" : "，跳过 " + (all.length-saved) + " 张，请检查格式、大小或文件是否损坏。");
       job.finish(hint.textContent, saved !== all.length);

@@ -22,6 +22,7 @@
   }
 
   async function add(files, training=false) {
+    const useNames = training && el("FilenameCaption").checked;
     for (const file of files) {
       if (training && targets.length>=30) return showToast("最多 30 张目标图");
       if (!training && refs.length >= 3) return showToast("最多选择三张同一角色的图片");
@@ -41,7 +42,7 @@
         ctx.drawImage(image,0,0,canvas.width,canvas.height);
         let src = canvas.toDataURL("image/jpeg",training ? .90 : .96);
         if (src.length>3800000) src = canvas.toDataURL("image/jpeg",.85);
-        if (training) { targets.push({src,caption:""}); continue; }
+        if (training) { targets.push({src,caption:useNames ? filenameCaption(file) : ""}); continue; }
         if (refs.length < 3) refs.push(src);
         renderRefs();
       } catch { showToast("无法读取图片，请选择清晰的人物设定图"); }
@@ -116,7 +117,7 @@
     el("Adapter").hidden=train;
     el("TrainTab").setAttribute("aria-pressed",String(train));
     el("GenerateTab").setAttribute("aria-pressed",String(!train));
-    el("RefHelp").textContent=train?"选择一张清晰的正面设定图。训练只使用图 1。":"上传同一角色的 1–3 张图。先放清晰正面图，再补侧面或全身图。三视图也可整张上传。";
+    el("RefHelp").textContent=train?"训练仅用图 1 作固定参考，建议选清晰正面图。侧面、背面请放到下方训练目标图。":"上传同一角色的 1–3 张图。先放清晰正面图，再补侧面或全身图。三视图也可整张上传。";
   }
   el("TrainTab").onclick=()=>mode(true);
   el("GenerateTab").onclick=()=>mode(false);

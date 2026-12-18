@@ -73,6 +73,7 @@ class Training(BaseModel):
     resolution: Literal[512, 768] = 512
     lr: float = Field(0.0001, ge=0.00001, le=0.001, allow_inf_nan=False)
     images: list[str] = Field(..., min_items=1, max_items=80)
+    captions: list[str] = Field(default_factory=list, max_items=80)
 
 
 def checked(directory, pattern, name):
@@ -466,6 +467,10 @@ def install(app, state):
     def train(job: Training):
         if not job.trigger.strip() or not re.fullmatch(r"[A-Za-z0-9_-]+", job.name):
             raise HTTPException(422, "请填写模型名和触发词")
+        if job.captions and len(job.captions) != len(job.images):
+            raise HTTPException(422, "图片和描述的数量不一致")
+        if any(len(c) > 500 for c in job.captions):
+            raise HTTPException(422, "单张图片描述最多 500 字")
         return launch(
             "train",
             dict(

@@ -21,6 +21,7 @@ class Manifest(BaseModel):
     size: int = Field(gt=0)
     project: str = "my_krea2_lora"
     trigger: str = ""
+    caption_from_filename: bool = False
 
 
 @dataclass

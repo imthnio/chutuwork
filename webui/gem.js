@@ -274,7 +274,16 @@
         renderDataset();
       };
       wrap.append(img,rm);
-      nodes.push(wrap);
+      const sample=document.createElement("div");
+      sample.className="gem-sample";
+      const caption=document.createElement("input");
+      caption.maxLength=500;
+      caption.placeholder="可选，描述动作、表情和场景";
+      caption.setAttribute("aria-label",item.file.name+" 的描述");
+      caption.value=item.caption;
+      caption.oninput=()=>{item.caption=caption.value;};
+      sample.append(wrap,caption);
+      nodes.push(sample);
     }
     if(datasetFiles.length){
       const info=document.createElement("small");
@@ -318,7 +327,8 @@
       const key=`${f.name}|${f.size}|${f.lastModified}`;
       if(seen.has(key)) continue;
       seen.add(key);
-      datasetFiles.push({file:f,url:URL.createObjectURL(f),key});
+      const caption=el("FilenameCaption").checked ? filenameCaption(f) : "";
+      datasetFiles.push({file:f,url:URL.createObjectURL(f),key,caption});
     }
     renderDataset();
   };
@@ -366,13 +376,13 @@
   el("TrainForm").onsubmit=e=>{
     e.preventDefault();
     submit(async()=>{
-      const files=datasetFiles.map(x=>x.file),images=[];
+      const files=datasetFiles.map(x=>x.file),captions=datasetFiles.map(x=>x.caption.trim()),images=[];
       if(!files.length||files.length>80)throw Error("请选择 1 到 80 张图片");
       for(const f of files){
         el("Msg").textContent="上传训练图片 "+(images.length+1)+" / "+files.length;
         images.push(await sendImage(await scaled(f)));
       }
-      await postJSON("/api/gem/train",{images,name:el("Name").value,trigger:el("Trigger").value.trim(),steps:Number(el("TrainSteps").value),resolution:Number(el("Res").value),rank:Number(el("Rank").value),lr:Number(el("LR").value)});
+      await postJSON("/api/gem/train",{images,captions,name:el("Name").value,trigger:el("Trigger").value.trim(),steps:Number(el("TrainSteps").value),resolution:Number(el("Res").value),rank:Number(el("Rank").value),lr:Number(el("LR").value)});
     });
   };
   el("Stop").onclick=async()=>{el("Stop").disabled=true;try{await postJSON("/api/gem/stop",{});poll()}catch(e){el("Msg").textContent=e.message;el("Stop").disabled=false}};

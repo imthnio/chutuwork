@@ -1194,7 +1194,7 @@ def create_app(repo_root: Path) -> FastAPI:
         state.run_worker("download", _worker)
         return JSONResponse({"ok": True})
 
-    def save_image(img_dir, raw_name, img_bytes, trigger, occupied):
+    def save_image(img_dir, raw_name, img_bytes, caption, occupied):
         ext = Path(raw_name).suffix.lower()
         stem = Path(raw_name).stem
         candidate = stem
@@ -1204,7 +1204,7 @@ def create_app(repo_root: Path) -> FastAPI:
             candidate = f"{stem}_{serial}"
         target = safe_child_path(img_dir, candidate + ext)
         atomic_write(target, img_bytes)
-        atomic_write(target.with_suffix(".txt"), trigger or "high quality photo")
+        atomic_write(target.with_suffix(".txt"), caption or "high quality photo")
         occupied.add(candidate.casefold())
         return target.name
 
@@ -1257,7 +1257,12 @@ def create_app(repo_root: Path) -> FastAPI:
                     item.receipt = {"saved": 0, "reason": "图片损坏或格式不符"}
                     return item.receipt
                 folder = state.project_img_dir(spec.project, create=True)
-                name = save_image(folder, spec.name, data, spec.trigger.strip(), {p.stem.casefold() for p in folder.iterdir()})
+                caption = spec.trigger.strip()
+                if spec.caption_from_filename:
+                    stem = Path(spec.name).stem.strip()
+                    if stem and stem.casefold() != caption.casefold():
+                        caption = f"{caption}, {stem}" if caption else stem
+                name = save_image(folder, spec.name, data, caption, {p.stem.casefold() for p in folder.iterdir()})
                 item.path.unlink()
                 item.receipt = {"saved": 1, "name": name}
             else:

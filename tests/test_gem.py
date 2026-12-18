@@ -10,7 +10,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from webui import gem_setup
+from webui import gem_setup, gem_worker
 from webui.app import AppState, create_app
 
 
@@ -100,6 +100,21 @@ class GemTests(unittest.TestCase):
                 self.client.post("/api/gem/upload", json={"data": "abc"}).status_code,
                 422,
             )
+
+    def test_caption_alignment_and_trigger(self):
+        job = {"trigger": "cat", "captions": ["女生微笑", "", "背面", "女生微笑"]}
+        calls = []
+        def encode(text):
+            calls.append(text)
+            return [text]
+        self.assertEqual(gem_worker.training_conditions(job, encode),
+                         [["cat, 女生微笑"], ["cat"], ["cat, 背面"], ["cat, 女生微笑"]])
+        self.assertEqual(calls, ["cat, 女生微笑", "cat", "cat, 背面"])
+        for captions in ([], ["", ""], ["cat", "cat"]):
+            self.assertEqual(gem_worker.training_conditions(dict(job, captions=captions), encode), [["cat"]])
+        for bad in (["x", "y"], ["x" * 501]):
+            payload = dict(name="test", trigger="cat", images=["x"], captions=bad)
+            self.assertEqual(self.client.post("/api/gem/train", json=payload).status_code, 422)
 
     def test_upload_and_training(self):
         buf = io.BytesIO()

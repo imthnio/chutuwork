@@ -82,6 +82,21 @@ class TransferTests(unittest.TestCase):
         self.assertEqual((folder / "图.png").read_bytes(), self.data)
         self.assertEqual((folder / "图.txt").read_text(), "示例")
 
+    def test_filename_caption_uses_original_name_before_numbering(self):
+        buf = io.BytesIO()
+        Image.new("RGB", (32, 32)).save(buf, "PNG")
+        self.data = buf.getvalue()
+        self.spec.update(kind="image", name="女生.微笑.PNG", project="alice", trigger="sora")
+        folder = self.root / "data/krea2_easy/alice/img"
+        for token, enabled, expected in (("a", False, "sora"), ("b", True, "sora, 女生.微笑")):
+            self.spec.update(token=token * 32, caption_from_filename=enabled)
+            self.base = "/api/uploads/" + token * 32
+            self.start()
+            self.part(0, self.data)
+            result = self.finish().json()
+            self.assertEqual((folder / result["name"]).with_suffix(".txt").read_text(), expected)
+        self.assertEqual((folder / "女生.微笑.txt").read_text(), "sora")
+
     def test_download_version_and_single_request(self):
         path = self.root / "output/test.safetensors"
         path.write_bytes(self.data)
