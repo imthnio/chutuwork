@@ -6,6 +6,8 @@ import os
 import sys
 from pathlib import Path
 
+from h3_cadence import export
+
 
 def report(percent, message):
     print(f"H3:{percent}:{message}", flush=True)
@@ -157,6 +159,9 @@ def render(job):
                 raise RuntimeError("Unexpected video dimensions or duration")
             if job["audio"] and not container.streams.audio:
                 raise RuntimeError("Missing audio")
+        if job["hold"] > 1:
+            report(99, "导出日漫分拍版，保留原片")
+            export(job["output"], str(Path(job["output"]).with_name("held.mp4")), job["hold"])
 
 
 if __name__ == "__main__":

@@ -150,3 +150,18 @@ class H3Tests(unittest.TestCase):
         self.file("extensions/musubi_tuner/.venv/pyvenv.cfg")
         self.file("config/h3.enabled")
         self.assertFalse(self.client.post("/api/uninstall/preview",json={"model":"krea"}).json()["runtime"])
+
+    def test_animation_timing(self):
+        from webui.h3_cadence import position
+        for hold in (1, 2, 3, 4):
+            self.assertEqual(len({position(i,hold) for i in range(24)}),24//hold)
+        self.assertEqual([position(i,3) for i in range(8)],[0,0,0,3,3,3,6,6])
+        self.assertEqual(h3.Job(**self.job).hold,3)
+        name = "h3-1234567890abcdef.mp4"
+        held = name.replace(".mp4","-x3.mp4")
+        self.file("output_h3/"+name)
+        self.file("output_h3/"+held)
+        self.assertEqual(self.client.post("/api/h3/cadence/"+name+"/3").json()["name"],held)
+        self.assertEqual(self.client.post("/api/h3/cadence/"+name+"/5").status_code,422)
+        self.assertEqual(self.client.post("/api/h3/cadence/"+held+"/2").status_code,422)
+        self.assertIn(held,self.client.get("/api/h3/status").json()["videos"])

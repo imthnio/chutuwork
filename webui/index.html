@@ -658,6 +658,8 @@
     #h3Live {margin-top:16px}
     #h3Loop {display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#081530;border-radius:12px;margin:8px 0}
     #h3Video {width:100%;max-height:58vh;background:#081530;border-radius:12px}
+    #h3Files .out-row {flex-wrap:wrap}
+    #h3Files .line {gap:6px}
     #h3Files video {max-width:100%;width:240px;max-height:210px;border-radius:9px}
     #h3State,#h3Files .line {overflow-wrap:anywhere;flex-wrap:wrap}
     #h3Choose {width:min(800px,94vw)}
@@ -1476,7 +1478,7 @@
         <section id="h3Result" hidden>
           <div class="card-title"><h2><svg><use href="#play"/></svg>视频预览</h2><a class="btn btn-soft btn-sm" id="h3Download" download>下载 MP4</a></div>
           <video id="h3Video" controls playsinline preload="metadata"></video>
-          <small>全部视频可在文件管理中查看。</small>
+          <small id="h3Current"></small>
         </section>
       </div>
       <section>
@@ -1512,6 +1514,13 @@
             <label>时长（秒）<input type="number" id="h3Duration" min="4" max="15" step="any" value="5" required aria-describedby="h3Timing"></label>
           </div>
           <p id="h3Timing" aria-live="polite"></p>
+          <label>动画节奏 · 24 fps<select id="h3Hold">
+            <option value="1">原始流畅 · 每秒 24 张</option>
+            <option value="2">一拍二 · 每秒 12 张</option>
+            <option value="3" selected>一拍三 · 每秒 8 张</option>
+            <option value="4">一拍四 · 每秒 6 张</option>
+          </select></label>
+          <small>整帧分拍，运镜与背景同步变化。文件管理保留原片，可随时换节奏，无需重新生成。</small>
           <label class="chk-label"><input type="checkbox" checked id="h3Audio">保留模型生成的声音</label>
           <details><summary>高级设置</summary>
             <div class="pair"><label>采样步数<input id="h3Steps" type="number" min="12" max="35" value="20" required></label>
@@ -1524,7 +1533,7 @@
         <div id="h3Live" hidden>
           <div class="line"><b>实时预览</b><small id="h3Step"></small></div>
           <img id="h3Loop" alt="当前采样步骤的动画预览">
-          <small>每步更新一次，循环展示部分画面。早期可能模糊，停止后可保留输入重新生成。</small>
+          <small>每步更新一次，循环展示部分画面，分拍在导出时应用。早期可能模糊，停止后可保留输入重新生成。</small>
         </div>
         <div class="line"><p id="h3State" role="status">正在检查 H3 模型…</p><button id="h3Stop" class="btn btn-danger btn-sm" hidden>停止任务</button></div>
         <progress id="h3Progress" max="100" hidden aria-label="生成视频进度"></progress>

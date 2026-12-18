@@ -39,7 +39,7 @@
         ctx.fillStyle = "#fff";
         ctx.fillRect(0,0,canvas.width,canvas.height);
         ctx.drawImage(image,0,0,canvas.width,canvas.height);
-        let src = canvas.toDataURL("image/jpeg",training?.90:.96);
+        let src = canvas.toDataURL("image/jpeg",training ? .90 : .96);
         if (src.length>3800000) src = canvas.toDataURL("image/jpeg",.85);
         if (training) { targets.push({src,caption:""}); continue; }
         if (refs.length < 3) refs.push(src);
@@ -173,6 +173,10 @@
     }));
   }
 
+  function cadenceLabel(name) {
+    const n=name.match(/-x([234])\.mp4$/)?.[1];
+    return n?"一拍"+"零一二三四"[n]+" · 每秒 "+(24/n)+" 张":"原始流畅 · 24 fps";
+  }
   function showVideos(names) {
     const key = JSON.stringify(names);
     if (signature === key) return;
@@ -182,6 +186,7 @@
     el("Result").hidden = !names.length;
     el("Video").pause();
     if (names.length) {
+      el("Current").textContent=cadenceLabel(names[0])+" · 全部视频可在文件管理中查看";
       el("Video").src = api+"video/"+names[0];
       el("Download").href = el("Video").src+"?download=true";
     } else el("Video").removeAttribute("src");
@@ -190,13 +195,41 @@
     for (const name of names) {
       const row = document.createElement("div");
       row.className = "out-row";
+      row.dataset.video=name;
       row.innerHTML = '<video controls preload="none" playsinline></video><div class="line"><small></small><a class="btn btn-sm" download>下载 MP4</a><button class="btn btn-danger btn-sm">删除</button></div>';
       const url = api+"video/"+encodeURIComponent(name);
       row.querySelector("video").src = url;
       row.querySelector("a").href = url+"?download=true";
-      row.querySelector("small").textContent = name;
-      row.querySelector("button").onclick = async () => {
-        if (!await ask("永久删除视频 "+name+"？")) return;
+      row.querySelector("small").textContent = cadenceLabel(name)+" · "+name.slice(3,11);
+      if (!name.includes("-x")) {
+        const choices=document.createElement("div");
+        choices.className="line";
+        for (const n of [2,3,4]) {
+          const target=name.replace(".mp4","-x"+n+".mp4");
+          const present=names.includes(target);
+          const btn=document.createElement("button");
+          btn.className="btn btn-soft btn-sm";
+          btn.textContent=(present?"播放":"导出")+"一拍"+"零一二三四"[n];
+          btn.onclick=async()=>{
+            if (present) {
+              const section=Array.from(el("History").children).find(item=>item.dataset.video===target);
+              section.scrollIntoView({block:"center",behavior:"smooth"});
+              el("History").querySelectorAll("video").forEach(v=>v.pause());
+              section.querySelector("video").play().catch(()=>{});
+            } else {
+              try {
+                await postJSON(api+"cadence/"+encodeURIComponent(name)+"/"+n,{});
+                showToast("正在导出分拍版，完成后会出现在列表顶部");
+                await poll();
+              } catch(e) { showToast(e.message); }
+            }
+          };
+          choices.append(btn);
+        }
+        row.append(choices);
+      }
+      row.querySelector(".btn-danger").onclick = async () => {
+        if (!await ask("永久删除视频 "+cadenceLabel(name)+" "+name+"？")) return;
         try { await request(url,{method:"DELETE"}); await poll(); }
         catch(e) { showToast(e.message); }
       };
@@ -260,7 +293,7 @@
     if (!refs.length) return showToast("请先选择人物设定图");
     const value = name=>el(name).value;
     submit("start",{images:refs.map(src=>src.split(",")[1]),prompt:value("Prompt").trim(),
-      size:value("Size"),duration:Number(value("Duration")),steps:Number(value("Steps")),
+      size:value("Size"),hold:Number(value("Hold")),duration:Number(value("Duration")),steps:Number(value("Steps")),
       seed:value("Seed")===""?-1:Number(value("Seed")),anime:el("Anime").checked,
       audio:el("Audio").checked,lora:value("Lora"),weight:Number(value("Weight"))});
   };

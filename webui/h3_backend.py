@@ -27,7 +27,7 @@ else:
     from gem_backend import checked, LORA
 
 HERE = Path(__file__).resolve().parent
-VIDEO = re.compile(r"h3-[0-9a-f]{16}\.mp4")
+VIDEO = re.compile(r"h3-[0-9a-f]{16}(?:-x[234])?\.mp4")
 FILES = {
     "dit": ("diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", 20970379616),
     "clip": ("text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", 27141342152),
@@ -52,6 +52,7 @@ class Job(BaseModel):
     images: list[str] = Field(..., min_items=1, max_items=3)
     prompt: str = Field(..., min_length=1, max_length=3000)
     size: str = "640x352"
+    hold: Literal[1, 2, 3, 4] = 3
     duration: float = Field(5, ge=4, le=15, allow_inf_nan=False)
     steps: int = Field(20, ge=12, le=35)
     seed: int = Field(-1, ge=-1, le=4294967295)
@@ -218,6 +219,53 @@ def install(app, state):
             headers["Content-Disposition"] = f'attachment; filename="{name}"'
         return StreamingResponse(chunks(), status_code=206, media_type="video/mp4", headers=headers)
 
+    @app.post("/api/h3/cadence/{name}/{hold}")
+    def cadence(name: str, hold: int):
+        if hold not in (2, 3, 4):
+            raise HTTPException(422, "分拍参数无效")
+        with state.files_lock, state.lock:
+            if state.busy() or state.download_status["state"] == "running":
+                raise HTTPException(409, "请等待当前任务结束")
+            source = checked(output, VIDEO, name)
+            if "-x" in name:
+                raise HTTPException(422, "请从原片生成分拍版")
+            dest = output / f"{source.stem}-x{hold}.mp4"
+            if dest.is_symlink():
+                raise HTTPException(409, "输出路径异常")
+            if dest.is_file():
+                return {"name": dest.name}
+            runtime = engine(root)
+            if not runtime:
+                raise HTTPException(409, "请先启用 H3 运行环境")
+            current = state.h3_status = dict(state="running", mode="cadence",
+                                             message=f"正在导出一拍{hold}", progress=0)
+            state.h3_proc = None
+
+        def convert():
+            try:
+                with tempfile.TemporaryDirectory(dir=output) as tmp:
+                    temp = Path(tmp) / "held.mp4"
+                    cmd = [runtime[1], str(HERE / "h3_cadence.py"), str(source), str(temp), str(hold)]
+                    proc = state.launch("h3", cmd, os.environ.copy())
+                    if proc is None:
+                        return
+                    with proc:
+                        proc.communicate()
+                    with state.lock:
+                        if current["state"] == "running":
+                            if proc.returncode:
+                                raise RuntimeError("Cadence conversion failed")
+                            temp.replace(dest)
+                            current.update(state="done", progress=100, message="分拍版已保存")
+            except Exception:
+                traceback.print_exc()
+                with state.lock:
+                    if current["state"] == "running":
+                        current.update(state="error", message="分拍导出失败，请检查原片或磁盘空间")
+
+        state.run_worker("h3", convert)
+        return {"ok": True}
+
     @app.delete("/api/h3/video/{name}")
     @state.idle_files
     def delete(name: str):
@@ -337,6 +385,9 @@ def install(app, state):
                                 enabled.touch(exist_ok=False)
                         else:
                             temp.replace(dest)
+                            if not training and job.hold > 1:
+                                held = Path(tmp) / "held.mp4"
+                                held.replace(output / f"{dest.stem}-x{job.hold}.mp4")
                         if training:
                             current.update(trained=dest.name)
                         message = "训练完成，可在视频页选择 " + dest.name if training else "视频已生成"
