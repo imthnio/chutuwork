@@ -91,27 +91,50 @@
   el("LoraFile").onchange=async()=>{
     const files=Array.from(el("LoraFile").files||[]);
     el("LoraFile").value="";
+    if(!files.length) return;
     const hint=el("LoraMsg");
-    let lastUploaded="";
+    const valid=[];
+    let skipped=0;
     for(const file of files){
-      if(!file.name.toLowerCase().endsWith(".safetensors")){hint.textContent="请上传 .safetensors 格式的 Anima LoRA 文件。";continue}
-      if(file.size>2*1024**3){hint.textContent="单个 LoRA 文件不能超过 2 GB。";continue}
+      if(!file.name.toLowerCase().endsWith(".safetensors")||!file.size||file.size>2*1024**3){skipped++;continue}
       const job=new Transfer("上传 · "+file.name,file.size);
-      try {
-        hint.textContent="正在上传 "+file.name+"…";
-        const data=await transferRequest(job,{files:[file],meta:{kind:"gem_lora"}});
-        lastUploaded=data.name||file.name;
-        job.finish("上传完成");
-      } catch(e){
-        job.fail(e.message);
-        hint.textContent="上传失败："+e.message;
-      }
+      job.phase="排队等待上传…";
+      job.paint();
+      valid.push({file,job});
     }
-    if(lastUploaded){
-      modelsSig="";
-      await poll();
-      el("Lora").value=lastUploaded;
-      hint.textContent="已上传 Anima LoRA："+lastUploaded.replace(/\.safetensors$/i,"");
+    if(!valid.length){hint.textContent="请选择不超过 2 GB 的 .safetensors 格式 Anima LoRA 文件。";return}
+    el("UploadLora").disabled=true;
+    hint.textContent=`正在并发上传 ${valid.length} 个 Anima LoRA…`;
+    let lastUploaded="",ok=0,failed=0,cursor=0;
+    const run=async()=>{
+      while(cursor<valid.length){
+        const {file,job}=valid[cursor++];
+        job.phase="";
+        job.paint();
+        try {
+          const data=await transferRequest(job,{files:[file],meta:{kind:"gem_lora"}});
+          lastUploaded=data.name||file.name;
+          ok++;
+          job.finish("已保存 "+formatBytes(file.size));
+        } catch(e){
+          failed++;
+          job.finish(e.message,true);
+        }
+      }
+    };
+    try {
+      await Promise.all(Array.from({length:Math.min(3,valid.length)},run));
+      if(ok){
+        modelsSig="";
+        await poll();
+        if(lastUploaded) el("Lora").value=lastUploaded;
+      }
+      const parts=[`已上传 ${ok} 个 Anima LoRA`];
+      if(failed) parts.push(`${failed} 个失败`);
+      if(skipped) parts.push(`${skipped} 个格式/大小不符已跳过`);
+      hint.textContent=parts.join("，");
+    } finally {
+      el("UploadLora").disabled=false;
     }
   };
   const canvas=el("Canvas"),ctx=canvas.getContext("2d");

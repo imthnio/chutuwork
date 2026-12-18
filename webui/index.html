@@ -1611,28 +1611,54 @@
   }
 
   async function uploadModels(files) {
-    if (uploadingLora) return;
-    for(const f of files) await uploadCustomLora(f);
-  }
-  async function uploadCustomLora(file) {
-    if (!file || uploadingLora) return;
+    const list = Array.from(files || []);
+    if (!list.length || uploadingLora) return;
     const msg = byId("loraUploadMsg");
-    if (!/\.safetensors$/i.test(file.name) || !file.size || file.size > 2*1024**3) {
+    const valid = [];
+    let skipped = 0;
+    for (const file of list) {
+      if (!/\.safetensors$/i.test(file.name) || !file.size || file.size > 2*1024**3) { skipped++; continue; }
+      const job = new Transfer("上传 · " + file.name, file.size);
+      job.phase = "排队等待上传…";
+      job.paint();
+      valid.push({file, job});
+    }
+    if (!valid.length) {
       msg.textContent = "请选择不超过 2 GB 的 .safetensors 文件。";
       return;
     }
-    const job = new Transfer("上传 · " + file.name,file.size);
     uploadingLora = byId("uploadLora").disabled = true;
     overview();
-    msg.textContent = "上传中，可切换页面，请勿刷新或关闭训练台。";
+    msg.textContent = `正在并发上传 ${valid.length} 个 LoRA，可切换页面，请勿刷新或关闭训练台。`;
+    const uploadedIds = [];
+    let failed = 0, cursor = 0;
+    const worker = async () => {
+      while (cursor < valid.length) {
+        const {file, job} = valid[cursor++];
+        job.phase = "";
+        job.paint();
+        try {
+          const data = await transferRequest(job, {files:[file], meta:{kind:"lora"}});
+          job.finish("已保存 " + formatBytes(file.size));
+          if (data && data.id) uploadedIds.push(data.id);
+        } catch (e) {
+          failed++;
+          job.finish(e.message, true);
+        }
+      }
+    };
     try {
-      const data = await transferRequest(job,{files:[file],meta:{kind:"lora"}});
-      job.finish("已保存 " + formatBytes(file.size));
+      await Promise.all(Array.from({length: Math.min(3, valid.length)}, worker));
       await refreshStatus(true);
-      addAdapter("character",data.id);
-      msg.textContent = "已上传 " + file.name + "。若是画风模型，请把类型切到画风。";
-    } catch (e) { msg.textContent = e.message; job.finish(e.message,true); }
-    finally { uploadingLora = byId("uploadLora").disabled = false; overview(); }
+      for (const id of uploadedIds) addAdapter("character", id);
+      const parts = [`已上传 ${uploadedIds.length} 个 LoRA`];
+      if (failed) parts.push(`${failed} 个失败`);
+      if (skipped) parts.push(`${skipped} 个格式/大小不符已跳过`);
+      msg.textContent = parts.join("，") + (uploadedIds.length ? "。若是画风模型，请把类型切到画风。" : "。");
+    } finally {
+      uploadingLora = byId("uploadLora").disabled = false;
+      overview();
+    }
   }
   const fileRoutes={lora:"outputs",uploaded:"uploaded",train:"images",genimg:"gen_images",gemimg:"gem/images"};
   const picks={},groups={};
