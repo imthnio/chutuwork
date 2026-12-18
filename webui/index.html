@@ -1266,8 +1266,8 @@
           <label>模型名 · 英文、数字、横线或下划线<input id="gemName" placeholder="例如 my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
           <label>触发词<input id="gemTrigger" placeholder="例如 sora_cat，生成时也要写进提示词" maxlength="200" required></label>
           <div class="pair">
-            <label>训练步数<input id="gemTrainSteps" type="number" value="200" min="1" max="3000" required></label>
-            <label>训练尺寸<select id="gemRes"><option value="512">512 × 512</option><option value="768">768 × 768</option></select></label>
+            <label>训练步数<input id="gemTrainSteps" type="number" value="240" min="1" max="3000" required></label>
+            <label>训练尺寸<select id="gemRes"><option value="512">512 × 512 · 快速</option><option value="768" selected>768 × 768 · 推荐高清五官</option></select></label>
           </div>
           <details><summary>高级设置</summary><div class="pair">
             <label>秩 Rank<select id="gemRank"><option>4</option><option selected>8</option><option>16</option></select></label>
@@ -1294,7 +1294,7 @@
             <p>独立使用 Anima 模型，与 Krea 2 的 LoRA 不通用。支持 .safetensors（最大 2 GB）。</p>
             <div class="pair gemChoice">
               <label>我的 Anima LoRA<select id="gemLora"><option value="">不使用</option></select></label>
-              <label>LoRA 强度<input id="gemWeight" type="number" min="0.05" max="1.5" step="0.05" value="0.8" required></label>
+              <label>LoRA 强度<input id="gemWeight" type="number" min="0.05" max="1.5" step="0.05" value="0.65" required></label>
             </div>
             <div id="gemLoraMsg" class="upload-hint" role="status"></div>
           </section>
@@ -1319,6 +1319,7 @@
           <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
           <label for="gemPrompt">正向提示词</label>
           <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
+          <label class="chk-label" style="margin-top:10px"><input type="checkbox" id="gemAutoQuality" checked> 自动补齐完稿画质与上色词（避免出线稿 / 白底草图）</label>
           <div class="pair" style="margin-top:12px">
             <label>画幅与比例<select id="gemSize">
               <option value="1024x1024">1:1 正方形 / 头像 (1024×1024)</option>
@@ -1343,7 +1344,7 @@
             <textarea id="gemNeg" maxlength="4000"></textarea>
             <div class="pair">
               <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
-              <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.5" required></label>
+              <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="5.0" required></label>
             </div>
             <label>种子 · 留空随机<input id="gemSeed" type="number" min="0" max="4294967295" placeholder="每次随机"></label>
             <p>Euler · sgm_uniform</p>
