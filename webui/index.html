@@ -1481,8 +1481,8 @@
     <div class="workspace">
       <div class="column">
         <section>
-          <div class="card-title"><h2><svg><use href="#photo"/></svg>人物设定图</h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
-          <p id="h3RefHelp">上传同一角色的 1–3 张图。先放清晰正面图，再补侧面或全身图。三视图也可整张上传。</p>
+          <div class="card-title"><h2><svg><use href="#photo"/></svg>人物设定图 <span class="badge" id="h3RefRequirement">选填</span></h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
+          <p id="h3RefHelp">可以只填分镜，也可以搭配 H3 LoRA。想保持角色外观一致，建议上传 1–3 张同一角色的设定图。</p>
           <div id="h3Refs"></div>
           <input type="file" id="h3Input" accept="image/png,image/jpeg,image/webp" multiple hidden>
           <button id="h3Drop"><svg><use href="#up"/></svg>点击上传或拖入人设图<small>PNG · JPG · WebP</small></button>
@@ -1496,7 +1496,7 @@
         </section>
         <section id="h3Adapter">
           <div class="card-title"><h2><svg><use href="#layers"/></svg>H3 LoRA</h2><span class="badge">可选</span></div>
-          <p>有设定图就能生成。已有 Anima 或 Krea LoRA 时，先用原模型生成角色图，再从工作台选图。</p>
+          <p>使用 H3 LoRA 时，请在分镜中写入训练触发词。Anima 或 Krea LoRA 需先用原模型生成角色图，再从工作台选图。</p>
           <details><summary>使用 H3 Ref2VA 专用 LoRA</summary>
             <div class="pair"><label>模型<select id="h3Lora"><option value="">不使用</option></select></label>
               <label>强度<input id="h3Weight" type="number" step="0.05" min="0.05" max="1.5" value="0.8"></label></div>
@@ -1507,7 +1507,7 @@
           <form id="h3Form">
             <div class="card-title"><h2><svg><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
             <div class="line"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
-            <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="描写人物做什么、镜头如何移动、能听到什么。可直接用中文，系统会自动关联每张设定图。"></textarea>
+            <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="用中文描述人物外貌、动作、运镜和声音。使用 LoRA 时请写入触发词。"></textarea>
             <label class="chk-label"><input type="checkbox" checked id="h3Anime">日漫风格 · 细线稿与赛璐璐上色</label>
             <div class="pair">
               <label>画幅<select id="h3Size">

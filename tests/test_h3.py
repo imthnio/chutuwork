@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,7 +63,7 @@ class H3Tests(unittest.TestCase):
             self.assertLessEqual(abs(frames / 24 - t), 8.5/24)
         job = h3.Job(**dict(self.job, images=self.job["images"]*2))
         self.assertIn("<Picture 1>、<Picture 2>", h3.prompt(job))
-        for params in ({"duration":3}, {"duration":16}, {"images":[]}, {"images":["x"]*4}):
+        for params in ({"duration":3}, {"duration":16}, {"prompt":""}, {"images":["x"]*4}):
             self.assertEqual(self.client.post("/api/h3/start",json=dict(self.job, **params)).status_code,422)
 
     @patch("webui.h3_backend.engine", return_value=("comfy","python"))
@@ -78,6 +79,33 @@ class H3Tests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/gem/install").status_code,409)
         self.assertEqual(self.client.post("/api/uninstall/preview",json={"model":"gem"}).status_code,409)
         self.assertEqual(self.client.post("/api/h3/stop").status_code,200)
+
+    @patch("webui.h3_backend.engine", return_value=("comfy","python"))
+    @patch("webui.h3_backend.models", return_value={k:k for k in h3.FILES})
+    @patch.object(AppState, "run_worker", lambda self, kind, worker: worker())
+    def test_video_without_reference(self, *_):
+        self.file("config/h3.enabled")
+        lora = self.file("output_h3_loras/hero.safetensors")
+        jobs = []
+
+        def capture(kind, cmd, env):
+            jobs.append(json.loads(Path(cmd[-1]).read_text()))
+
+        for extra in ({}, {"images": [], "lora": lora.name, "anime": False}):
+            with self.subTest(extra=extra), patch.object(AppState, "launch", side_effect=capture):
+                with TestClient(create_app(self.root)) as client:
+                    result = client.post("/api/h3/start", json=dict(prompt="  海边日落  ", **extra))
+                    self.assertEqual(result.status_code, 200, result.text)
+                job = jobs[-1]
+                self.assertEqual(job["images"], [])
+                self.assertNotIn("<Picture", job["text"])
+                self.assertNotIn("设定图", job["text"])
+                if extra:
+                    self.assertEqual(job["lora"], str(lora.resolve()))
+                    self.assertEqual(job["text"], "海边日落")
+                else:
+                    self.assertTrue(job["text"].startswith("日式二维手绘动画"))
+                    self.assertTrue(job["text"].endswith("海边日落"))
 
     def test_safari(self):
         name = "h3-1234567890abcdef.mp4"

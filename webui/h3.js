@@ -50,10 +50,17 @@
     }
   }
 
+  // Don't submit a text-only job while a selected reference is still loading.
+  let pendingRefs = 0;
+  async function addRefs(files) {
+    pendingRefs++;
+    try { await add(await files); }
+    finally { pendingRefs--; }
+  }
   el("Drop").onclick = () => el("Input").click();
   el("Drop").ondragover = e => e.preventDefault();
-  el("Drop").ondrop = e => { e.preventDefault(); add(Array.from(e.dataTransfer.files)); };
-  el("Input").onchange = e => { add(Array.from(e.target.files)); e.target.value=""; };
+  el("Drop").ondrop = e => { e.preventDefault(); addRefs(Array.from(e.dataTransfer.files)); };
+  el("Input").onchange = e => { addRefs(Array.from(e.target.files)); e.target.value=""; };
   el("Library").onclick = async () => {
     try {
       const gem = await get("/api/gem/status?all_images=true");
@@ -69,7 +76,7 @@
         button.append(image,source);
         button.onclick = async () => {
           el("Choose").close();
-          try { await add([await (await request(url)).blob()]); }
+          try { await addRefs(request(url).then(r=>r.blob()).then(blob=>[blob])); }
           catch(e) { showToast(e.message); }
         };
         el("Picker").append(button);
@@ -110,6 +117,7 @@
   };
 
   const targets=[];
+  const generationHelp = el("RefHelp").textContent;
   function mode(train) {
     el("Storyboard").hidden=el("Preview").hidden=train;
     if (train) el("Video").pause();
@@ -117,7 +125,8 @@
     el("Adapter").hidden=train;
     el("TrainTab").setAttribute("aria-pressed",String(train));
     el("GenerateTab").setAttribute("aria-pressed",String(!train));
-    el("RefHelp").textContent=train?"训练仅用图 1 作固定参考，建议选清晰正面图。侧面、背面请放到下方训练目标图。":"上传同一角色的 1–3 张图。先放清晰正面图，再补侧面或全身图。三视图也可整张上传。";
+    el("RefRequirement").textContent=train?"必填":"选填";
+    el("RefHelp").textContent=train?"训练仅用图 1 作固定参考，建议选清晰正面图。侧面、背面请放到下方训练目标图。":generationHelp;
   }
   el("TrainTab").onclick=()=>mode(true);
   el("GenerateTab").onclick=()=>mode(false);
@@ -289,7 +298,7 @@
         : !ready ? "点击启用后使用本机权重。缺少内核时会安装独立 ComfyUI 环境。"
         : data.message;
       if (data.seed != null) el("State").textContent += " · 种子 "+data.seed;
-      byId("tabBtnH3").title = active ? data.message : "人物参考图生成视频";
+      byId("tabBtnH3").title = active ? data.message : "文字或人物参考图生成视频";
       if (!byId("paneFiles").hidden && !byId("filesManage").hidden) await manager();
     } catch(e) { el("State").textContent=e.message; el("Start").disabled=true; }
   }
@@ -304,7 +313,8 @@
   }
   el("Form").onsubmit = e => {
     e.preventDefault();
-    if (!refs.length) return showToast("请先选择人物设定图");
+    if (pendingRefs) return showToast("正在读取人物设定图，请稍候");
+    if (!el("Prompt").value.trim()) return showToast("请先填写视频分镜");
     const value = name=>el(name).value;
     submit("start",{images:refs.map(src=>src.split(",")[1]),prompt:value("Prompt").trim(),
       size:value("Size"),hold:Number(value("Hold")),duration:Number(value("Duration")),steps:Number(value("Steps")),

@@ -108,14 +108,14 @@ def render(job):
                 preview = None
 
     with torch.inference_mode():
-        report(3, "加载视频 VAE 和参考图")
+        report(3, "加载视频 VAE 和参考图" if job["images"] else "加载视频 VAE")
         video_vae = vae("video")
         refs = {}
         for i, path in enumerate(job["images"]):
             with Image.open(path) as im:
                 rgb = ImageOps.exif_transpose(im).convert("RGB")
                 refs[f"ref_image_{i}"] = torch.from_numpy(np.array(rgb)).float()[None] / 255
-        report(6, "加载 Qwen3-VL，理解人设与分镜")
+        report(6, "加载 Qwen3-VL，理解人设与分镜" if refs else "加载 Qwen3-VL，理解视频分镜")
         clip = comfy.sd.load_clip(ckpt_paths=[paths["clip"]], clip_type=comfy.sd.CLIPType.MINIMAX)
         w, h = map(int, job["size"].split("x"))
         pos, latent = MiniMaxH3ReferenceToVideo.execute(

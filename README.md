@@ -27,13 +27,13 @@
 
 Krea 2、Anima-Gem 和 MINIMAX-H3 的 LoRA 训练页都可勾选「用文件名自动填写新图描述」。默认关闭，浏览器分别记住每个模型的选择。勾选后再选图，`女生微笑.png` 会填入「女生微笑」，可逐张修改。切换开关不改已添加的图片。Krea 2 在上传时把触发词和描述一起保存，Anima-Gem 和 H3 在训练时合并。H3 仅对训练目标图生效，侧面和背面可以作为目标图。
 
-## 用人物设定图生成日漫视频
+## 用文字或人物设定图生成日漫视频
 
 新实例运行安装脚本后，Anima-Gem 和 MINIMAX-H3 均为可选功能。点击「安装 Anima-Gem」才会准备 Anima 权重。H3 可以单独启用，两者可共用工作台的 ComfyUI 内核，无需启动镜像的 6006 服务。
 
 1. 选择顶部「MINIMAX-H3」。首次使用时检查公盘，按页面提示启用或安装内核。请先阅读 [H3 模型许可](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。
-2. 上传同一角色的 1–3 张清晰设定图，或从工作台选图。正脸、侧脸和全身的服饰与配色应一致。已有 Anima 或 Krea LoRA 时，先用原模型出图。H3 可另选兼容 Ref2VA 的模型侧 LoRA，文件限 2 GB。
-3. 描写场景、动作、运镜、对白与声音。系统按顺序加入 `<Picture 1>` 等引用。日漫风格可取消。首次建议横屏预览、5 秒、20 步。时长可输入 4–15 秒的小数，按每秒 24 帧、总帧数 17k+5 取最近值。高分辨率、长片、多图会增加显存占用和耗时。
+2. 视频生成的人物设定图为选填。可以只写分镜，也可以选择 H3 Ref2VA LoRA（限 2 GB）并在分镜里写入训练触发词。无图时角色外观可能变化，建议补充外貌描述或上传同一角色的 1–3 张设定图。已有 Anima 或 Krea LoRA 时，先用原模型出图，再从工作台选图。
+3. 描写场景、动作、运镜、对白与声音。有设定图时系统按顺序加入 `<Picture 1>` 等引用。日漫风格可取消。首次建议横屏预览、5 秒、20 步。时长可输入 4–15 秒的小数，按每秒 24 帧、总帧数 17k+5 取最近值。高分辨率、长片、多图会增加显存占用和耗时。
 4. 生成后在当前页预览，或在「文件管理」下载 MP4。视频保存在工作台运行目录的 `output_h3/`，LoRA 在 `output_h3_loras/`。参考图仅在任务期间暂存。参考生成可能改变细节，建议先做短片核对。
 
 采用 [MiniMax H3 Ref2VA](https://github.com/MiniMax-AI/MiniMax-H3) 与 [ComfyUI R2V 工作流](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_r2v.json) 的基础采样配置。优先从 `H3_MODEL_DIR`、`sd-models/minimax-h3/` 和 AutoDL 公盘 `/.autodl/Comfy-Org/MiniMax-H3/` 读取以下 [Comfy-Org 权重](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main)，合计约 50.2 GiB。不会自动下载这些权重。没有公盘时需自行准备文件，启动前设置模型根目录。
@@ -51,7 +51,7 @@ vae/minimax_h3_audio_vae_fp32.safetensors
 
 ### H3 角色 LoRA 训练（实验性）
 
-进入「MINIMAX-H3 → LoRA 训练」。图 1 是固定参考图，另上传同角色的 2–30 张目标图，可逐张写动作、表情和背景。设定模型名和触发词，建议先用 384 分辨率、Rank 4 短训，确认显存和成品再调整。训练完成后从文件管理选择「用于视频」，附上角色图并在分镜中写触发词。此处采用 [Musubi 单帧 Ref2VA](https://github.com/kohya-ss/musubi-tuner/blob/main/docs/minimax_h3_1f.md) 学习人物外观，尚未接入视频动作训练。
+进入「MINIMAX-H3 → LoRA 训练」。图 1 是固定参考图，另上传同角色的 2–30 张目标图，可逐张写动作、表情和背景。设定模型名和触发词，建议先用 384 分辨率、Rank 4 短训，确认显存和成品再调整。训练完成后从文件管理选择「用于视频」，在分镜中写触发词，按需附上角色图。此处采用 [Musubi 单帧 Ref2VA](https://github.com/kohya-ss/musubi-tuner/blob/main/docs/minimax_h3_1f.md) 学习人物外观，尚未接入视频动作训练。
 
 首次训练按需获取独立版本的 Musubi 脚本，共用 Krea 的 Python 环境。分词器与配置来自公盘的 `MiniMax/MiniMax-H3/{processor,text_encoder}`，其他位置可设置 `H3_CONFIG_DIR` 指向包含这两个目录的根目录。训练临时目录随任务结束清理，Rank 4 成品约 36 MiB。模型与训练素材不会提交到 Git。
 

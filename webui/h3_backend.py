@@ -51,7 +51,7 @@ class Training(BaseModel):
 
 
 class Job(BaseModel):
-    images: list[str] = Field(..., min_items=1, max_items=3)
+    images: list[str] = Field(default_factory=list, max_items=3)
     prompt: str = Field(..., min_length=1, max_length=3000)
     size: str = "640x352"
     hold: Literal[1, 2, 3, 4] = 3
@@ -124,8 +124,10 @@ def engine(root):
 
 
 def prompt(job):
-    tags = "、".join(f"<Picture {i+1}>" for i in range(len(job.images)))
     style = "日式二维手绘动画，细腻线稿、赛璐璐上色，动作连贯自然。" if job.anime else ""
+    if not job.images:
+        return style + job.prompt.strip()
+    tags = "、".join(f"<Picture {i+1}>" for i in range(len(job.images)))
     return (style + f"以 {tags} 为同一角色的人物设定，保持脸型、发型、服饰和配色一致。"
             "画面中只出现一个该角色，不展示设定图或分屏。" + job.prompt.strip())
 
