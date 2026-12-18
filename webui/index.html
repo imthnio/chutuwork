@@ -1783,7 +1783,7 @@
       syncPicks(kind);
     };
     el.querySelector(".btn-danger").onclick=()=>removePicked(kind);
-    if(kind.endsWith("img")) el.querySelector(".btn-soft").onclick=e=>{
+    if(kind.endsWith("img")) el.querySelector(".btn-xfer").onclick=e=>{
       const btn=e.currentTarget;
       if(btn.hasAttribute("aria-busy")) return;
       btn.href="/api/"+fileRoutes[kind]+"/zip"; btn.download=kind==="gemimg"?"Anima-Gem.zip":"Krea2-images.zip";
