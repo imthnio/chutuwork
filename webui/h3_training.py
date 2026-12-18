@@ -87,16 +87,24 @@ bucket_no_upscale = false
 image_jsonl_file = {json.dumps(str(items))}
 cache_directory = {json.dumps(str(work / "cache"))}
 """)
+    task = job.get("task", "t2va")
+    if task not in ("t2va", "ref2va"):
+        task = "t2va"
     with items.open("w") as stream:
         for i, path in enumerate(job["images"][1:]):
             caption = job["captions"][i] if job["captions"] else ""
-            row = dict(image_path=path, references=[dict(type="image", path=job["images"][0])],
-                       caption=f"<Picture 1> shows the character. {job['trigger']}, Japanese anime. {caption} Silent still.")
+            if task == "t2va":
+                # Pure trigger-word training: works without a reference image at inference time.
+                row = dict(image_path=path,
+                           caption=f"{job['trigger']}, Japanese anime. {caption} Silent still.")
+            else:
+                row = dict(image_path=path, references=[dict(type="image", path=job["images"][0])],
+                           caption=f"<Picture 1> shows the character. {job['trigger']}, Japanese anime. {caption} Silent still.")
             stream.write(json.dumps(row) + "\n")
 
     env = dict(os.environ, PYTHONPATH=str(source(root) / "src"), HF_HUB_OFFLINE="1",
                HF_HUB_DISABLE_TELEMETRY="1", H3_CONFIG_DIR=job["metadata"])
-    args = ["--dataset_config", str(dataset), "--task", "ref2va", "--one_frame"]
+    args = ["--dataset_config", str(dataset), "--task", task, "--one_frame"]
 
     def stage(percent, label, cmd, flags):
         print(f"H3:{percent}:{label}", flush=True)

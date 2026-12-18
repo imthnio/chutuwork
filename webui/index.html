@@ -1555,11 +1555,15 @@
             <label>训练步数<input id="h3TrainSteps" type="number" required min="1" max="2000" value="100"></label>
             <label>分辨率<select id="h3Resolution"><option>384</option><option>512</option><option>640</option></select></label>
           </div>
+          <label>训练模式<select id="h3Task">
+            <option value="t2va" selected>纯触发词模式（推荐 · 不传人设图也能锁脸）</option>
+            <option value="ref2va">参考图一致性模式（配合人设图使用）</option>
+          </select></label>
           <details><summary>高级设置</summary>
-            <div class="pair"><label>Rank<select id="h3Rank"><option>4</option><option>8</option><option>16</option></select></label>
-            <label>学习率<input id="h3LR" required type="number" min="0.000001" max="0.001" step="any" value="0.00005"></label></div>
+            <div class="pair"><label>Rank<select id="h3Rank"><option>4</option><option>8</option><option selected>16</option></select></label>
+            <label>学习率<input id="h3LR" required type="number" min="0.000001" max="0.001" step="any" value="0.0001"></label></div>
           </details>
-          <p>首次训练会按需安装约 6 MB 脚本。训练结束自动清理临时图片和特征缓存。Rank 4 成品约 36 MB。</p>
+          <p>首次训练会按需安装约 6 MB 脚本。训练结束自动清理临时图片和特征缓存。Rank 16 成品约 142 MB。</p>
           <button class="btn btn-primary btn-lg" id="h3TrainStart" disabled>开始训练</button>
         </form>
         <button class="btn btn-primary btn-lg" id="h3Enable" hidden>启用 MINIMAX-H3</button>

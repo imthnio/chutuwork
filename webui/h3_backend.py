@@ -45,9 +45,10 @@ class Training(BaseModel):
     images: list[str] = Field(..., min_items=3, max_items=31)
     captions: list[str] = Field(default_factory=list, max_items=30)
     steps: int = Field(100, ge=1, le=2000)
-    lr: float = Field(0.00005, ge=0.000001, le=0.001, allow_inf_nan=False)
-    rank: Literal[4, 8, 16] = 4
+    lr: float = Field(0.0001, ge=0.000001, le=0.001, allow_inf_nan=False)
+    rank: Literal[4, 8, 16] = 16
     resolution: Literal[384, 512, 640] = 384
+    task: Literal["t2va", "ref2va"] = "t2va"
 
 
 class Job(BaseModel):

@@ -160,7 +160,7 @@
     if (images.reduce((n,x)=>n+x.length,0)>31*1024**2) return showToast("图片总量太大，请减少目标图");
     submit("train",{images,captions:targets.map(t=>t.caption),name:el("Name").value,
       trigger:el("Trigger").value.trim(),rank:Number(el("Rank").value),resolution:Number(el("Resolution").value),
-      steps:Number(el("TrainSteps").value),lr:Number(el("LR").value)});
+      steps:Number(el("TrainSteps").value),lr:Number(el("LR").value),task:el("Task").value});
   };
   function adapters(names) {
     el("Models").hidden=!names.length;
