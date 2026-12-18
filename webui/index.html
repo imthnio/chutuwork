@@ -572,18 +572,18 @@
     .tag-krea {color:#0044cc;background:#dbeafe;border:1px solid #93c5fd}
     .tag-gem {color:#cc0029;background:#ffe4ec;border:1px solid #fda4af}
     .card-title {padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid rgba(0,102,255,.1)}
-    #gemFeedback {margin:0;flex:1 1 380px;max-width:780px;margin-left:auto;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:14px;background:rgba(255,255,255,.88);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(0,102,255,.24);box-shadow:inset 0 1px 0 #ffffff,0 10px 26px -10px rgba(0,82,255,.26);position:relative;overflow:hidden;min-height:0}
-    #gemFeedback::before {content:"";position:absolute;inset:0 0 auto 0;height:2.5px;background:linear-gradient(90deg,#004cff 0%,#00c6ff 50%,#ff1a47 100%);background-size:200% 100%}
-    #gemFeedback .task-dock-main {flex:1;min-width:0;display:grid;gap:6px}
-    #gemFeedback .task-dock-top {display:flex;align-items:center;gap:9px;min-width:0}
-    #gemFeedback .task-dot {width:8px;height:8px;border-radius:50%;background:var(--blue-grad);box-shadow:0 0 0 3px rgba(0,102,255,.18);flex:none}
-    #gemFeedback .task-msg {flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #gemFeedback .task-pct {font-size:12.5px;font-weight:800;color:var(--primary);background:var(--blue-soft-grad);padding:2px 8px;border-radius:99px;flex:none;font-variant-numeric:tabular-nums}
-    #gemFeedback .task-meter {margin:0;height:6px;width:100%}
-    #gemFeedback .task-meter progress {height:6px;width:100%;margin:0}
-    #gemFeedback.idle {display:none}
-    #gemFeedback[data-state=error] .task-dot {background:var(--danger);box-shadow:0 0 0 3px rgba(224,0,45,.2)}
-    #gemFeedback[data-state=done] .task-dot {background:var(--ok);box-shadow:0 0 0 3px rgba(0,135,90,.2)}
+    #gemFeedback,#kreaTaskDock {margin:0;flex:1 1 380px;max-width:780px;margin-left:auto;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:14px;background:rgba(255,255,255,.88);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(0,102,255,.24);box-shadow:inset 0 1px 0 #ffffff,0 10px 26px -10px rgba(0,82,255,.26);position:relative;overflow:hidden;min-height:0}
+    #gemFeedback::before,#kreaTaskDock::before {content:"";position:absolute;inset:0 0 auto 0;height:2.5px;background:linear-gradient(90deg,#004cff 0%,#00c6ff 50%,#ff1a47 100%);background-size:200% 100%}
+    #gemFeedback .task-dock-main,#kreaTaskDock .task-dock-main {flex:1;min-width:0;display:grid;gap:6px}
+    #gemFeedback .task-dock-top,#kreaTaskDock .task-dock-top {display:flex;align-items:center;gap:9px;min-width:0}
+    #gemFeedback .task-dot,#kreaTaskDock .task-dot {width:8px;height:8px;border-radius:50%;background:var(--blue-grad);box-shadow:0 0 0 3px rgba(0,102,255,.18);flex:none}
+    #gemFeedback .task-msg,#kreaTaskDock .task-msg {flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #gemFeedback .task-pct,#kreaTaskDock .task-pct {font-size:12.5px;font-weight:800;color:var(--primary);background:var(--blue-soft-grad);padding:2px 8px;border-radius:99px;flex:none;font-variant-numeric:tabular-nums}
+    #gemFeedback .task-meter,#kreaTaskDock .task-meter {margin:0;height:6px;width:100%}
+    #gemFeedback .task-meter progress,#kreaTaskDock .task-meter progress {height:6px;width:100%;margin:0}
+    #gemFeedback.idle,#kreaTaskDock.idle {display:none}
+    #gemFeedback[data-state=error] .task-dot,#kreaTaskDock[data-state=error] .task-dot {background:var(--danger);box-shadow:0 0 0 3px rgba(224,0,45,.2)}
+    #gemFeedback[data-state=done] .task-dot,#kreaTaskDock[data-state=done] .task-dot {background:var(--ok);box-shadow:0 0 0 3px rgba(0,135,90,.2)}
     @media(min-width:851px) {
       #paneGen > section, #gemForm > section, #paneTrain > aside {position:sticky;top:82px}
     }
@@ -636,8 +636,8 @@
       #transfers::before {background-size:200% 100%;animation:flow-beam 5s linear infinite}
       .meter:has(progress[value])::after {animation:flow-beam 1.6s linear infinite}
       .btn.btn-primary:not(:disabled) {animation:cta-glow 3s ease-in-out infinite}
-      #gemFeedback::before {animation:flow-beam 5s linear infinite}
-      #gemFeedback .task-dot {animation:pulse 2s ease-out infinite}
+      #gemFeedback::before,#kreaTaskDock::before {animation:flow-beam 5s linear infinite}
+      #gemFeedback .task-dot,#kreaTaskDock .task-dot {animation:pulse 2s ease-out infinite}
       .workspace>.column>section,.workspace>section,#environmentSlot {animation:slide-in .38s var(--spring) backwards}
       @keyframes slide-in {from {opacity:0;transform:translate(var(--from,0),10px) scale(.988)}}
     }
@@ -711,6 +711,19 @@
         </div>
       </div>
       <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
+    </div>
+    <div id="kreaTaskDock" class="idle" role="status">
+      <div class="task-dock-main">
+        <div class="task-dock-top">
+          <span class="task-dot"></span>
+          <span id="kreaDockMsg" class="task-msg"></span>
+          <b id="kreaDockPct" class="task-pct" hidden>0%</b>
+        </div>
+        <div class="meter task-meter" id="kreaDockMeter">
+          <progress id="kreaDockProgress" max="100"></progress>
+        </div>
+      </div>
+      <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
     </div>
     <div class="tools" id="trainTools">
       <button class="btn" onclick="openHistoryModal()"><svg><use href="#history"/></svg>训练历史</button>
@@ -1393,7 +1406,7 @@
             <textarea id="gemNeg" maxlength="4000"></textarea>
             <div class="pair">
               <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
-              <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.2" required></label>
+              <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.0" required></label>
             </div>
             <p>Euler · sgm_uniform</p>
           </details>
@@ -3006,6 +3019,33 @@
       byId("genMsg").dataset.state = g.state;
       byId("genActivity").hidden = g.state!=="running";
       if(g.state==="running") setText("genActivityText",g.message || "正在生成图片…");
+      const kDock = byId("kreaTaskDock");
+      if (g.state === "running") {
+        kDock.classList.remove("idle");
+        kDock.dataset.state = "running";
+        const logsText = (g.logs || []).slice(-12).join("\n");
+        const pm = [...logsText.matchAll(/(\d+)%\|.*?\|\s*(\d+)\/(\d+)/g)].pop();
+        const pct = pm ? Number(pm[1]) : null;
+        const stepTxt = pm ? ` · ${pm[2]} / ${pm[3]} 步` : "";
+        const msg = "Krea 2 出图 · " + (g.message || "正在生成图片…") + stepTxt;
+        byId("kreaDockMsg").textContent = byId("kreaDockMsg").title = msg;
+        byId("kreaDockPct").hidden = pct === null;
+        if (pct !== null) byId("kreaDockPct").textContent = pct + "%";
+        setProgress(byId("kreaDockProgress"), pct);
+        byId("kreaDockStop").onclick = stopGenerate;
+      } else if (t.state === "running") {
+        kDock.classList.remove("idle");
+        kDock.dataset.state = "running";
+        const pct = Number(t.progress) || 0;
+        const msg = "Krea 2 训练 · " + (t.message || "训练中") + (byId("trainEta").textContent ? " · " + byId("trainEta").textContent : "");
+        byId("kreaDockMsg").textContent = byId("kreaDockMsg").title = msg;
+        byId("kreaDockPct").hidden = !pct;
+        if (pct) byId("kreaDockPct").textContent = pct + "%";
+        setProgress(byId("kreaDockProgress"), pct || null);
+        byId("kreaDockStop").onclick = stopTrain;
+      } else {
+        kDock.classList.add("idle");
+      }
       setText("trainMeta",t.total_epochs ? "第 " + t.epoch + " / " + t.total_epochs + " 轮" + (t.loss ? " · 训练误差 " + t.loss : "") : "");
       showTiming(t);
       updateLogBox("trainLogs",t.logs);

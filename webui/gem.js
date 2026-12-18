@@ -1,6 +1,6 @@
 (() => {
   const el=id=>document.getElementById("gem"+id);
-  el("Neg").value="worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, sketch, lineart, monochrome, greyscale, unfinished, draft, flat white background, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
+  el("Neg").value="worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, sketch, lineart, monochrome, greyscale, unfinished, draft, flat white background, thick outlines, heavy lineart, bold lines, dark outlines, comic outlines, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
   const imageURL=name=>"/api/gem/image/"+encodeURIComponent(name);
   let sig="",timer,version=0,gemActive=false;
   const STEP_STORE="gem_step_track_v1";
@@ -353,8 +353,8 @@
     submit(async()=>{
       const ref=reference?await sendImage(reference,crop):"";
       let prompt=el("Prompt").value.trim();
-      if(el("AutoQuality").checked && prompt && !/masterpiece|cel shading|anime coloring/i.test(prompt)){
-        prompt="masterpiece, best quality, anime illustration, clean anime coloring, natural lighting, "+prompt;
+      if(el("AutoQuality").checked && prompt && !/masterpiece|delicate thin lineart|anime coloring/i.test(prompt)){
+        prompt="masterpiece, best quality, anime illustration, delicate thin lineart, fine lines, clean anime coloring, natural lighting, "+prompt;
       }
       await postJSON("/api/gem/start",{prompt,negative:el("Neg").value,size:el("Size").value,
         steps:Number(el("Steps").value),cfg:Number(el("Cfg").value),seed:el("Seed").value===""?-1:Number(el("Seed").value),
