@@ -22,8 +22,10 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 if __package__:
+    from .chunks import downloadable
     from .gem_setup import configured
 else:
+    from chunks import downloadable
     from gem_setup import configured
 
 HERE = Path(__file__).resolve().parent
@@ -99,16 +101,19 @@ def install(app, state):
         return Path(info["comfy"]) / "output/Anima-Gem"
 
     @app.get("/api/gem/image/{name}")
-    def image(name: str):
+    def image(name: str, start: int | None = None, version: str = ""):
+        path = checked(output(), VALID, name)
+        if start is not None:
+            return downloadable(path, start, version)
         return FileResponse(
-            checked(output(), VALID, name),
+            path,
             media_type="image/png",
             headers={"Cache-Control": "private, max-age=3600"},
         )
 
     @app.get("/api/gem/lora/{name}")
-    def download(name: str):
-        return FileResponse(checked(loras, LORA, name), filename=name)
+    def download(name: str, start: int | None = None, version: str = ""):
+        return downloadable(checked(loras, LORA, name), start, version)
 
     @app.get("/api/gem/settings/{name}")
     def settings(name: str):
