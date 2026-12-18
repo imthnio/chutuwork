@@ -188,12 +188,50 @@
       el("RefPanel").hidden=el("Remove").hidden=false;
     }catch(e){el("Remove").click();el("Msg").textContent=e.message}
   };
-  let thumbURLs=[];
+  let datasetFiles=[];
+  function renderDataset(){
+    const nodes=[];
+    for(const item of datasetFiles){
+      const wrap=document.createElement("span");
+      wrap.className="gem-thumb";
+      const img=new Image();
+      img.src=item.url;img.alt=item.file.name;
+      const rm=document.createElement("button");
+      rm.type="button";rm.textContent="×";rm.title="移除 "+item.file.name;
+      rm.onclick=()=>{
+        URL.revokeObjectURL(item.url);
+        datasetFiles=datasetFiles.filter(x=>x!==item);
+        renderDataset();
+      };
+      wrap.append(img,rm);
+      nodes.push(wrap);
+    }
+    if(datasetFiles.length){
+      const info=document.createElement("small");
+      info.textContent=`已选 ${datasetFiles.length} / 80 张（可继续追加）`;
+      const clear=document.createElement("button");
+      clear.type="button";clear.className="plain";clear.textContent="清空";
+      clear.onclick=()=>{
+        datasetFiles.forEach(x=>URL.revokeObjectURL(x.url));
+        datasetFiles=[];
+        renderDataset();
+      };
+      nodes.push(info,clear);
+    }
+    el("Thumbs").replaceChildren(...nodes);
+  }
   el("Dataset").onchange=()=>{
-    thumbURLs.forEach(url=>URL.revokeObjectURL(url));
-    const files=Array.from(el("Dataset").files);
-    thumbURLs=files.slice(0,10).map(f=>URL.createObjectURL(f));
-    el("Thumbs").replaceChildren(...thumbURLs.map(url=>{const img=new Image();img.src=url;return img}),document.createTextNode(files.length+" 张"));
+    const picked=Array.from(el("Dataset").files||[]);
+    el("Dataset").value="";
+    const seen=new Set(datasetFiles.map(x=>x.key));
+    for(const f of picked){
+      if(datasetFiles.length>=80) break;
+      const key=`${f.name}|${f.size}|${f.lastModified}`;
+      if(seen.has(key)) continue;
+      seen.add(key);
+      datasetFiles.push({file:f,url:URL.createObjectURL(f),key});
+    }
+    renderDataset();
   };
   async function sendImage(c,rect){
     if(rect){
@@ -212,12 +250,13 @@
   async function submit(action){
     if(uploading)return;
     uploading=true;disable(true);++version;clearTimeout(timer);
+    el("Feedback").classList.remove("idle");
     try{
       el("Msg").textContent="正在准备…";
       await action();
       uploading=false;poll();
     }catch(e){
-      uploading=false;disable(false);el("Msg").textContent=e.message;timer=setTimeout(poll,12000);
+      uploading=false;disable(false);el("Msg").textContent=e.message;el("Msg").style.color="var(--danger)";timer=setTimeout(poll,12000);
     }
   }
   el("Setup").onclick=()=>submit(()=>postJSON("/api/gem/install",{}));
@@ -233,7 +272,7 @@
   el("TrainForm").onsubmit=e=>{
     e.preventDefault();
     submit(async()=>{
-      const files=Array.from(el("Dataset").files),images=[];
+      const files=datasetFiles.map(x=>x.file),images=[];
       if(!files.length||files.length>80)throw Error("请选择 1 到 80 张图片");
       for(const f of files){
         el("Msg").textContent="上传训练图片 "+(images.length+1)+" / "+files.length;
