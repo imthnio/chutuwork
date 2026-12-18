@@ -664,6 +664,7 @@
     #h3Live {margin-top:16px}
     #h3Loop {display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#081530;border-radius:12px;margin:8px 0}
     #h3Video {width:100%;max-height:58vh;background:#081530;border-radius:12px}
+    main:has(#h3GenerateTab[aria-pressed="true"]) #h3RefCard {order:10}
     #h3Files .out-row {flex-wrap:wrap}
     #h3Files .line {gap:6px}
     #fileModes {display:flex;align-items:center;padding:4px;gap:4px;border-radius:12px;background:#d6e9ff;box-shadow:inset 0 0 0 1px #0057ff24}
@@ -1482,7 +1483,7 @@
   <div id="paneH3" role="tabpanel" aria-labelledby="tabBtnH3" hidden>
     <div class="workspace">
       <div class="column">
-        <section>
+        <section id="h3RefCard">
           <div class="card-title"><h2><svg><use href="#photo"/></svg>人物设定图 <span class="badge" id="h3RefRequirement">选填</span></h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
           <p id="h3RefHelp">可以只填分镜，也可以搭配 H3 LoRA。想保持角色外观一致，建议上传 1–3 张同一角色的设定图。</p>
           <div id="h3Refs"></div>
