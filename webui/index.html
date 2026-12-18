@@ -488,11 +488,11 @@
     #gemPrompt{height:154px}
     #gemMsg{margin:12px 0 0;overflow-wrap:anywhere}
     #gemProgress{width:100%;accent-color:var(--primary);height:7px}
-    .workspace-title,#kreaModes,#kreaModes button,#gemBar,#gemBar button {display:flex;align-items:center}
+    .workspace-title,#kreaModes,#kreaModes button,#h3Bar,#h3Bar button,#gemBar,#gemBar button {display:flex;align-items:center}
     .workspace-title {gap:20px;flex-wrap:wrap}
-    #kreaModes,#gemBar {padding:4px;gap:4px;background:#d6e9ff;border-radius:12px;box-shadow:inset 0 0 0 1px #0057ff24;margin:0}
-    #kreaModes button,#gemBar button {gap:6px;padding:8px 16px;border-radius:9px;color:#1e3a6e;font-weight:600;border:0;background:transparent;box-shadow:none;min-height:36px}
-    #kreaModes button[aria-pressed=true],#gemBar button[aria-pressed=true] {color:white;font-weight:750;background:linear-gradient(135deg,#ff244f 0%,#e60030 55%,#c70028 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 5px 16px -2px rgba(255,26,71,.58)}
+    #kreaModes,#gemBar,#h3Bar {padding:4px;gap:4px;background:#d6e9ff;border-radius:12px;box-shadow:inset 0 0 0 1px #0057ff24;margin:0}
+    #kreaModes button,#gemBar button,#h3Bar button {gap:6px;padding:8px 16px;border-radius:9px;color:#1e3a6e;font-weight:600;border:0;background:transparent;box-shadow:none;min-height:36px}
+    #kreaModes button[aria-pressed=true],#gemBar button[aria-pressed=true],#h3Bar button[aria-pressed=true] {color:white;font-weight:750;background:linear-gradient(135deg,#ff244f 0%,#e60030 55%,#c70028 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 5px 16px -2px rgba(255,26,71,.58)}
     #gemFileImages .gal-foot .line {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
     #gemFileImages strong {overflow-wrap:anywhere}
     @media(max-width:720px){.heading{flex-wrap:wrap}.workspace-title{gap:10px}#kreaModes button{padding:7px 9px;font-size:13px}}
@@ -653,6 +653,8 @@
     #h3Refs img,#h3Picker img {width:100%;height:145px;object-fit:contain;background:#eef5ff;border-radius:10px}
     #h3Refs button,#h3Picker button {width:100%;min-width:0;font-size:13px;color:#234877}
     #h3Picker button:hover img {outline:2px solid #3475ff}
+    #h3ModelList .out-row,#h3ModelList .line {flex-wrap:wrap;overflow-wrap:anywhere}
+    #h3TargetList {max-height:430px;overflow:auto}
     #h3Live {margin-top:16px}
     #h3Loop {display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#081530;border-radius:12px;margin:8px 0}
     #h3Video {width:100%;max-height:58vh;background:#081530;border-radius:12px}
@@ -722,6 +724,10 @@
       <div id="kreaModes" role="group" aria-label="Krea 2 功能">
         <button id="tabBtnTrain" onclick="switchTab('train')" aria-controls="paneTrain" aria-pressed="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
         <button id="tabBtnGen" onclick="switchTab('gen')" aria-controls="paneGen" aria-pressed="false"><svg><use href="#photo"/></svg>图像生成</button>
+      </div>
+      <div id="h3Bar" role="group" aria-label="H3 功能" hidden>
+        <button id="h3TrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
+        <button id="h3GenerateTab" aria-pressed="true"><svg><use href="#play"/></svg>视频生成</button>
       </div>
       <div id="gemBar" role="group" aria-label="Anima-Gem 功能" hidden>
         <button id="gemTrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
@@ -1447,12 +1453,18 @@
       <div class="column">
         <section>
           <div class="card-title"><h2><svg><use href="#photo"/></svg>人物设定图</h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
-          <p>上传同一角色的 1–3 张图。先放清晰正面图，再补侧面或全身图。三视图也可整张上传。</p>
+          <p id="h3RefHelp">上传同一角色的 1–3 张图。先放清晰正面图，再补侧面或全身图。三视图也可整张上传。</p>
           <div id="h3Refs"></div>
           <input type="file" id="h3Input" accept="image/png,image/jpeg,image/webp" multiple hidden>
           <button id="h3Drop"><svg><use href="#up"/></svg>点击上传或拖入人设图<small>PNG · JPG · WebP</small></button>
         </section>
-        <section>
+        <section id="h3Targets" hidden>
+          <div class="card-title"><h2>训练目标图</h2><small id="h3TargetCount">0 / 30 张</small></div>
+          <p>选择 2–30 张目标图，可分批添加。建议补充每张图的动作和场景描述。</p>
+          <input type="file" id="h3TrainInput" accept="image/jpeg,image/png,image/webp" multiple>
+          <div id="h3TargetList"></div>
+        </section>
+        <section id="h3Adapter">
           <div class="card-title"><h2><svg><use href="#layers"/></svg>H3 LoRA</h2><span class="badge">可选</span></div>
           <p>有设定图就能生成。已有 Anima 或 Krea LoRA 时，先用原模型生成角色图，再从工作台选图。</p>
           <details><summary>使用 H3 Ref2VA 专用 LoRA</summary>
@@ -1468,6 +1480,24 @@
         </section>
       </div>
       <section>
+        <form id="h3TrainForm" hidden>
+          <div class="card-title"><h2><svg><use href="#layers"/></svg>训练角色 LoRA</h2><span class="badge">Ref2VA · 实验性</span></div>
+          <p>使用图 1 作为固定人设。另加同一角色不同表情、角度和姿势的目标图，学习角色外观。此模式只接收图片。</p>
+          <div class="pair">
+            <label>模型名称<input id="h3Name" required maxlength="48" pattern="[A-Za-z0-9_\\-]+" placeholder="例如 snow01"></label>
+            <label>触发词<input id="h3Trigger" required maxlength="150" placeholder="生成视频时也写入此词"></label>
+          </div>
+          <div class="pair">
+            <label>训练步数<input id="h3TrainSteps" type="number" required min="1" max="2000" value="100"></label>
+            <label>分辨率<select id="h3Resolution"><option>384</option><option>512</option><option>640</option></select></label>
+          </div>
+          <details><summary>高级设置</summary>
+            <div class="pair"><label>Rank<select id="h3Rank"><option>4</option><option>8</option><option>16</option></select></label>
+            <label>学习率<input id="h3LR" required type="number" min="0.000001" max="0.001" step="any" value="0.00005"></label></div>
+          </details>
+          <p>首次训练会按需安装约 6 MB 脚本。训练结束自动清理临时图片和特征缓存。Rank 4 成品约 36 MB。</p>
+          <button class="btn btn-primary btn-lg" id="h3TrainStart" disabled>开始训练</button>
+        </form>
         <form id="h3Form">
           <div class="card-title"><h2><svg><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
           <div class="line"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
@@ -1518,6 +1548,7 @@
         <p>从 Krea 2「图像生成」上传的人物、画风模型都在这里。</p>
         <div id="uploadedBulk"></div><div id="uploadedList"></div>
       </section>
+      <section id="h3Models" hidden><div class="card-title"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
       <section id="gemLorasSection" hidden>
         <div class="card-title"><h2><svg><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small></div>
         <p>Anima-Gem 训练成品与上传的模型（与 Krea 2 不通用）。</p>
@@ -1648,7 +1679,7 @@
   let lastStatusData = null;
 
   async function request(url, options = {}) {
-    const upload = url.includes("/upload_") || url === "/api/generate";
+    const upload = url.includes("/upload_") || url === "/api/generate" || url.startsWith("/api/h3/");
     const resp = await fetch(url, { ...options, signal: AbortSignal.timeout(upload ? 1800000 : 30000) });
     if (!resp.ok) {
       const {detail} = await resp.json().catch(() => ({}));
@@ -2683,6 +2714,7 @@
       byId(el.getAttribute("aria-controls")).hidden = !active;
     });
     byId("kreaModes").hidden=!krea;
+    byId("h3Bar").hidden=tab!=="h3";
     byId("gemBar").hidden=tab!=="gem" || !window.gemReady;
     byId("paneTrain").hidden=tab!=="train";
     byId("paneGen").hidden=tab!=="gen";

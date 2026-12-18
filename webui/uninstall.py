@@ -11,9 +11,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 if __package__:
-    from . import gem_setup, gem_backend, h3_backend, shared_models
+    from . import gem_setup, gem_backend, h3_backend, h3_training, shared_models
 else:
-    import gem_setup, gem_backend, h3_backend, shared_models
+    import gem_setup, gem_backend, h3_backend, h3_training, shared_models
 
 KEY = secrets.token_bytes(32)
 NAMES = {"krea": "Krea 2", "gem": "Anima-Gem", "h3": "MINIMAX-H3"}
@@ -118,6 +118,7 @@ def plan(state, options):
             selected(comfy / "output/Anima-Gem", "Anima 成品图", gem_backend.VALID.fullmatch)
     elif model == "h3":
         add(config / "h3.enabled", "启用记录")
+        tree(h3_training.source(root), "H3 训练脚本及缓存", True)
         add(store / "minimax-h3/taeh3.safetensors", "实时预览解码器", store)
         for name, _ in h3_backend.FILES.values():
             weights(store / "minimax-h3" / name)
@@ -128,6 +129,9 @@ def plan(state, options):
             selected(root / "output_h3_loras", "H3 LoRA", gem_backend.LORA.fullmatch)
     else:
         runtime = root / "extensions/musubi_tuner/.venv"
+        if (config / "h3.enabled").exists():
+            shared = True
+            notes.append("H3 训练共用 Musubi 的 Python 环境，予以保留。")
         for name in shared_models.SIZES:
             weights(store / "krea2" / name)
         for name in ("tokenizer.json", "tokenizer_config.json", "chat_template.jinja"):
@@ -141,7 +145,7 @@ def plan(state, options):
             for path in (state.history_file, state.saved_configs_file):
                 add(path, "训练历史与方案")
 
-    if shared:
+    if shared and model != "krea":
         notes.append("Anima-Gem 和 H3 共用 ComfyUI，保留运行环境。")
     can_remove = not shared and (runtime / "pyvenv.cfg").is_file()
     if options.runtime:

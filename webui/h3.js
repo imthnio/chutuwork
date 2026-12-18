@@ -21,15 +21,16 @@
     el("Library").disabled = refs.length >= 3;
   }
 
-  async function add(files) {
+  async function add(files, training=false) {
     for (const file of files) {
-      if (refs.length >= 3) return showToast("最多选择三张同一角色的图片");
+      if (training && targets.length>=30) return showToast("最多 30 张目标图");
+      if (!training && refs.length >= 3) return showToast("最多选择三张同一角色的图片");
       const url = URL.createObjectURL(file);
       try {
         const image = new Image();
         image.src = url;
         await image.decode();
-        const scale = Math.min(1,1800/Math.max(image.width,image.height));
+        const scale = Math.min(1,(training?1024:1800)/Math.max(image.width,image.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(image.width*scale);
         canvas.height = Math.round(image.height*scale);
@@ -38,8 +39,9 @@
         ctx.fillStyle = "#fff";
         ctx.fillRect(0,0,canvas.width,canvas.height);
         ctx.drawImage(image,0,0,canvas.width,canvas.height);
-        let src = canvas.toDataURL("image/jpeg",.96);
+        let src = canvas.toDataURL("image/jpeg",training?.90:.96);
         if (src.length>3800000) src = canvas.toDataURL("image/jpeg",.85);
+        if (training) { targets.push({src,caption:""}); continue; }
         if (refs.length < 3) refs.push(src);
         renderRefs();
       } catch { showToast("无法读取图片，请选择清晰的人物设定图"); }
@@ -106,12 +108,76 @@
     finally { el("Upload").disabled = false; }
   };
 
+  const targets=[];
+  function mode(train) {
+    el("Form").hidden=train;
+    el("TrainForm").hidden=el("Targets").hidden=!train;
+    el("Adapter").hidden=train;
+    el("TrainTab").setAttribute("aria-pressed",String(train));
+    el("GenerateTab").setAttribute("aria-pressed",String(!train));
+    el("RefHelp").textContent=train?"选择一张清晰的正面设定图。训练只使用图 1。":"上传同一角色的 1–3 张图。先放清晰正面图，再补侧面或全身图。三视图也可整张上传。";
+  }
+  el("TrainTab").onclick=()=>mode(true);
+  el("GenerateTab").onclick=()=>mode(false);
+  function paintTargets() {
+    el("TargetCount").textContent=targets.length+" / 30 张";
+    el("TargetList").replaceChildren(...targets.map((entry,i)=>{
+      const row=document.createElement("div");
+      row.className="out-row";
+      row.innerHTML='<img width="66" height="66" style="object-fit:contain"><input maxlength="500" placeholder="可选，描述姿势、表情和场景"><button class="btn btn-sm">移除</button>';
+      row.querySelector("img").src=entry.src;
+      const input=row.querySelector("input");
+      input.value=entry.caption;
+      input.setAttribute("aria-label","目标图 "+(i+1)+" 描述");
+      input.oninput=()=>{entry.caption=input.value;};
+      row.querySelector("button").onclick=()=>{targets.splice(i,1);paintTargets();};
+      return row;
+    }));
+  }
+  el("TrainInput").onchange=async e=>{
+    const files=Array.from(e.target.files);
+    e.target.value="";
+    e.target.disabled=true;
+    try { await add(files,true); }
+    finally { e.target.disabled=false; paintTargets(); }
+  };
+  el("TrainForm").onsubmit=e=>{
+    e.preventDefault();
+    if (!refs.length || targets.length<2) return showToast("需要一张人设图和至少两张目标图");
+    if (el("TrainInput").disabled) return showToast("请等待图片读取完成");
+    const images=[refs[0],...targets.map(t=>t.src)].map(s=>s.split(",")[1]);
+    if (images.reduce((n,x)=>n+x.length,0)>31*1024**2) return showToast("图片总量太大，请减少目标图");
+    submit("train",{images,captions:targets.map(t=>t.caption),name:el("Name").value,
+      trigger:el("Trigger").value.trim(),rank:Number(el("Rank").value),resolution:Number(el("Resolution").value),
+      steps:Number(el("TrainSteps").value),lr:Number(el("LR").value)});
+  };
+  function adapters(names) {
+    el("Models").hidden=!names.length;
+    el("ModelList").replaceChildren(...names.map(name=>{
+      const row=document.createElement("div");
+      row.className="out-row";
+      row.innerHTML='<span></span><div class="line"><button class="btn btn-soft btn-sm">用于视频</button><a class="btn btn-sm" download>下载</a><button class="btn btn-danger btn-sm">删除</button></div>';
+      row.querySelector("span").textContent=name;
+      const url=api+"lora/"+encodeURIComponent(name);
+      row.querySelector("a").href=url;
+      const [use,del]=row.querySelectorAll("button");
+      use.onclick=()=>{
+        switchTab("h3"); mode(false); el("Adapter").querySelector("details").open=true;
+        el("Lora").value=name; el("Prompt").focus();
+      };
+      del.onclick=async()=>{
+        if (!await ask("永久删除 H3 LoRA "+name+"？")) return;
+        try { await request(url,{method:"DELETE"}); await poll(); } catch(e) { showToast(e.message); }
+      };
+      return row;
+    }));
+  }
+
   function showVideos(names) {
     const key = JSON.stringify(names);
     if (signature === key) return;
     signature = key;
-    h3FileCount = names.length;
-    updateFileCount();
+
     el("Count").textContent = names.length+" 条";
     el("Result").hidden = !names.length;
     el("Video").pause();
@@ -144,10 +210,12 @@
       const data = await get(api+"status");
       if (version !== current) return;
       showVideos(data.videos);
+      h3FileCount=data.videos.length+data.loras.length; updateFileCount();
       if (loraKey !== JSON.stringify(data.loras)) {
         const previous = el("Lora").value;
         el("Lora").replaceChildren(new Option("不使用",""),...data.loras.map(n=>new Option(n,n)));
         if (data.loras.includes(previous)) el("Lora").value=previous;
+        adapters(data.loras);
         loraKey=JSON.stringify(data.loras);
       }
       active = ["running","stopping"].includes(data.state);
@@ -155,8 +223,8 @@
       el("Enable").hidden = ready || !!data.missing.length;
       el("Enable").disabled = locked || data.busy;
       el("Enable").textContent = data.engine ? "启用 MINIMAX-H3" : "安装 H3 运行环境";
-      el("Start").hidden = !ready;
-      el("Start").disabled = locked || data.busy;
+      el("TrainStart").hidden = el("Start").hidden = !ready;
+      el("TrainStart").disabled = el("Start").disabled = locked || data.busy;
       el("Live").hidden = !active || !data.preview;
       if (data.preview && el("Loop").dataset.key!==data.preview) {
         el("Loop").dataset.key=data.preview;
@@ -182,7 +250,7 @@
   async function submit(action, payload={}) {
     if (locked) return;
     locked = true;
-    el("Start").disabled = el("Enable").disabled = true;
+    el("TrainStart").disabled = el("Start").disabled = el("Enable").disabled = true;
     try { await postJSON(api+action,payload); }
     catch(e) { showToast(e.message); }
     finally { locked=false; await poll(); }

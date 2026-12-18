@@ -130,3 +130,23 @@ class H3Tests(unittest.TestCase):
         link.unlink()
         self.remove(self.preview("krea"))
         self.assertFalse(w.exists())
+
+    @patch("webui.h3_training.metadata", return_value="/models")
+    @patch("webui.h3_backend.engine", return_value=("comfy","python"))
+    @patch("webui.h3_backend.models", return_value={k:k for k in h3.FILES})
+    @patch.object(AppState,"run_worker")
+    def test_training(self, worker, *_):
+        self.file("config/h3.enabled")
+        self.file("extensions/musubi_tuner/.venv/bin/python")
+        payload = dict(name="my_hero",trigger="sora",images=self.job["images"]*3)
+        for override in ({"name":"../out"}, {"rank":2}, {"images":[]}, {"captions":["x"]}):
+            self.assertEqual(self.client.post("/api/h3/train",json=dict(payload,**override)).status_code,422)
+        self.assertEqual(self.client.post("/api/h3/train",json=payload).status_code,200)
+        worker.assert_called_once()
+        self.assertEqual(self.client.get("/api/h3/status").json()["mode"],"train")
+        self.assertEqual(self.client.post("/api/h3/start",json=self.job).status_code,409)
+
+    def test_shared_training_environment(self):
+        self.file("extensions/musubi_tuner/.venv/pyvenv.cfg")
+        self.file("config/h3.enabled")
+        self.assertFalse(self.client.post("/api/uninstall/preview",json={"model":"krea"}).json()["runtime"])

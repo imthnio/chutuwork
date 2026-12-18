@@ -28,7 +28,7 @@
 新实例运行安装脚本后，Anima-Gem 和 MINIMAX-H3 均为可选功能。点击「安装 Anima-Gem」才会准备 Anima 权重。H3 可以单独启用，两者可共用工作台的 ComfyUI 内核，无需启动镜像的 6006 服务。
 
 1. 选择顶部「MINIMAX-H3」。首次使用时检查公盘，按页面提示启用或安装内核。请先阅读 [H3 模型许可](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。
-2. 上传同一角色的 1–3 张清晰设定图，或从工作台选图。正脸、侧脸和全身的服饰与配色应一致。已有 Anima 或 Krea LoRA 时，先用原模型出图。H3 可另选兼容 Ref2VA 的模型侧 LoRA，文件限 2 GB，不提供 H3 训练。
+2. 上传同一角色的 1–3 张清晰设定图，或从工作台选图。正脸、侧脸和全身的服饰与配色应一致。已有 Anima 或 Krea LoRA 时，先用原模型出图。H3 可另选兼容 Ref2VA 的模型侧 LoRA，文件限 2 GB。
 3. 描写场景、动作、运镜、对白与声音。系统按顺序加入 `<Picture 1>` 等引用。日漫风格可取消。首次建议横屏预览、5 秒、20 步。时长可输入 4–15 秒的小数，按每秒 24 帧、总帧数 17k+5 取最近值。高分辨率、长片、多图会增加显存占用和耗时。
 4. 生成后在当前页预览，或在「文件管理」下载 MP4。视频保存在工作台运行目录的 `output_h3/`，LoRA 在 `output_h3_loras/`。参考图仅在任务期间暂存。参考生成可能改变细节，建议先做短片核对。
 
@@ -40,6 +40,14 @@ text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors
 vae/minimax_h3_video_vae_fp16.safetensors
 vae/minimax_h3_audio_vae_fp32.safetensors
 ```
+
+采样期间按步显示稀疏时间点的动画预览。早期细节会变化，可随时停止后修改分镜。首次启用时尝试下载并校验约 22 MB 的 [TAEH3 解码器](https://github.com/madebyollin/taehv)，下载失败时显示低清色块预览。
+
+### H3 角色 LoRA 训练（实验性）
+
+进入「MINIMAX-H3 → LoRA 训练」。图 1 是固定参考图，另上传同角色的 2–30 张目标图，可逐张写动作、表情和背景。设定模型名和触发词，建议先用 384 分辨率、Rank 4 短训，确认显存和成品再调整。训练完成后从文件管理选择「用于视频」，附上角色图并在分镜中写触发词。此处采用 [Musubi 单帧 Ref2VA](https://github.com/kohya-ss/musubi-tuner/blob/main/docs/minimax_h3_1f.md) 学习人物外观，尚未接入视频动作训练。
+
+首次训练按需获取独立版本的 Musubi 脚本，共用 Krea 的 Python 环境。分词器与配置来自公盘的 `MiniMax/MiniMax-H3/{processor,text_encoder}`，其他位置可设置 `H3_CONFIG_DIR` 指向包含这两个目录的根目录。训练临时目录随任务结束清理，Rank 4 成品约 36 MiB。模型与训练素材不会提交到 Git。
 
 ## 卸载模型与节省空间
 

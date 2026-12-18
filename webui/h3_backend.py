@@ -12,6 +12,7 @@ import sys
 import tempfile
 import traceback
 from pathlib import Path
+from typing import Literal
 
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
@@ -19,10 +20,10 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 if __package__:
-    from . import gem_setup
+    from . import gem_setup, h3_training
     from .gem_backend import checked, LORA
 else:
-    import gem_setup
+    import gem_setup, h3_training
     from gem_backend import checked, LORA
 
 HERE = Path(__file__).resolve().parent
@@ -34,6 +35,17 @@ FILES = {
     "audio": ("vae/minimax_h3_audio_vae_fp32.safetensors", 605254808),
 }
 SIZES = {"640x352", "352x640", "512x512", "832x480", "480x832", "1344x768", "768x1344"}
+
+
+class Training(BaseModel):
+    name: str = Field(..., regex=r"^[a-zA-Z0-9_-]{1,48}$")
+    trigger: str = Field(..., min_length=1, max_length=150)
+    images: list[str] = Field(..., min_items=3, max_items=31)
+    captions: list[str] = Field(default_factory=list, max_items=30)
+    steps: int = Field(100, ge=1, le=2000)
+    lr: float = Field(0.00005, ge=0.000001, le=0.001, allow_inf_nan=False)
+    rank: Literal[4, 8, 16] = 4
+    resolution: Literal[384, 512, 640] = 384
 
 
 class Job(BaseModel):
@@ -161,6 +173,16 @@ def install(app, state):
         return dict(data, missing=missing, disabled=not enabled.is_file(), engine=bool(engine(root)),
                     videos=[name for _, name in videos], loras=names)
 
+    @app.get("/api/h3/lora/{name}")
+    def lora(name: str):
+        return FileResponse(checked(loras, LORA, name), filename=name)
+
+    @app.delete("/api/h3/lora/{name}")
+    @state.idle_files
+    def delete_lora(name: str):
+        checked(loras, LORA, name).unlink()
+        return {"ok": True}
+
     @app.get("/api/h3/video/{name}")
     def video(request: Request, name: str, download: bool = False):
         path = checked(output, VIDEO, name)
@@ -208,6 +230,7 @@ def install(app, state):
 
     def launch(job=None):
         setup = job is None
+        training = isinstance(job, Training)
         with state.files_lock, state.lock:
             if state.busy() or state.download_status["state"] == "running":
                 raise HTTPException(409, "已有任务运行中，请稍后再试")
@@ -218,21 +241,35 @@ def install(app, state):
             if not setup:
                 if not runtime or not enabled.is_file():
                     raise HTTPException(409, "请先启用 H3")
-                if not job.prompt.strip() or job.size not in SIZES:
-                    raise HTTPException(422, "请填写动作描述并选择画幅")
-                if job.lora:
-                    job.lora = str(checked(loras, LORA, job.lora))
-                if job.seed < 0:
-                    job.seed = secrets.randbits(32)
+                if training:
+                    if not state.musubi_python.is_file():
+                        raise HTTPException(409, "缺少 Musubi 环境，请重新运行工作台安装脚本")
+                    if not h3_training.metadata():
+                        raise HTTPException(409, "缺少 H3 分词器或配置，请检查公盘或 H3_CONFIG_DIR")
+                    if not job.trigger.strip() or any(len(c)>500 for c in job.captions):
+                        raise HTTPException(422, "请填写角色触发词，单张描述最多 500 字")
+                    if job.captions and len(job.captions) != len(job.images)-1:
+                        raise HTTPException(422, "请为每张目标图提供一条描述")
+                    loras.mkdir(exist_ok=True)
+                else:
+                    if not job.prompt.strip() or job.size not in SIZES:
+                        raise HTTPException(422, "请填写动作描述并选择画幅")
+                    if job.lora:
+                        job.lora = str(checked(loras, LORA, job.lora))
+                    if job.seed < 0:
+                        job.seed = secrets.randbits(32)
+                    output.mkdir(exist_ok=True)
                 images = [reference(x) for x in job.images]
-                output.mkdir(exist_ok=True)
             latest.clear()
             current = state.h3_status = dict(state="running", message="正在准备", progress=0,
-                                             seed=None if setup else job.seed)
+                                             mode="train" if training else "enable" if setup else "video",
+                                             seed=getattr(job, "seed", None))
             state.h3_proc = None
 
         def worker():
             error = "生成失败，请查看工作台日志" if not setup else "安装失败，请检查 ComfyUI 环境与网络"
+            if training:
+                error = "训练失败，请检查显存、训练环境和日志"
             try:
                 with tempfile.TemporaryDirectory(dir=root / "config") as tmp:
                     if setup:
@@ -243,15 +280,24 @@ def install(app, state):
                             path = Path(tmp) / f"{i}.png"
                             image.save(path)
                             refs.append(str(path))
-                        dest = output / ("h3-" + secrets.token_hex(8) + ".mp4")
-                        temp = Path(tmp) / "render.mp4"
                         params = job.dict(exclude={"images", "prompt"})
-                        params.update(comfy=runtime[0], images=refs, models=paths, frames=frame_count(job.duration),
-                                      text=prompt(job), output=str(temp),
-                                      decoder=str(decoder(root)), preview=str(Path(tmp) / "preview.webp"))
+                        params.update(images=refs, models=paths)
+                        if training:
+                            dest = loras / (job.name + "-" + secrets.token_hex(6) + ".safetensors")
+                            temp = Path(tmp) / "trained.safetensors"
+                            params.update(root=str(root), metadata=h3_training.metadata())
+                            python, script = str(state.musubi_python), "h3_training.py"
+                        else:
+                            dest = output / ("h3-" + secrets.token_hex(8) + ".mp4")
+                            temp = Path(tmp) / "render.mp4"
+                            params.update(comfy=runtime[0], frames=frame_count(job.duration),
+                                          text=prompt(job), decoder=str(decoder(root)),
+                                          preview=str(Path(tmp) / "preview.webp"))
+                            python, script = runtime[1], "h3_worker.py"
+                        params["output"] = str(temp)
                         config = Path(tmp) / "job.json"
                         config.write_text(json.dumps(params))
-                        cmd = [runtime[1], "-u", str(HERE / "h3_worker.py"), str(config)]
+                        cmd = [python, "-u", str(HERE / script), str(config)]
                     proc = state.launch("h3", cmd, dict(os.environ, OMP_NUM_THREADS="4"))
                     if proc is None:
                         return
@@ -263,8 +309,12 @@ def install(app, state):
                                 if line.startswith("PREVIEW:"):
                                     latest["content"] = (Path(tmp) / "preview.webp").read_bytes()
                                     current.update(preview=secrets.token_hex(8), step=int(line.split(":")[1]))
-                                elif "H3:" in line:
-                                    line = line[line.index("H3:"):]
+                                elif training and (match := re.search(r"steps:.*?\|\s*(\d+)/(\d+)", line)):
+                                    n, total = map(int, match.groups())
+                                    if n and total:
+                                        current.update(progress=30+int(68*n/total),
+                                                       message=f"训练 H3 LoRA · {n} / {total} 步")
+                                elif line.startswith("H3:"):
                                     _, pct, msg = line.strip().split(":", 2)
                                     current.update(progress=int(pct), message=msg)
                                 elif line.startswith("GEM:"):
@@ -287,7 +337,10 @@ def install(app, state):
                                 enabled.touch(exist_ok=False)
                         else:
                             temp.replace(dest)
-                        current.update(state="done", progress=100, message="已启用 H3" if setup else "视频已生成")
+                        if training:
+                            current.update(trained=dest.name)
+                        message = "训练完成，可在视频页选择 " + dest.name if training else "视频已生成"
+                        current.update(state="done", progress=100, message="已启用 H3" if setup else message)
             except Exception:
                 traceback.print_exc()
                 with state.lock:
@@ -305,6 +358,10 @@ def install(app, state):
     @app.post("/api/h3/enable")
     def enable():
         return launch()
+
+    @app.post("/api/h3/train")
+    def start_training(job: Training):
+        return launch(job)
 
     @app.post("/api/h3/start")
     def start(job: Job):
