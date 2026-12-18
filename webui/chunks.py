@@ -16,7 +16,7 @@ TTL = 30 * 60
 
 class Manifest(BaseModel):
     token: str = Field(min_length=32, max_length=32)
-    kind: Literal["image", "lora"]
+    kind: Literal["image", "lora", "gem_lora"]
     name: str
     size: int = Field(gt=0)
     project: str = "my_krea2_lora"

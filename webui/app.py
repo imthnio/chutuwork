@@ -1215,8 +1215,11 @@ def create_app(repo_root: Path) -> FastAPI:
         with state.files_lock:
             if image and state.busy():
                 raise HTTPException(409, "请等待训练或生成结束后再上传图片")
-            if not image and safe_child_path(state.custom_loras_dir, spec.name).exists():
-                raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
+            if not image:
+                lora_dir = (state.repo_root / "output_anima_loras") if spec.kind == "gem_lora" else state.custom_loras_dir
+                lora_dir.mkdir(parents=True, exist_ok=True)
+                if safe_child_path(lora_dir, spec.name).exists():
+                    raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
             item = state.parts.begin(spec)
             return {"received": item.received}
 
@@ -1250,14 +1253,16 @@ def create_app(repo_root: Path) -> FastAPI:
                 item.path.unlink()
                 item.receipt = {"saved": 1, "name": name}
             else:
-                target = safe_child_path(state.custom_loras_dir, spec.name)
+                lora_dir = (state.repo_root / "output_anima_loras") if spec.kind == "gem_lora" else state.custom_loras_dir
+                lora_dir.mkdir(parents=True, exist_ok=True)
+                target = safe_child_path(lora_dir, spec.name)
                 if not complete(item.path, 1024, target.name):
                     raise HTTPException(400, "请上传完整的 safetensors 权重文件")
                 with state.lock:
                     if target.exists():
                         raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
                     item.path.replace(target)
-                item.receipt = {"id": f"uploaded:{target.name}"}
+                item.receipt = {"name": target.name} if spec.kind == "gem_lora" else {"id": f"uploaded:{target.name}"}
             return item.receipt
 
     @app.delete("/api/uploads/{token}")

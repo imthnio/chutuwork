@@ -28,7 +28,7 @@ else:
 
 HERE = Path(__file__).resolve().parent
 VALID = re.compile(r"(?:[\w -]{1,60}--)?(?:verify-v1|studio-[a-f0-9]{16})_\d+_\.png")
-LORA = re.compile(r"[A-Za-z0-9_-]{1,48}-[a-f0-9]{12}\.safetensors")
+LORA = re.compile(r"[^\x00-\x1f/\\<>:\"|?*]{1,180}\.safetensors", re.IGNORECASE)
 SIZES = {"1024x1024", "896x1152", "1152x896", "832x1216", "1216x832"}
 
 
@@ -69,8 +69,15 @@ class Training(BaseModel):
 
 
 def checked(directory, pattern, name):
+    if (
+        not name
+        or name.startswith(".")
+        or Path(name).name != name
+        or not pattern.fullmatch(name)
+    ):
+        raise HTTPException(404, "文件不存在或已过期，请重新选择")
     path = directory / name
-    if not pattern.fullmatch(name) or path.is_symlink() or not path.is_file():
+    if path.is_symlink() or not path.is_file():
         raise HTTPException(404, "文件不存在或已过期，请重新选择")
     return path
 
@@ -137,7 +144,8 @@ def install(app, state):
         for path in folder.glob("*"):
             try:
                 if (
-                    pattern.fullmatch(path.name)
+                    not path.name.startswith(".")
+                    and pattern.fullmatch(path.name)
                     and not path.is_symlink()
                     and path.is_file()
                 ):

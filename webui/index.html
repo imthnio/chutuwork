@@ -1162,6 +1162,12 @@
           <label>我的 Anima LoRA<select id="gemLora"><option value="">不使用</option></select></label>
           <label>LoRA 强度<input id="gemWeight" type="number" min="0.05" max="1.5" step="0.05" value="0.8" required></label>
         </div>
+        <div class="line" style="margin-top:8px">
+          <input type="file" id="gemLoraFile" multiple accept=".safetensors" hidden>
+          <button type="button" class="btn btn-soft btn-sm" id="gemUploadLora"><svg><use href="#up"/></svg>上传 Anima LoRA</button>
+          <small>支持 .safetensors（最大 2 GB），与 Krea 2 的 LoRA 不通用</small>
+        </div>
+        <div id="gemLoraMsg" class="upload-hint" role="status"></div>
         <label for="gemSize">画幅</label>
         <select id="gemSize"><option value="1024x1024">方图 · 1024 × 1024</option><option value="896x1152">竖图 · 896 × 1152</option><option value="1152x896">横图 · 1152 × 896</option><option value="832x1216">长竖图 · 832 × 1216</option><option value="1216x832">宽横图 · 1216 × 832</option></select>
         <details><summary>高级设置</summary>

@@ -87,6 +87,33 @@
     }
     if(names.includes(prev))el("Lora").value=prev;
   }
+  el("UploadLora").onclick=()=>el("LoraFile").click();
+  el("LoraFile").onchange=async()=>{
+    const files=Array.from(el("LoraFile").files||[]);
+    el("LoraFile").value="";
+    const hint=el("LoraMsg");
+    let lastUploaded="";
+    for(const file of files){
+      if(!file.name.toLowerCase().endsWith(".safetensors")){hint.textContent="请上传 .safetensors 格式的 Anima LoRA 文件。";continue}
+      if(file.size>2*1024**3){hint.textContent="单个 LoRA 文件不能超过 2 GB。";continue}
+      const job=new Transfer("上传 · "+file.name,file.size);
+      try {
+        hint.textContent="正在上传 "+file.name+"…";
+        const data=await transferRequest(job,{files:[file],meta:{kind:"gem_lora"}});
+        lastUploaded=data.name||file.name;
+        job.finish("上传完成");
+      } catch(e){
+        job.fail(e.message);
+        hint.textContent="上传失败："+e.message;
+      }
+    }
+    if(lastUploaded){
+      modelsSig="";
+      await poll();
+      el("Lora").value=lastUploaded;
+      hint.textContent="已上传 Anima LoRA："+lastUploaded.replace(/\.safetensors$/i,"");
+    }
+  };
   const canvas=el("Canvas"),ctx=canvas.getContext("2d");
   function paint(){
     if(!reference)return;
