@@ -17,13 +17,13 @@
 # ==============================================================================
 set -euo pipefail
 
-SELF_REPO_URL="https://github.com/imthnio/krea2xunlian.git"
+SELF_REPO_URL="https://github.com/imthnio/chutuwork.git"
 BOOTSTRAP_DIR="${HOME}/krea2xunlian"
 
 # Single-file bootstrap runs before the repository has been cloned.
 if [[ -d /.mornai && -z "${HTTPS_PROXY:-}${https_proxy:-}${ALL_PROXY:-}${all_proxy:-}" && "${KREA2_MORNAI_PROXY:-auto}" != 0 ]]; then
   proxy=http://proxy.mornai.cn:7890
-  if curl -fsSL --proxy "$proxy" --connect-timeout 4 --max-time 8 -o /dev/null https://raw.githubusercontent.com/imthnio/krea2xunlian/main/README.md; then
+  if curl -fsSL --proxy "$proxy" --connect-timeout 4 --max-time 8 -o /dev/null https://raw.githubusercontent.com/imthnio/chutuwork/main/README.md; then
     export HTTPS_PROXY="$proxy"
     export NO_PROXY="${NO_PROXY:-${no_proxy:-}},localhost,127.0.0.1,.cn,mirrors.aliyun.com,hf-mirror.com,gh-proxy.com"
     echo "[晨涧云] 已验证学术加速，本次安装使用平台代理。"
@@ -50,7 +50,7 @@ _bootstrap_fetch_repo() {
     (
       if curl -4fsL --proto '=https' -o "$probes/$i" -w '%{time_total}' \
         --connect-timeout 3 --max-time 5 --max-filesize 524288 \
-        "${mirrors[i]}https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh" >"$probes/$i.time" &&
+        "${mirrors[i]}https://raw.githubusercontent.com/imthnio/chutuwork/main/install.sh" >"$probes/$i.time" &&
         grep -q '^SELF_REPO_URL=' "$probes/$i"; then
         printf '%s %s\n' "$(cat "$probes/$i.time")" "$i"
       else

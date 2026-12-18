@@ -68,7 +68,7 @@ async function upload(file,meta,offset,total) {
     }
     phase("训练机已收齐，正在校验并保存…");
     const result = (await retry(()=>send(base+"/finish","{}"))).response;
-    if (meta.kind==="lora" ? !result.id : meta.kind==="gem_lora" ? !result.name : !Number.isInteger(result.saved)) throw Error("未收到保存回执，请检查文件列表");
+    if (meta.kind==="lora" ? !result.id : ["gem_lora","h3_lora"].includes(meta.kind) ? !result.name : !Number.isInteger(result.saved)) throw Error("未收到保存回执，请检查文件列表");
     return result;
   } catch(error) {
     await fetch(base,{method:"DELETE",signal:AbortSignal.timeout(4000)}).catch(()=>{});

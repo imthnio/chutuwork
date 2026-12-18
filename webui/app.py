@@ -382,6 +382,8 @@ class AppState:
 
         self.lock = threading.RLock()
         self.closing = False
+        self.h3_proc = None
+        self.h3_status = {"state": "idle", "message": "等待生成视频"}
         self.gem_proc = None
         self.gem_status = {"state":"idle","message":"选择操作以开始"}
         self.files_lock = threading.Lock()
@@ -430,7 +432,7 @@ class AppState:
 
     def busy(self) -> bool:
         return self.closing or any(s["state"] in ("running", "stopping")
-                                   for s in (self.train_status, self.gen_status, self.gem_status))
+                                   for s in (self.train_status, self.gen_status, self.gem_status, self.h3_status))
 
     def runner(self, stage: str) -> list[str]:
         return [str(UI_DIR / "musubi_runner.py"), str(self.models_dir / "qwen3-vl-tokenizer"), stage]
@@ -451,7 +453,7 @@ class AppState:
             if self.closing or getattr(self, f"{kind}_status")["state"] != "running":
                 return None
             proc = subprocess.Popen(
-                cmd, cwd=str(self.musubi_dir), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                cmd, cwd=str(self.repo_root if kind in {"h3", "gem"} else self.musubi_dir), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace", env=env, start_new_session=True,
             )
             setattr(self, f"{kind}_proc", proc)
@@ -490,7 +492,7 @@ class AppState:
     def cleanup_all(self) -> None:
         with self.lock:
             self.closing = True
-            procs = [self.train_proc, self.gen_proc, self.download_proc, self.gem_proc]
+            procs = [self.train_proc, self.gen_proc, self.download_proc, self.gem_proc, self.h3_proc]
         for proc in procs:
             _terminate_proc(proc)
 
@@ -870,7 +872,7 @@ class UploadLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "POST":
             request = Request(scope)
-            limit = {"/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
+            limit = {"/api/h3/start": 12 * 1024**2, "/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
             maximum = limit.get(request.url.path, 2 * 1024**2)
             size = request.headers.get("content-length", "0")
             if "content-length" not in request.headers and "transfer-encoding" in request.headers and request.url.path != "/api/upload_lora":
@@ -919,10 +921,12 @@ def create_app(repo_root: Path) -> FastAPI:
 
     app.add_middleware(UploadLimit)
     if __package__:
-        from . import gem_backend
+        from . import gem_backend, h3_backend, uninstall
     else:
-        import gem_backend
+        import gem_backend, h3_backend, uninstall
     gem_backend.install(app, state)
+    h3_backend.install(app, state)
+    uninstall.install(app, state)
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
@@ -1204,6 +1208,10 @@ def create_app(repo_root: Path) -> FastAPI:
         occupied.add(candidate.casefold())
         return target.name
 
+    def upload_directory(kind):
+        return {"gem_lora": state.repo_root / "output_anima_loras",
+                "h3_lora": state.repo_root / "output_h3_loras"}.get(kind, state.custom_loras_dir)
+
     @app.post("/api/uploads/begin")
     def begin_upload(spec: Manifest):
         spec.name = safe_filename(spec.name, fallback="")
@@ -1216,7 +1224,7 @@ def create_app(repo_root: Path) -> FastAPI:
             if image and state.busy():
                 raise HTTPException(409, "请等待训练或生成结束后再上传图片")
             if not image:
-                lora_dir = (state.repo_root / "output_anima_loras") if spec.kind == "gem_lora" else state.custom_loras_dir
+                lora_dir = upload_directory(spec.kind)
                 lora_dir.mkdir(parents=True, exist_ok=True)
                 if safe_child_path(lora_dir, spec.name).exists():
                     raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
@@ -1253,7 +1261,7 @@ def create_app(repo_root: Path) -> FastAPI:
                 item.path.unlink()
                 item.receipt = {"saved": 1, "name": name}
             else:
-                lora_dir = (state.repo_root / "output_anima_loras") if spec.kind == "gem_lora" else state.custom_loras_dir
+                lora_dir = upload_directory(spec.kind)
                 lora_dir.mkdir(parents=True, exist_ok=True)
                 target = safe_child_path(lora_dir, spec.name)
                 if not complete(item.path, 1024, target.name):
@@ -1262,7 +1270,7 @@ def create_app(repo_root: Path) -> FastAPI:
                     if target.exists():
                         raise HTTPException(409, "已上传同名 LoRA，请换个名称再上传")
                     item.path.replace(target)
-                item.receipt = {"name": target.name} if spec.kind == "gem_lora" else {"id": f"uploaded:{target.name}"}
+                item.receipt = {"name": target.name} if spec.kind in {"gem_lora", "h3_lora"} else {"id": f"uploaded:{target.name}"}
             return item.receipt
 
     @app.delete("/api/uploads/{token}")

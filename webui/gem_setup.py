@@ -307,9 +307,9 @@ def probe(path, python):
         return False
 
 
-def engine(root):
+def engine(root, managed_only=False):
     progress("检查 ComfyUI 和 GPU")
-    for path in candidates(root):
+    for path in ([] if managed_only else candidates(root)):
         choices = [
             path / ".venv/bin/python",
             path / "venv/bin/python",
@@ -370,7 +370,7 @@ def engine(root):
         != REV
     ):
         raise RuntimeError("未能获取指定版本的 ComfyUI，请检查 GitHub 连接")
-    progress("为 Anima 安装独立依赖，首次需要几分钟")
+    progress("为 ComfyUI 安装独立依赖，首次需要几分钟")
     python = path / ".venv/bin/python"
     if not python.exists():
         subprocess.run(

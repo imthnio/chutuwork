@@ -1,0 +1,132 @@
+import base64
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from webui import h3_backend as h3
+from webui.app import AppState, create_app
+
+
+class H3Tests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.client = TestClient(create_app(self.root))
+        self.addCleanup(self.client.close)
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), "blue").save(buf, "PNG")
+        self.job = dict(prompt="转身", images=[base64.b64encode(buf.getvalue()).decode()])
+
+    def file(self, name):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"0123456789")
+        return path
+
+    def preview(self, model, **kwargs):
+        data = dict(model=model, **kwargs)
+        response = self.client.post("/api/uninstall/preview", json=data)
+        self.assertEqual(response.status_code, 200, response.text)
+        report = response.json()
+        return dict(data, token=report["token"], confirm="卸载"+report["name"])
+
+    def remove(self, data, code=200):
+        response = self.client.post("/api/uninstall/confirm", json=data)
+        self.assertEqual(response.status_code, code, response.text)
+
+    def test_new_install_is_opt_in(self):
+        with patch("webui.gem_setup.engine") as engine:
+            self.assertTrue(self.client.get("/api/h3/status").json()["disabled"])
+            self.assertFalse(self.client.get("/api/gem/status").json()["ready"])
+            self.assertEqual(self.client.post("/api/h3/start", json=self.job).status_code, 409)
+            self.assertFalse(any(m["present"] for m in self.client.get("/api/uninstall/models").json()))
+            engine.assert_not_called()
+        html = self.client.get("/").text
+        self.assertIn('type="number" id="h3Duration"', html)
+        self.assertIn('id="modelManager"', html.split('id="paneFiles"')[1])
+        self.assertNotIn('id="removeModelBtn"', html)
+        self.assertEqual(self.client.get("/h3.js").status_code, 200)
+
+    def test_references_and_duration(self):
+        self.assertEqual(h3.frame_count(5), 124)
+        self.assertEqual(h3.frame_count(8), 192)
+        for t in (4, 4.55, 6.1, 13, 15):
+            frames = h3.frame_count(t)
+            self.assertEqual(frames % 17, 5)
+            self.assertLessEqual(abs(frames / 24 - t), 8.5/24)
+        job = h3.Job(**dict(self.job, images=self.job["images"]*2))
+        self.assertIn("<Picture 1>、<Picture 2>", h3.prompt(job))
+        for params in ({"duration":3}, {"duration":16}, {"images":[]}, {"images":["x"]*4}):
+            self.assertEqual(self.client.post("/api/h3/start",json=dict(self.job, **params)).status_code,422)
+
+    @patch("webui.h3_backend.engine", return_value=("comfy","python"))
+    @patch("webui.h3_backend.models", return_value={k:k for k in h3.FILES})
+    @patch.object(AppState,"run_worker")
+    def test_isolation(self, worker, *_):
+        self.file("config/h3.enabled")
+        for change, code in [({"lora":"../x"},404), ({"images":["bad"]},422), ({"size":"10x10"},422), ({},200)]:
+            response = self.client.post("/api/h3/start", json=dict(self.job, **change))
+            self.assertEqual(response.status_code, code)
+        worker.assert_called_once()
+        self.assertTrue(self.client.get("/api/gem/status").json()["busy"])
+        self.assertEqual(self.client.post("/api/gem/install").status_code,409)
+        self.assertEqual(self.client.post("/api/uninstall/preview",json={"model":"gem"}).status_code,409)
+        self.assertEqual(self.client.post("/api/h3/stop").status_code,200)
+
+    def test_safari(self):
+        name = "h3-1234567890abcdef.mp4"
+        path = self.file("output_h3/"+name)
+        url = "/api/h3/video/"+name
+        for byte_range, data in [("0-1",b"01"),("5-",b"56789"),("-2",b"89")]:
+            result = self.client.get(url, headers={"Range":"bytes="+byte_range})
+            self.assertEqual(result.status_code,206)
+            self.assertEqual(result.content,data)
+        self.assertEqual(self.client.get(url, headers={"Range":"bytes=11-"}).status_code,416)
+        self.assertIn("attachment",self.client.get(url+"?download=true").headers["content-disposition"])
+        self.client.delete(url)
+        self.assertFalse(path.exists())
+
+    def test_uninstall_gem(self):
+        public = self.file("public/gem")
+        link = self.root / "sd-models/anima-gem/diffusion_models/Anima-Gem-2.9B-v1.safetensors"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(public)
+        local = self.file("sd-models/anima/"+link.name)
+        keep = self.file("output_anima_loras/mine.safetensors")
+        h3_flag = self.file("config/h3.enabled")
+        venv = self.file("extensions/gem-comfy/.venv/pyvenv.cfg")
+        data = self.preview("gem")
+        self.remove(dict(data, confirm="卸载Krea 2"),400)
+        self.remove(dict(data, runtime=True),409)
+        self.remove(dict(data, personal=True),409)
+        self.remove(data)
+        self.assertFalse(local.exists() or link.is_symlink())
+        self.assertTrue(all(x.exists() for x in (public,keep,h3_flag,venv)))
+
+    def test_delete_own_runtime_and_media(self):
+        video = self.file("output_h3/h3-1234567890abcdef.mp4")
+        record = self.file("config/h3.enabled")
+        venv = self.file("extensions/gem-comfy/.venv/pyvenv.cfg")
+        unrelated = self.file("outside/python")
+        (venv.parent/"python").symlink_to(unrelated)
+        self.remove(self.preview("h3", runtime=True, personal=True))
+        self.assertFalse(video.exists() or record.exists() or venv.parent.exists())
+        self.assertTrue(unrelated.exists())
+
+    def test_check_changed_files_and_symlink_parents(self):
+        w = self.file("sd-models/krea2/krea2_raw_bf16.safetensors")
+        data = self.preview("krea")
+        w.write_bytes(b"changed")
+        self.remove(data,409)
+        link = w.parent/"qwen3-vl-tokenizer"
+        link.symlink_to(self.root)
+        self.assertEqual(self.client.post("/api/uninstall/preview",json={"model":"krea"}).status_code,409)
+        link.unlink()
+        self.remove(self.preview("krea"))
+        self.assertFalse(w.exists())

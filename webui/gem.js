@@ -112,6 +112,7 @@
     } catch(e){el("Msg").textContent=e.message}
     finally{if(v===version) timer=setTimeout(poll,wait)}
   }
+  window.refreshGemStatus=()=>poll(true);
   let ready=false,training=false,uploading=false,modelsSig="",reference=null,crop=null,origin=null;
   try { training=sessionStorage.getItem("gem_mode")==="train"; } catch {}
   function display() {
@@ -383,9 +384,9 @@
       if(version!==filesVersion)return;
       if(row.mode==="install"&&row.state==="running"&&byId("installBanner").hidden){byId("installBanner").hidden=false;poll()}
       const loraItems=row.lora_items||[];
-      byId("gemPictures").hidden=!row.ready;
+      byId("gemPictures").hidden=!row.ready&&!row.count;
       gemFileCount=(row.count||0)+loraItems.length;updateFileCount();
-      if(!row.ready)return;
+
       const lSec=byId("gemLorasSection"),lList=byId("gemLoraList");
       if(lSec&&lList){
         lSec.hidden=!loraItems.length;

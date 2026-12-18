@@ -1,0 +1,318 @@
+"""Local MiniMax H3 Ref2VA jobs, isolated from the web interpreter."""
+import base64
+import hashlib
+import urllib.request
+import io
+import json
+import math
+import os
+import re
+import secrets
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+from fastapi import HTTPException, Request, Response
+from fastapi.responses import FileResponse, StreamingResponse
+from PIL import Image, ImageOps
+from pydantic import BaseModel, Field
+
+if __package__:
+    from . import gem_setup
+    from .gem_backend import checked, LORA
+else:
+    import gem_setup
+    from gem_backend import checked, LORA
+
+HERE = Path(__file__).resolve().parent
+VIDEO = re.compile(r"h3-[0-9a-f]{16}\.mp4")
+FILES = {
+    "dit": ("diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", 20970379616),
+    "clip": ("text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", 27141342152),
+    "video": ("vae/minimax_h3_video_vae_fp16.safetensors", 5207808496),
+    "audio": ("vae/minimax_h3_audio_vae_fp32.safetensors", 605254808),
+}
+SIZES = {"640x352", "352x640", "512x512", "832x480", "480x832", "1344x768", "768x1344"}
+
+
+class Job(BaseModel):
+    images: list[str] = Field(..., min_items=1, max_items=3)
+    prompt: str = Field(..., min_length=1, max_length=3000)
+    size: str = "640x352"
+    duration: float = Field(5, ge=4, le=15, allow_inf_nan=False)
+    steps: int = Field(20, ge=12, le=35)
+    seed: int = Field(-1, ge=-1, le=4294967295)
+    anime: bool = True
+    audio: bool = True
+    lora: str = ""
+    weight: float = Field(0.8, ge=0.05, le=1.5, allow_inf_nan=False)
+
+
+def frame_count(seconds):
+    # H3 accepts 17k+5 frames at 24 fps. Match the UI, including halfway ties.
+    return 5 + 17 * math.floor((seconds * 24 - 5) / 17 + 0.5)
+
+
+def models(root):
+    paths = {}
+    folders = [root / "sd-models/minimax-h3", Path("/.autodl/Comfy-Org/MiniMax-H3"),
+               Path("/.autodl-model/data/Comfy-Org/MiniMax-H3")]
+    if os.getenv("H3_MODEL_DIR"):
+        folders.insert(0, Path(os.environ["H3_MODEL_DIR"]))
+    for key, (name, size) in FILES.items():
+        for folder in folders:
+            path = folder / name
+            if path.is_file() and path.stat().st_size == size:
+                paths[key] = str(path)
+                break
+    return paths
+
+
+def decoder(root):
+    return root / "sd-models/minimax-h3/taeh3.safetensors"
+
+
+def prepare_preview(root):
+    path = decoder(root)
+    expected = "4fd022bfcab08772fe0536b17ea1a3bbb5625be11e397868d1c5d891863d4c13"
+    if path.exists() or path.is_symlink():
+        return
+    print("H3:85:安装轻量预览解码器（约 22 MB）")
+    url = ("https://raw.githubusercontent.com/madebyollin/taehv/"
+           "9055eee0391548d1787938d040a161cbe396bf98/safetensors/taeh3.safetensors")
+    for prefix in ("", "https://gh-proxy.com/"):
+        try:
+            with urllib.request.urlopen(prefix + url, timeout=15) as response:
+                data = response.read(22709753)
+            if hashlib.sha256(data).hexdigest() != expected:
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as target:
+                target.write(data)
+            return
+        except OSError:
+            continue
+    print("Tiny decoder unavailable, using latent RGB previews")
+
+
+def engine(root):
+    path = root / "extensions/gem-comfy"
+    choices = [(path, path / ".venv/bin/python")]
+    info = gem_setup.configured(root)
+    if info:
+        choices.append((Path(info["comfy"]), Path(info["python"])))
+    for path, python in choices:
+        if python.is_file() and (path / "comfy_extras/nodes_minimax_h3.py").is_file():
+            return str(path), str(python)
+    return None
+
+
+def prompt(job):
+    tags = "、".join(f"<Picture {i+1}>" for i in range(len(job.images)))
+    style = "日式二维手绘动画，细腻线稿、赛璐璐上色，动作连贯自然。" if job.anime else ""
+    return (style + f"以 {tags} 为同一角色的人物设定，保持脸型、发型、服饰和配色一致。"
+            "画面中只出现一个该角色，不展示设定图或分屏。" + job.prompt.strip())
+
+
+def reference(data):
+    try:
+        raw = base64.b64decode(data, validate=True)
+        with Image.open(io.BytesIO(raw)) as im:
+            if (im.format not in {"JPEG", "PNG", "WEBP"} or min(im.size) < 32
+                    or max(im.size) > 4096 or im.width * im.height > 8000000):
+                raise ValueError()
+            rgb = ImageOps.exif_transpose(im).convert("RGB")
+            rgb.thumbnail((1800, 1800))
+            return rgb
+    except (ValueError, OSError, Image.DecompressionBombError):
+        raise HTTPException(422, "请上传有效的 JPG、PNG 或 WebP 人设图")
+
+
+def install(app, state):
+    root = state.repo_root
+    output = root / "output_h3"
+    loras = root / "output_h3_loras"
+    enabled = root / "config/h3.enabled"
+
+    latest = {}
+
+    @app.get("/api/h3/preview/{key}")
+    def preview(key: str):
+        with state.lock:
+            if key != state.h3_status.get("preview") or not latest:
+                raise HTTPException(404, "预览已更新")
+            return Response(latest["content"], media_type="image/webp", headers={"Cache-Control": "no-store"})
+
+    @app.get("/h3.js")
+    def script():
+        return FileResponse(HERE / "h3.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/h3/status")
+    def status():
+        with state.lock:
+            data = dict(state.h3_status, busy=state.busy() or state.download_status["state"] == "running")
+        found = models(root)
+        missing = [v[0] for k, v in FILES.items() if k not in found]
+        videos = sorted(((p.stat().st_mtime_ns, p.name) for p in output.glob("h3-*.mp4")
+                         if VIDEO.fullmatch(p.name) and not p.is_symlink() and p.is_file()), reverse=True)
+        names = sorted(p.name for p in loras.glob("*.safetensors") if LORA.fullmatch(p.name)
+                       and p.is_file() and not p.is_symlink() and not p.name.startswith("."))
+        return dict(data, missing=missing, disabled=not enabled.is_file(), engine=bool(engine(root)),
+                    videos=[name for _, name in videos], loras=names)
+
+    @app.get("/api/h3/video/{name}")
+    def video(request: Request, name: str, download: bool = False):
+        path = checked(output, VIDEO, name)
+        header = request.headers.get("range")
+        if not header:
+            return FileResponse(path, media_type="video/mp4", headers={"Accept-Ranges": "bytes"},
+                                filename=name if download else None)
+        # Starlette 0.26 does not implement byte ranges. Safari probes bytes 0-1.
+        size = path.stat().st_size
+        match = re.fullmatch(r"bytes=([0-9]{0,18})-([0-9]{0,18})", header)
+        if not match or not any(match.groups()):
+            raise HTTPException(416, headers={"Content-Range": f"bytes */{size}"})
+        first, last = match.groups()
+        start = int(first) if first else max(0, size-int(last))
+        end = min(size-1, int(last)) if first and last else size-1
+        if start > end:
+            raise HTTPException(416, headers={"Content-Range": f"bytes */{size}"})
+
+        def chunks():
+            with path.open("rb") as stream:
+                stream.seek(start)
+                left = end-start+1
+                while left:
+                    data = stream.read(min(left, 256*1024))
+                    if not data:
+                        break
+                    yield data
+                    left -= len(data)
+
+        headers = {"Accept-Ranges": "bytes", "Content-Length": str(end-start+1),
+                   "Content-Range": f"bytes {start}-{end}/{size}"}
+        if download:
+            headers["Content-Disposition"] = f'attachment; filename="{name}"'
+        return StreamingResponse(chunks(), status_code=206, media_type="video/mp4", headers=headers)
+
+    @app.delete("/api/h3/video/{name}")
+    @state.idle_files
+    def delete(name: str):
+        checked(output, VIDEO, name).unlink()
+        return {"ok": True}
+
+    @app.post("/api/h3/stop")
+    def stop():
+        return state.stop("h3")
+
+    def launch(job=None):
+        setup = job is None
+        with state.files_lock, state.lock:
+            if state.busy() or state.download_status["state"] == "running":
+                raise HTTPException(409, "已有任务运行中，请稍后再试")
+            paths = models(root)
+            if len(paths) != len(FILES):
+                raise HTTPException(409, "缺少 H3 权重，请检查公盘或 H3_MODEL_DIR")
+            runtime = engine(root)
+            if not setup:
+                if not runtime or not enabled.is_file():
+                    raise HTTPException(409, "请先启用 H3")
+                if not job.prompt.strip() or job.size not in SIZES:
+                    raise HTTPException(422, "请填写动作描述并选择画幅")
+                if job.lora:
+                    job.lora = str(checked(loras, LORA, job.lora))
+                if job.seed < 0:
+                    job.seed = secrets.randbits(32)
+                images = [reference(x) for x in job.images]
+                output.mkdir(exist_ok=True)
+            latest.clear()
+            current = state.h3_status = dict(state="running", message="正在准备", progress=0,
+                                             seed=None if setup else job.seed)
+            state.h3_proc = None
+
+        def worker():
+            error = "生成失败，请查看工作台日志" if not setup else "安装失败，请检查 ComfyUI 环境与网络"
+            try:
+                with tempfile.TemporaryDirectory(dir=root / "config") as tmp:
+                    if setup:
+                        cmd = [sys.executable, "-u", str(HERE / "h3_backend.py"), str(root)]
+                    else:
+                        refs = []
+                        for i, image in enumerate(images):
+                            path = Path(tmp) / f"{i}.png"
+                            image.save(path)
+                            refs.append(str(path))
+                        dest = output / ("h3-" + secrets.token_hex(8) + ".mp4")
+                        temp = Path(tmp) / "render.mp4"
+                        params = job.dict(exclude={"images", "prompt"})
+                        params.update(comfy=runtime[0], images=refs, models=paths, frames=frame_count(job.duration),
+                                      text=prompt(job), output=str(temp),
+                                      decoder=str(decoder(root)), preview=str(Path(tmp) / "preview.webp"))
+                        config = Path(tmp) / "job.json"
+                        config.write_text(json.dumps(params))
+                        cmd = [runtime[1], "-u", str(HERE / "h3_worker.py"), str(config)]
+                    proc = state.launch("h3", cmd, dict(os.environ, OMP_NUM_THREADS="4"))
+                    if proc is None:
+                        return
+                    with proc:
+                        for line in proc.stdout:
+                            with state.lock:
+                                if current["state"] != "running":
+                                    continue
+                                if line.startswith("PREVIEW:"):
+                                    latest["content"] = (Path(tmp) / "preview.webp").read_bytes()
+                                    current.update(preview=secrets.token_hex(8), step=int(line.split(":")[1]))
+                                elif "H3:" in line:
+                                    line = line[line.index("H3:"):]
+                                    _, pct, msg = line.strip().split(":", 2)
+                                    current.update(progress=int(pct), message=msg)
+                                elif line.startswith("GEM:"):
+                                    current.update(message=line[4:].strip())
+                                elif line.startswith("FAIL:"):
+                                    error = line[5:].strip()
+                                elif "out of memory" in line.lower():
+                                    error = "显存不足，请缩小画幅、缩短时长或减少参考图"
+                                elif line.strip():
+                                    print("[H3]", line.strip()[:500], file=sys.stderr, flush=True)
+                    with state.lock:
+                        if current["state"] != "running":
+                            return
+                        if proc.returncode:
+                            raise RuntimeError(f"H3 exit {proc.returncode}")
+                        if setup:
+                            if not engine(root):
+                                raise RuntimeError("H3 nodes unavailable")
+                            if not enabled.exists():
+                                enabled.touch(exist_ok=False)
+                        else:
+                            temp.replace(dest)
+                        current.update(state="done", progress=100, message="已启用 H3" if setup else "视频已生成")
+            except Exception:
+                traceback.print_exc()
+                with state.lock:
+                    if current["state"] == "running":
+                        current.update(state="error", message=error)
+            finally:
+                with state.lock:
+                    if state.h3_status is current:
+                        current.pop("preview", None)
+                        latest.clear()
+
+        state.run_worker("h3", worker)
+        return {"ok": True}
+
+    @app.post("/api/h3/enable")
+    def enable():
+        return launch()
+
+    @app.post("/api/h3/start")
+    def start(job: Job):
+        return launch(job)
+
+
+if __name__ == "__main__":
+    root = Path(sys.argv[1])
+    if not engine(root):
+        gem_setup.engine(root, managed_only=True)
+    prepare_preview(root)

@@ -7,7 +7,7 @@
 1. 新建带 **WebUI-6008** 按钮的应用实例，例如「ComfyUI 纯净版」。在该实例的 **JupyterLab → 终端** 运行一次下面的命令。
 
    ```bash
-   curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
+   curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/chutuwork/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
    ```
 
 2. 等到终端显示 **出图工作台已就绪**，回到 **应用实例 → WebUI-6008**。可以关闭终端，6006 仍给 ComfyUI 使用。
@@ -23,6 +23,30 @@
 
 使用 `--with-models` 可在发现公盘后自动补齐 Krea 2 缺失的训练权重。无公盘时约需 36 GB 模型空间，另留环境和成品空间。默认不自动下载大模型。安装 Anima-Gem 时，顶部进度条显示当前文件的下载量、速度和预计剩余时间，校验和环境准备另计。
 
+## 用人物设定图生成日漫视频
+
+新实例运行安装脚本后，Anima-Gem 和 MINIMAX-H3 均为可选功能。点击「安装 Anima-Gem」才会准备 Anima 权重。H3 可以单独启用，两者可共用工作台的 ComfyUI 内核，无需启动镜像的 6006 服务。
+
+1. 选择顶部「MINIMAX-H3」。首次使用时检查公盘，按页面提示启用或安装内核。请先阅读 [H3 模型许可](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。
+2. 上传同一角色的 1–3 张清晰设定图，或从工作台选图。正脸、侧脸和全身的服饰与配色应一致。已有 Anima 或 Krea LoRA 时，先用原模型出图。H3 可另选兼容 Ref2VA 的模型侧 LoRA，文件限 2 GB，不提供 H3 训练。
+3. 描写场景、动作、运镜、对白与声音。系统按顺序加入 `<Picture 1>` 等引用。日漫风格可取消。首次建议横屏预览、5 秒、20 步。时长可输入 4–15 秒的小数，按每秒 24 帧、总帧数 17k+5 取最近值。高分辨率、长片、多图会增加显存占用和耗时。
+4. 生成后在当前页预览，或在「文件管理」下载 MP4。视频保存在工作台运行目录的 `output_h3/`，LoRA 在 `output_h3_loras/`。参考图仅在任务期间暂存。参考生成可能改变细节，建议先做短片核对。
+
+采用 [MiniMax H3 Ref2VA](https://github.com/MiniMax-AI/MiniMax-H3) 与 [ComfyUI R2V 工作流](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_r2v.json) 的基础采样配置。优先从 `H3_MODEL_DIR`、`sd-models/minimax-h3/` 和 AutoDL 公盘 `/.autodl/Comfy-Org/MiniMax-H3/` 读取以下 [Comfy-Org 权重](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main)，合计约 50.2 GiB。不会自动下载这些权重。没有公盘时需自行准备文件，启动前设置模型根目录。
+
+```text
+diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors
+text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors
+vae/minimax_h3_video_vae_fp16.safetensors
+vae/minimax_h3_audio_vae_fp32.safetensors
+```
+
+## 卸载模型与节省空间
+
+在「文件管理 → 模型管理」选择对应模型，核对清单和预计释放空间，输入界面显示的完整确认词。默认保留个人 LoRA、训练资料和成品。勾选额外清理选项前先下载备份，删除无法撤销。任务或上传进行中会禁止卸载。
+
+公盘和外部模型库不会被删除。共享硬链接不会计入预计释放量。Anima-Gem 和 H3 都不再使用时可一并移除工作台独立 ComfyUI 的 Python 环境。Krea 2 的 Musubi 环境可选移除，移除后需重新运行安装脚本。保留环境时，可直接在「运行环境」重新检查或下载 Krea 2 模型。
+
 ## 实例怎么选
 
 - 建议使用 Ubuntu 22.04 或 24.04、NVIDIA 驱动 570 或更高，以及支持 CUDA 12.8 的 GPU。安装脚本使用 Python 3.11，分别为网页和训练器安装 PyTorch 2.8.0 和 2.11.0。
@@ -34,7 +58,7 @@
 在实例的终端执行。使用有权限管理实例的账号，先确认代码来源可信。已按上方步骤安装的 AutoDL.Art 实例无需重复执行。
 
 ```bash
-curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
+curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/chutuwork/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
 ```
 
 如果实例无法直连 GitHub，可以在能连接 GitHub 的电脑上下载仓库后上传到实例，再在仓库内执行以下命令。脚本会探测 GitHub、PyPI、PyTorch 和模型下载源，必要时使用第三方镜像。使用镜像前请确认自己信任相应服务。
@@ -46,7 +70,7 @@ bash install.sh --no-self-update --start
 也可直接使用镜像下载引导脚本。
 
 ```bash
-curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
+curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/chutuwork/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
 ```
 
 已安装的实例在仓库内执行 `bash ~/krea2xunlian/install.sh --start` 即可更新。已有环境通过检查时只同步程序文件，旧版音频包与 PyTorch 不匹配时单独修正。存在本地修改、分支不同或无法快进合并时不会强制覆盖。更新后以「运行环境 → 模型检查与下载」中的提交号为准。

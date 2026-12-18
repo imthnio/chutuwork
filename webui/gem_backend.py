@@ -96,9 +96,8 @@ def install(app, state):
 
     def output():
         info = configured(root)
-        if not info:
-            raise HTTPException(409, "请先安装 Anima-Gem")
-        return Path(info["comfy"]) / "output/Anima-Gem"
+        comfy = Path(info["comfy"]) if info else root / "extensions/gem-comfy"
+        return comfy / "output/Anima-Gem"
 
     @app.get("/api/gem/image/{name}")
     def image(name: str, start: int | None = None, version: str = ""):
@@ -196,10 +195,10 @@ def install(app, state):
             data = dict(state.gem_status)
             data["busy"] = state.busy()
         data["ready"] = bool(configured(root))
-        items = files(output(), VALID) if data["ready"] else []
+        items = files(output(), VALID)
         data["images"] = items if all_images else items[:1]
         data["count"] = len(items)
-        lora_meta = lora_details() if data["ready"] else []
+        lora_meta = lora_details()
         data["loras"] = [x["name"] for x in lora_meta]
         data["lora_items"] = lora_meta
         return data

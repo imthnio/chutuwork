@@ -1,0 +1,164 @@
+"""MiniMax H3 Ref2VA. Runs only in the isolated ComfyUI interpreter."""
+
+import gc
+import json
+import os
+import sys
+from pathlib import Path
+
+
+def report(percent, message):
+    print(f"H3:{percent}:{message}", flush=True)
+
+
+def previewer(job):
+    """Decode sparse time positions of the current denoised prediction."""
+    import torch
+    from PIL import Image
+    from comfy.latent_formats import MiniMaxH3Video
+    from comfy.taesd.taehv import TAEHV
+    from safetensors.torch import load_file
+
+    tiny = None
+    if Path(job["decoder"]).is_file():
+        try:
+            tiny = TAEHV(24, parallel=True)
+            tiny.load_state_dict(load_file(job["decoder"]))
+            tiny = tiny.eval().half().cuda()
+        except Exception as exc:
+            print("H3 preview fallback:", exc)
+            tiny = None
+
+    def write(x0, index):
+        nonlocal tiny
+        video = x0.unbind()[0] if x0.is_nested else x0
+        # The first token in each 5-token group is an independently decodable frame.
+        slots = list(range(0, video.shape[2], 5))
+        if len(slots) > 12:
+            slots = [slots[round(i*(len(slots)-1)/11)] for i in range(12)]
+        z = video[0, :, slots].movedim(1, 0).contiguous()
+        if tiny is not None:
+            try:
+                raw = torch.cat([tiny.decode(part.half().unsqueeze(2))[:, :, 0]
+                                 for part in z.split(2)]).movedim(1, -1)
+            except RuntimeError as exc:
+                print("H3 preview fallback:", exc)
+                tiny = None
+        if tiny is None:
+            rgb = torch.tensor(MiniMaxH3Video.latent_rgb_factors)
+            raw = (z.float().cpu().movedim(1, -1) @ rgb + 1) / 2
+        frames = []
+        for arr in raw.clamp(0, 1).mul(255).byte().cpu().numpy():
+            im = Image.fromarray(arr)
+            scale = min(448/im.width, 360/im.height)
+            frames.append(im.resize((round(im.width*scale), round(im.height*scale)), Image.Resampling.BILINEAR))
+        frames[0].save(job["preview"], "WEBP", save_all=True, append_images=frames[1:],
+                       quality=78, method=1, duration=220, loop=0)
+        print(f"PREVIEW:{index}", flush=True)
+
+    return write
+
+
+def render(job):
+    os.chdir(job["comfy"])
+    sys.path.insert(0, os.getcwd())
+    import comfy.options
+    comfy.options.enable_args_parsing()
+    import nodes
+    import av
+    import comfy.model_management as mm
+    import comfy.sd
+    import comfy.utils
+    import numpy as np
+    import torch
+    from PIL import Image, ImageOps
+    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
+    from comfy_extras.nodes_custom_sampler import (
+        BasicScheduler, BasicGuider, RandomNoise, KSamplerSelect,
+    )
+    from comfy_extras.nodes_audio import VAEDecodeAudio
+    from comfy_extras.nodes_video import CreateVideo
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA unavailable")
+    paths = job["models"]
+
+    def vae(name):
+        weights = comfy.utils.load_torch_file(paths[name], safe_load=True)
+        result = comfy.sd.VAE(sd=weights)
+        result.throw_exception_if_invalid()
+        return result
+
+    def release():
+        mm.unload_all_models()
+        gc.collect()
+        mm.soft_empty_cache()
+
+    def step(index, x0, x, total):
+        nonlocal preview
+        value = index + 1
+        report(20 + int(68 * value / total), f"生成画面与声音 · {value} / {total} 步")
+        if preview is not None:
+            try:
+                preview(x0, value)
+            except Exception as exc:
+                print("Preview disabled:", exc)
+                preview = None
+
+    with torch.inference_mode():
+        report(3, "加载视频 VAE 和参考图")
+        video_vae = vae("video")
+        refs = {}
+        for i, path in enumerate(job["images"]):
+            with Image.open(path) as im:
+                rgb = ImageOps.exif_transpose(im).convert("RGB")
+                refs[f"ref_image_{i}"] = torch.from_numpy(np.array(rgb)).float()[None] / 255
+        report(6, "加载 Qwen3-VL，理解人设与分镜")
+        clip = comfy.sd.load_clip(ckpt_paths=[paths["clip"]], clip_type=comfy.sd.CLIPType.MINIMAX)
+        w, h = map(int, job["size"].split("x"))
+        pos, latent = MiniMaxH3ReferenceToVideo.execute(
+            clip, job["text"], w, h, job["frames"], vae=video_vae, ref_images=refs
+        )
+        del clip, refs
+        release()
+        report(15, "加载 MiniMax H3 Ref2VA")
+        model = comfy.sd.load_diffusion_model(paths["dit"])
+        if job.get("lora"):
+            report(18, "应用 H3 LoRA")
+            weights = comfy.utils.load_torch_file(job["lora"], safe_load=True)
+            model, _ = comfy.sd.load_lora_for_models(model, None, weights, job["weight"], 0)
+            if not model.patches:
+                print("FAIL:没有匹配的层，请使用 H3 Ref2VA 兼容的 LoRA")
+                raise ValueError("Incompatible LoRA")
+            del weights
+        report(20, "开始采样")
+        preview = previewer(job)
+        noise = RandomNoise.execute(job["seed"])[0]
+        guider = BasicGuider.execute(model, pos)[0]
+        sampler = KSamplerSelect.execute("res_multistep")[0]
+        sigmas = BasicScheduler.execute(model, "simple", job["steps"], 1.0)[0]
+        samples = {"samples": guider.sample(
+            noise.generate_noise(latent), latent["samples"], sampler, sigmas,
+            callback=step, disable_pbar=True, seed=job["seed"],
+        ).to(mm.intermediate_device())}
+        del model, pos, latent, guider, preview
+        release()
+        report(90, "解码动画帧")
+        frames = nodes.VAEDecode().decode(video_vae, samples)[0]
+        del video_vae
+        release()
+        report(96, "合成 MP4")
+        audio = VAEDecodeAudio.execute(vae("audio"), samples)[0] if job["audio"] else None
+        movie = CreateVideo.execute(frames, 24, audio, bit_depth=8, chroma_subsampling="420")[0]
+        movie.save_to(job["output"])
+        with av.open(job["output"]) as container:
+            video = container.streams.video[0]
+            if (video.width, video.height, video.frames) != (w, h, job["frames"]):
+                raise RuntimeError("Unexpected video dimensions or duration")
+            if job["audio"] and not container.streams.audio:
+                raise RuntimeError("Missing audio")
+
+
+if __name__ == "__main__":
+    job_path = sys.argv.pop()
+    render(json.loads(Path(job_path).read_text()))

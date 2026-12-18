@@ -641,6 +641,34 @@
       .workspace>.column>section,.workspace>section,#environmentSlot {animation:slide-in .38s var(--spring) backwards}
       @keyframes slide-in {from {opacity:0;transform:translate(var(--from,0),10px) scale(.988)}}
     }
+      .heading {flex-wrap:wrap}
+    #paneH3 .workspace {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+    #paneH3 .pair,#paneH3 .chk-label,#paneH3 details,#h3Progress,#h3Drop {margin-top:14px}
+    #paneH3 .line {justify-content:space-between}
+    #h3Prompt {min-height:145px;margin-top:6px}
+    #h3Drop {width:100%;display:grid;place-items:center;gap:7px;border:1px dashed #7ab4ff;padding:22px;border-radius:14px;background:#eff7ff;color:#174eaf;font-weight:650}
+    #h3Drop:hover {background:#e2f0ff}
+    #h3Drop svg {width:26px;height:26px}
+    #h3Refs,#h3Picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    #h3Refs img,#h3Picker img {width:100%;height:145px;object-fit:contain;background:#eef5ff;border-radius:10px}
+    #h3Refs button,#h3Picker button {width:100%;min-width:0;font-size:13px;color:#234877}
+    #h3Picker button:hover img {outline:2px solid #3475ff}
+    #h3Live {margin-top:16px}
+    #h3Loop {display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#081530;border-radius:12px;margin:8px 0}
+    #h3Video {width:100%;max-height:58vh;background:#081530;border-radius:12px}
+    #h3Files video {max-width:100%;width:240px;max-height:210px;border-radius:9px}
+    #h3State,#h3Files .line {overflow-wrap:anywhere;flex-wrap:wrap}
+    #h3Choose {width:min(800px,94vw)}
+    #modelManager {grid-column:1/-1}
+    #modelCards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+    #modelCards .out-row {flex-wrap:wrap;background:#f2f7ff;border:1px solid #d5e6ff;border-radius:13px;padding:14px;margin:0}
+    #modelCards small {display:block;margin-top:3px}
+    @media(max-width:1050px){#modelCards{grid-template-columns:1fr}}
+    #removeModel .chk-label {margin:14px 0}
+    #removeModel .out-row {flex-wrap:wrap}
+    #removeModel .line {justify-content:end;margin-top:18px}
+    @media(max-width:850px){#paneH3 .workspace{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:600px){header nav button{flex:auto;font-size:12px}header nav button svg{display:none}#h3Files .out-row{flex-wrap:wrap}}
   </style>
 </head>
 <body>
@@ -674,6 +702,7 @@
     <i id="tabTrack"></i>
     <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true"><svg><use href="#layers"/></svg>Krea 2</button>
     <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false"><svg><use href="#photo"/></svg>Anima-Gem</button>
+    <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false"><svg><use href="#play"/></svg>MINIMAX-H3</button>
     <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false"><svg><use href="#folder"/></svg>文件管理 <small id="filesCountBadge">0</small></button>
   </nav>
   <div class="tools">
@@ -726,10 +755,6 @@
         </div>
       </div>
       <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
-    </div>
-    <div class="tools" id="trainTools">
-      <button class="btn" onclick="openHistoryModal()"><svg><use href="#history"/></svg>训练历史</button>
-      <button class="btn" onclick="openPresetModal()"><svg><use href="#folder"/></svg>参数方案</button>
     </div>
     <button class="btn" id="envBtn" hidden onclick="openEnvironment()"><svg><use href="#cpu"/></svg>运行环境</button>
   </div>
@@ -1417,7 +1442,71 @@
       </form>
     </div>
   </div>
+  <div id="paneH3" role="tabpanel" aria-labelledby="tabBtnH3" hidden>
+    <div class="workspace">
+      <div class="column">
+        <section>
+          <div class="card-title"><h2><svg><use href="#photo"/></svg>人物设定图</h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
+          <p>上传同一角色的 1–3 张图。先放清晰正面图，再补侧面或全身图。三视图也可整张上传。</p>
+          <div id="h3Refs"></div>
+          <input type="file" id="h3Input" accept="image/png,image/jpeg,image/webp" multiple hidden>
+          <button id="h3Drop"><svg><use href="#up"/></svg>点击上传或拖入人设图<small>PNG · JPG · WebP</small></button>
+        </section>
+        <section>
+          <div class="card-title"><h2><svg><use href="#layers"/></svg>H3 LoRA</h2><span class="badge">可选</span></div>
+          <p>有设定图就能生成。已有 Anima 或 Krea LoRA 时，先用原模型生成角色图，再从工作台选图。</p>
+          <details><summary>使用 H3 Ref2VA 专用 LoRA</summary>
+            <div class="pair"><label>模型<select id="h3Lora"><option value="">不使用</option></select></label>
+              <label>强度<input id="h3Weight" type="number" step="0.05" min="0.05" max="1.5" value="0.8"></label></div>
+            <label>上传 .safetensors，最大 2 GB<input type="file" id="h3Upload" accept=".safetensors"></label>
+          </details>
+        </section>
+        <section id="h3Result" hidden>
+          <div class="card-title"><h2><svg><use href="#play"/></svg>视频预览</h2><a class="btn btn-soft btn-sm" id="h3Download" download>下载 MP4</a></div>
+          <video id="h3Video" controls playsinline preload="metadata"></video>
+          <small>全部视频可在文件管理中查看。</small>
+        </section>
+      </div>
+      <section>
+        <form id="h3Form">
+          <div class="card-title"><h2><svg><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
+          <div class="line"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
+          <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="描写人物做什么、镜头如何移动、能听到什么。可直接用中文，系统会自动关联每张设定图。"></textarea>
+          <label class="chk-label"><input type="checkbox" checked id="h3Anime">日漫风格 · 细线稿与赛璐璐上色</label>
+          <div class="pair">
+            <label>画幅<select id="h3Size">
+              <option value="640x352">横屏预览 · 640×352</option><option value="352x640">竖屏预览 · 352×640</option>
+              <option value="512x512">方形 · 512×512</option><option value="832x480">横屏 · 832×480</option><option value="480x832">竖屏 · 480×832</option>
+              <option value="1344x768">高清横屏 · 1344×768</option><option value="768x1344">高清竖屏 · 768×1344</option>
+            </select></label>
+            <label>时长（秒）<input type="number" id="h3Duration" min="4" max="15" step="any" value="5" required aria-describedby="h3Timing"></label>
+          </div>
+          <p id="h3Timing" aria-live="polite"></p>
+          <label class="chk-label"><input type="checkbox" checked id="h3Audio">保留模型生成的声音</label>
+          <details><summary>高级设置</summary>
+            <div class="pair"><label>采样步数<input id="h3Steps" type="number" min="12" max="35" value="20" required></label>
+              <label>随机种子<input id="h3Seed" type="number" min="0" max="4294967295" placeholder="留空随机"></label></div>
+            <p>建议先用 20 步预览。高清或长视频会增加耗时和显存占用。</p>
+          </details>
+          <button class="btn btn-primary btn-lg" id="h3Start" disabled><svg><use href="#play"/></svg>生成视频</button>
+        </form>
+        <button class="btn btn-primary btn-lg" id="h3Enable" hidden>启用 MINIMAX-H3</button>
+        <div id="h3Live" hidden>
+          <div class="line"><b>实时预览</b><small id="h3Step"></small></div>
+          <img id="h3Loop" alt="当前采样步骤的动画预览">
+          <small>每步更新一次，循环展示部分画面。早期可能模糊，停止后可保留输入重新生成。</small>
+        </div>
+        <div class="line"><p id="h3State" role="status">正在检查 H3 模型…</p><button id="h3Stop" class="btn btn-danger btn-sm" hidden>停止任务</button></div>
+        <progress id="h3Progress" max="100" hidden aria-label="生成视频进度"></progress>
+        <small>在当前实例生成 · <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE" target="_blank" rel="noopener">模型许可</a></small>
+      </section>
+    </div>
+  </div>
   <div id="paneFiles" class="workspace" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
+    <section id="modelManager">
+      <div class="card-title"><h2><svg><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
+      <div id="modelCards"></div>
+    </section>
     <div class="column">
       <section>
         <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
@@ -1440,6 +1529,10 @@
       </section>
     </div>
     <div class="column">
+  <section id="h3Files">
+    <div class="card-title"><h2><svg><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
+    <div id="h3History"></div>
+  </section>
     <section id="kreaPictures">
       <div class="card-title"><h2><svg><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
       <p>点击查看原图。删除前请下载需要保留的作品。</p>
@@ -1453,6 +1546,16 @@
     </div>
   </div>
 </main>
+<dialog id="h3Choose"><h2>选择工作台图片</h2><p>可多次选取同一人物的不同视角。</p><div id="h3Picker"></div></dialog>
+<dialog id="removeModel" aria-labelledby="removeTitle">
+  <h2 id="removeTitle">卸载模型</h2>
+  <p>只移除当前模型的本地文件。请先备份需要保留的内容，删除后无法恢复。</p>
+  <label class="chk-label"><input type="checkbox" id="removePersonal">同时永久删除该模型的 LoRA、训练资料和成品</label>
+  <label class="chk-label" id="runtimeChoice" hidden><input type="checkbox" id="removeRuntime">同时移除独立 Python 环境（再次使用需重装）</label>
+  <div id="removeList" role="status"></div><p id="removeNotes"></p>
+  <label id="removeLabel" for="removeAnswer"></label><input id="removeAnswer" autocomplete="off">
+  <div class="line"><button class="btn" onclick="closeModal('removeModel')">取消</button><button class="btn btn-danger" id="removeGo" disabled>确认卸载</button></div>
+</dialog>
 <dialog id="loraPickDialog" aria-labelledby="loraPickTitle">
   <h2 id="loraPickTitle">多选叠加画风 LoRA</h2>
   <p style="margin-top:6px">勾选要同时叠加的多个画风模型，添加后可分别微调各自的强度（建议从 0.4–0.6 试起）。</p>
@@ -2554,7 +2657,7 @@
   }
 
   const tabs = Array.from(document.querySelectorAll("nav button"));
-  const names = ["krea","gem","files"];
+  const names = ["krea","gem","h3","files"];
   let kreaMode = "train";
   function positionTab() {
     const active = tabs.find(el => el.getAttribute("aria-selected")==="true");
@@ -2585,9 +2688,9 @@
     byId("paneGen").hidden=tab!=="gen";
     byId("tabBtnTrain").setAttribute("aria-pressed",kreaMode==="train");
     byId("tabBtnGen").setAttribute("aria-pressed",kreaMode==="gen");
-    byId("trainTools").hidden = tab !== "train";
+    if(tab==="h3" || tab==="files") window.refreshH3?.();
     byId("envBtn").hidden = tab === "train" || (tab === "gem" && !!window.gemTrainingMode);
-    setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",files:"文件管理"}[tab]);
+    setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",h3:"MINIMAX-H3",files:"文件管理"}[tab]);
     try { sessionStorage.setItem("krea2_tab", tab); } catch {}
     positionTab();
     window.scrollTo(0,0);
@@ -2644,7 +2747,7 @@
   let initialTab = "train";
   try {
     const t = sessionStorage.getItem("krea2_tab");
-    if (["train", "gen", "gem", "files"].includes(t)) initialTab = t;
+    if (["train", "gen", "gem", "h3", "files"].includes(t)) initialTab = t;
   } catch {}
   switchTab(initialTab);
 
@@ -2886,8 +2989,8 @@
           ${downloadLink(im.download_url,im.name)}${fileActions("genimg",im.name)}</div>
       </div></div>`;
   }
-  let kreaFileCount=0,gemFileCount=0;
-  function updateFileCount(){setText("filesCountBadge",kreaFileCount+gemFileCount)}
+  let kreaFileCount=0,gemFileCount=0,h3FileCount=0;
+  function updateFileCount(){setText("filesCountBadge",kreaFileCount+gemFileCount+h3FileCount)}
   function renderFiles(data) {
     const outs = data.outputs || [], images = data.gen_images || [], loras = data.loras || [];
     const uploads=loras.filter(o=>o.source==="uploaded");
@@ -3121,5 +3224,6 @@
 </script>
 <script src="/split.js"></script>
 <script src="/gem.js"></script>
+<script src="/h3.js"></script>
 </body>
 </html>
