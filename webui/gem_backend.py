@@ -60,6 +60,7 @@ class Job(BaseModel):
     lora: str = ""
     weight: float = Field(0.65, ge=0.05, le=1.5, allow_inf_nan=False)
     upscale: Literal[1, 2, 4] = 1
+    count: int = Field(1, ge=1, le=20)
 
 
 class Training(BaseModel):

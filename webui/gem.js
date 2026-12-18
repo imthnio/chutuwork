@@ -332,7 +332,7 @@
       await postJSON("/api/gem/start",{prompt,negative:el("Neg").value,size:el("Size").value,
         steps:Number(el("Steps").value),cfg:Number(el("Cfg").value),seed:el("Seed").value===""?-1:Number(el("Seed").value),
         reference:ref,denoise:Number(el("Denoise").value),lora:el("Lora").value,weight:Number(el("Weight").value),
-        upscale:Number(el("Upscale").value)||1});
+        upscale:Number(el("Upscale").value)||1,count:Number(el("Count").value)||1});
     });
   };
   el("TrainForm").onsubmit=e=>{

@@ -1339,6 +1339,20 @@
               <option value="4">4K 超清 · 自动 4× 放大</option>
             </select></label>
           </div>
+          <div class="pair" style="margin-top:12px">
+            <label>生成张数<select id="gemCount">
+              <option value="1" selected>1 张</option>
+              <option value="2">2 张</option>
+              <option value="4">4 张</option>
+              <option value="6">6 张</option>
+              <option value="8">8 张</option>
+              <option value="10">10 张</option>
+              <option value="12">12 张</option>
+              <option value="16">16 张</option>
+              <option value="20">20 张</option>
+            </select></label>
+            <label>随机种子<input id="gemSeed" type="number" min="0" max="4294967295" placeholder="留空随机"></label>
+          </div>
           <details><summary>高级设置</summary>
             <label for="gemNeg">负向提示词 · 不想出现的内容</label>
             <textarea id="gemNeg" maxlength="4000"></textarea>
@@ -1346,7 +1360,6 @@
               <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
               <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="5.0" required></label>
             </div>
-            <label>种子 · 留空随机<input id="gemSeed" type="number" min="0" max="4294967295" placeholder="每次随机"></label>
             <p>Euler · sgm_uniform</p>
           </details>
           <button id="gemStart" class="btn btn-primary btn-lg" type="submit"><svg><use href="#spark"/></svg>生成图片</button>

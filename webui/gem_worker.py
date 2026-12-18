@@ -164,22 +164,13 @@ def render(job):
             val(7)[6] = job["denoise"]
         else:
             (latent,) = nodes.EmptyLatentImage().generate(*val(6))
-        print("GEM:开始绘制")
-        seed, _, steps, cfg, sampler, schedule, denoise = val(7)
-        (lat,) = nodes.KSampler().sample(
-            model, seed, steps, cfg, sampler, schedule, pos, neg, latent, denoise
-        )
-        print("GEM:解码并保存图片")
-        (image,) = nodes.VAEDecode().decode(vae, lat)
-        if not torch.isfinite(image).all() or image.std() < 0.001:
-            raise RuntimeError("Invalid image")
         scale = int(job.get("upscale", 1) or 1)
         if scale not in (1, 2, 4):
             scale = 1
+        count = max(1, min(20, int(job.get("count", 1) or 1)))
         target_w, target_h = w * scale, h * scale
+        up_model = None
         if scale > 1:
-            print(f"GEM:高清放大至 {scale}× ({target_w}×{target_h})")
-            upscaled = None
             try:
                 upscale_dir = Path(config["comfy"]) / "models/upscale_models"
                 models = sorted(
@@ -189,47 +180,67 @@ def render(job):
                 if models:
                     from comfy_extras.nodes_upscale_model import ImageUpscaleWithModel, UpscaleModelLoader
                     (up_model,) = UpscaleModelLoader().load_model(models[0].name)
-                    (upscaled,) = ImageUpscaleWithModel().upscale(up_model, image)
-                    (upscaled,) = nodes.ImageScale().upscale(upscaled, "lanczos", target_w, target_h, "disabled")
             except Exception:
+                up_model = None
+
+        base_seed, _, steps, cfg, sampler, schedule, denoise = val(7)
+        for idx in range(count):
+            cur_seed = (base_seed + idx) % (2**32)
+            val(9)[0] = "Anima-Gem/studio-" + secrets.token_hex(8)
+            print(f"GEM:开始绘制（第 {idx + 1} / {count} 张）" if count > 1 else "GEM:开始绘制")
+            (lat,) = nodes.KSampler().sample(
+                model, cur_seed, steps, cfg, sampler, schedule, pos, neg, latent, denoise
+            )
+            print(f"GEM:解码并保存第 {idx + 1} / {count} 张" if count > 1 else "GEM:解码并保存图片")
+            (image,) = nodes.VAEDecode().decode(vae, lat)
+            if not torch.isfinite(image).all() or image.std() < 0.001:
+                raise RuntimeError("Invalid image")
+            if scale > 1:
+                print(f"GEM:高清放大至 {scale}× ({target_w}×{target_h})")
                 upscaled = None
-            if upscaled is None:
-                import numpy as np
-                from PIL import ImageFilter
-                arr = (image[0].detach().cpu().clamp(0, 1).numpy() * 255.0).round().astype(np.uint8)
-                pil = Image.fromarray(arr)
-                pil = pil.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                pil = pil.filter(ImageFilter.UnsharpMask(radius=1.1, percent=115, threshold=3))
-                image = torch.from_numpy(np.array(pil).astype(np.float32) / 255.0)[None]
+                if up_model is not None:
+                    try:
+                        (upscaled,) = ImageUpscaleWithModel().upscale(up_model, image)
+                        (upscaled,) = nodes.ImageScale().upscale(upscaled, "lanczos", target_w, target_h, "disabled")
+                    except Exception:
+                        upscaled = None
+                if upscaled is None:
+                    import numpy as np
+                    from PIL import ImageFilter
+                    arr = (image[0].detach().cpu().clamp(0, 1).numpy() * 255.0).round().astype(np.uint8)
+                    pil = Image.fromarray(arr)
+                    pil = pil.resize((target_w, target_h), Image.Resampling.LANCZOS)
+                    pil = pil.filter(ImageFilter.UnsharpMask(radius=1.1, percent=115, threshold=3))
+                    image = torch.from_numpy(np.array(pil).astype(np.float32) / 255.0)[None]
+                else:
+                    image = upscaled
+            extra = {
+                "gem": {
+                    "lora": job["lora"],
+                    "weight": job["weight"],
+                    "reference": bool(job["reference"]),
+                    "denoise": denoise,
+                }
+            }
+            if job["reference"] or job["lora"] or scale > 1 or count > 1:
+                extra["gem"]["settings"] = {
+                    key: job[key]
+                    for key in ("prompt", "negative", "size", "steps", "cfg")
+                }
+                extra["gem"]["settings"]["seed"] = cur_seed
+                extra["gem"]["settings"]["upscale"] = scale
             else:
-                image = upscaled
-        extra = {
-            "gem": {
-                "lora": job["lora"],
-                "weight": job["weight"],
-                "reference": bool(job["reference"]),
-                "denoise": denoise,
-            }
-        }
-        # Never embed reference pixels or present a partial workflow as reproducible.
-        if job["reference"] or job["lora"] or scale > 1:
-            extra["gem"]["settings"] = {
-                key: job[key]
-                for key in ("prompt", "negative", "size", "seed", "steps", "cfg")
-            }
-            extra["gem"]["settings"]["upscale"] = scale
-        else:
-            extra["workflow"] = graph
-        result = nodes.SaveImage().save_images(image, *val(9), extra_pnginfo=extra)
-        item = result["ui"]["images"][0]
-        dest = (
-            Path(folder_paths.get_output_directory())
-            / item["subfolder"]
-            / item["filename"]
-        )
-        with Image.open(dest) as im:
-            assert im.size == (target_w, target_h)
-        print("PNG:" + dest.name)
+                extra["workflow"] = graph
+            result = nodes.SaveImage().save_images(image, *val(9), extra_pnginfo=extra)
+            item = result["ui"]["images"][0]
+            dest = (
+                Path(folder_paths.get_output_directory())
+                / item["subfolder"]
+                / item["filename"]
+            )
+            with Image.open(dest) as im:
+                assert im.size == (target_w, target_h)
+            print("PNG:" + dest.name)
 
 
 if __name__ == "__main__":
