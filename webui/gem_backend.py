@@ -54,7 +54,7 @@ class Job(BaseModel):
     size: str = "1024x1024"
     seed: int = Field(-1, ge=-1, le=4294967295)
     steps: int = Field(28, ge=8, le=50)
-    cfg: float = Field(5.0, ge=1, le=10, allow_inf_nan=False)
+    cfg: float = Field(4.2, ge=1, le=10, allow_inf_nan=False)
     reference: str = ""
     denoise: float = Field(0.5, ge=0.1, le=1, allow_inf_nan=False)
     lora: str = ""

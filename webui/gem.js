@@ -97,6 +97,12 @@
       el("Feedback").dataset.state=data.state||"idle";
       const showDock=gemActive||(!byId("paneGem").hidden&&(data.state==="error"||data.state==="done"||data.busy||!data.ready));
       el("Feedback").classList.toggle("idle",!showDock);
+      if(el("TrainStatus")){
+        const trActive=active&&data.mode==="train";
+        el("TrainStatus").textContent=trActive?statusLine:(data.state==="done"&&data.mode==="train"?"训练完成":"等待开始训练");
+        el("TrainPct").textContent=trActive?(pct+"%"):(data.state==="done"&&data.mode==="train"?"100%":"0%");
+        setProgress(el("TrainProgress"),trActive?(pct||null):(data.state==="done"&&data.mode==="train"?100:0));
+      }
       if(active) wait=1200;
       const key=data.images.join(",");
       if(key!==sig&&!active) {
@@ -280,7 +286,26 @@
       nodes.push(info,clear);
     }
     el("Thumbs").replaceChildren(...nodes);
+    updateGemSummary();
   }
+  function updateGemSummary(){
+    if(!el("SumName")) return;
+    const name=el("Name").value.trim(),trig=el("Trigger").value.trim(),n=datasetFiles.length;
+    el("SumName").textContent=name||"未填写";
+    el("SumTrigger").textContent=trig||"未填写";
+    el("SumImages").textContent=n+" 张";
+    el("SumRes").textContent=el("Res").value+" × "+el("Res").value;
+    el("SumSteps").textContent=el("TrainSteps").value+" 步";
+    el("SumRankLr").textContent=el("Rank").value+" · "+el("LR").value;
+    if(!n) el("Next").textContent="先选择 10 至 20 张训练图片，再填写模型名和触发词。";
+    else if(!name||!trig) el("Next").textContent="请填写模型名和触发词，填完即可开始训练。";
+    else el("Next").textContent=`已就绪：${n} 张图 · ${el("TrainSteps").value} 步 · ${el("Res").value}px，点击下方红色按钮开始训练。`;
+  }
+  for(const id of ["Name","Trigger","TrainSteps","Res","Rank","LR"]){
+    el(id).addEventListener("input",updateGemSummary);
+    el(id).addEventListener("change",updateGemSummary);
+  }
+  updateGemSummary();
   el("Dataset").onchange=()=>{
     const picked=Array.from(el("Dataset").files||[]);
     el("Dataset").value="";
@@ -326,8 +351,8 @@
     submit(async()=>{
       const ref=reference?await sendImage(reference,crop):"";
       let prompt=el("Prompt").value.trim();
-      if(el("AutoQuality").checked && prompt && !/masterpiece|cel shading|vibrant colors/i.test(prompt)){
-        prompt="masterpiece, best quality, anime illustration, vibrant colors, cel shading, rich lighting, detailed shading, "+prompt;
+      if(el("AutoQuality").checked && prompt && !/masterpiece|cel shading|anime coloring/i.test(prompt)){
+        prompt="masterpiece, best quality, anime illustration, clean anime coloring, natural lighting, "+prompt;
       }
       await postJSON("/api/gem/start",{prompt,negative:el("Neg").value,size:el("Size").value,
         steps:Number(el("Steps").value),cfg:Number(el("Cfg").value),seed:el("Seed").value===""?-1:Number(el("Seed").value),

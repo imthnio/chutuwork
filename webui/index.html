@@ -482,7 +482,7 @@
     #sampleGrid {display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(126px,100%),1fr));max-height:540px;overflow:auto}
     #sampleGrid img {display:block;width:100%;border-radius:10px}
     #sampleGrid a {font-size:12px;color:var(--sub)}
-    #paneGem .workspace{grid-template-columns:minmax(350px,0.82fr) minmax(0,1.45fr)}
+    #paneGem .workspace{grid-template-columns:minmax(0,1.45fr) minmax(350px,1fr)}
     #paneGem #gemForm.workspace{grid-template-columns:minmax(350px,1fr) minmax(0,1.2fr)}
     #gemForm details,#gemForm .pair,#gemProgress{margin-top:16px}
     #gemPrompt{height:154px}
@@ -1257,30 +1257,62 @@
       <div class="line"><button class="btn btn-primary" id="gemSetup">安装 Anima-Gem</button><button class="btn" id="gemSkip">暂不安装</button></div>
     </section>
     <div class="workspace" id="gemTraining" hidden>
-      <section>
-        <div class="card-title"><h2>训练 Anima-Gem LoRA</h2><span class="badge">40 层 · BF16</span></div>
-        <form id="gemTrainForm">
-          <label>训练图片 · 1 至 80 张（可分批多次追加）<input id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
-          <div id="gemThumbs"></div>
-          <p>选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
-          <label>模型名 · 英文、数字、横线或下划线<input id="gemName" placeholder="例如 my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
-          <label>触发词<input id="gemTrigger" placeholder="例如 sora_cat，生成时也要写进提示词" maxlength="200" required></label>
-          <div class="pair">
-            <label>训练步数<input id="gemTrainSteps" type="number" value="240" min="1" max="3000" required></label>
-            <label>训练尺寸<select id="gemRes"><option value="512">512 × 512 · 快速</option><option value="768" selected>768 × 768 · 推荐高清五官</option></select></label>
+      <div class="column">
+        <section>
+          <div class="card-title"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem · 40 层 BF16</span></div>
+          <form id="gemTrainForm">
+            <label>训练图片 · 1 至 80 张（可分批多次追加）<input id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+            <div id="gemThumbs"></div>
+            <p>选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
+            <div class="pair" style="margin-top:12px">
+              <label>模型名 · 英文、数字、横线或下划线<input id="gemName" placeholder="例如 my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
+              <label>触发词<input id="gemTrigger" placeholder="例如 sora_cat，生成时也要写进提示词" maxlength="200" required></label>
+            </div>
+            <div class="pair" style="margin-top:12px">
+              <label>训练步数<input id="gemTrainSteps" type="number" value="240" min="1" max="3000" required></label>
+              <label>训练尺寸<select id="gemRes"><option value="512">512 × 512 · 快速</option><option value="768" selected>768 × 768 · 推荐高清五官</option></select></label>
+            </div>
+            <details style="margin-top:14px"><summary>高级设置</summary><div class="pair">
+              <label>秩 Rank<select id="gemRank"><option>4</option><option selected>8</option><option>16</option></select></label>
+              <label>学习率<input id="gemLR" type="number" min="0.00001" max="0.001" step="0.00001" value="0.0001" required></label>
+            </div></details>
+          </form>
+        </section>
+      </div>
+      <aside class="column">
+        <section id="gemOverviewCard">
+          <div class="card-title"><h2><i class="num">2</i>训练概览</h2><span class="badge ok">Anima-Gem</span></div>
+          <dl>
+            <dt>模型名称</dt><dd id="gemSumName">未填写</dd>
+            <dt>触发词</dt><dd id="gemSumTrigger">未填写</dd>
+            <dt>图片数量</dt><dd id="gemSumImages">0 张</dd>
+            <dt>训练分辨率</dt><dd id="gemSumRes">768 × 768</dd>
+            <dt>训练步数</dt><dd id="gemSumSteps">240 步</dd>
+            <dt>Rank / 学习率</dt><dd id="gemSumRankLr">8 · 0.0001</dd>
+          </dl>
+          <div class="next" id="gemNext">先选择 10 至 20 张训练图片，再填写模型名和触发词。</div>
+          <button class="btn btn-primary btn-lg" id="gemTrain" type="submit" form="gemTrainForm"><svg><use href="#play"/></svg>开始训练</button>
+          <div class="monitor" id="gemTrainMonitor">
+            <div class="line"><strong id="gemTrainStatus">等待开始训练</strong><b id="gemTrainPct">0%</b></div>
+            <div class="meter"><progress id="gemTrainProgress" value="0" max="100" aria-label="Anima-Gem 训练进度"></progress></div>
           </div>
-          <details><summary>高级设置</summary><div class="pair">
-            <label>秩 Rank<select id="gemRank"><option>4</option><option selected>8</option><option>16</option></select></label>
-            <label>学习率<input id="gemLR" type="number" min="0.00001" max="0.001" step="0.00001" value="0.0001" required></label>
-          </div></details>
-          <button class="btn btn-primary btn-lg" id="gemTrain">开始训练</button>
-        </form>
-      </section>
-      <section>
-        <div class="card-title"><h2>训练成品</h2></div>
-        <p>完成后请下载保存。选择「用于出图」会切回图片生成。训练图片仅作为临时输入，任务结束后自动移除。</p>
-        <div id="gemModels"></div>
-      </section>
+        </section>
+        <section id="gemEnvCard">
+          <div class="card-title"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span class="badge ok" id="gemEnvBadge">底模已就绪</span></div>
+          <div id="gemDisks">正在读取磁盘空间…</div>
+          <div class="line resource-heading"><strong id="gemGpuBadge">正在检测显卡…</strong><small id="gemGpuLoad"></small></div>
+          <dl class="resource-stats">
+            <dt>显存可用 / 总量</dt><dd id="gemGpuFree">检测中</dd>
+            <dt>内存可用 / 总量</dt><dd id="gemRamFree">检测中</dd>
+            <dt>CPU 配额</dt><dd id="gemCpuCores">检测中</dd>
+          </dl>
+        </section>
+        <section>
+          <div class="card-title"><h2><svg><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="openPictures('gem')">查看全部</button></div>
+          <p>完成后请下载保存。选择「用于出图」会切回图片生成。训练图片仅作为临时输入，任务结束后自动移除。</p>
+          <div id="gemModels"></div>
+        </section>
+      </aside>
     </div>
     <div id="gemDrawing" hidden>
       <form id="gemForm" class="workspace">
@@ -1358,7 +1390,7 @@
             <textarea id="gemNeg" maxlength="4000"></textarea>
             <div class="pair">
               <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
-              <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="5.0" required></label>
+              <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.2" required></label>
             </div>
             <p>Euler · sgm_uniform</p>
           </details>
@@ -2851,6 +2883,14 @@
     setText("gpuFree",freeOfTotal(gpu));
     setText("ramFree",freeOfTotal(memory));
     setText("gpuHelp",gpu ? "" : hw.vram_mb ? "实时显存暂不可用，请稍后重新检测。" : "请检查训练机是否启用了 GPU。");
+    if (byId("gemDisks")) {
+      byId("gemDisks").innerHTML = byId("disks").innerHTML;
+      setText("gemGpuBadge", byId("gpuBadge").textContent);
+      setText("gemGpuLoad", byId("gpuLoad").textContent);
+      setText("gemGpuFree", freeOfTotal(gpu));
+      setText("gemRamFree", freeOfTotal(memory));
+      setText("gemCpuCores", byId("cpuCores").textContent);
+    }
   }
 
   function renderTurbo(item, disks, running) {
