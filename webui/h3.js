@@ -198,7 +198,7 @@
       row.dataset.video=name;
       row.innerHTML = '<video controls preload="none" playsinline></video><div class="line"><small></small><a class="btn btn-sm" download>下载 MP4</a><button class="btn btn-danger btn-sm">删除</button></div>';
       const url = api+"video/"+encodeURIComponent(name);
-      row.querySelector("video").src = url;
+      row.querySelector("video").dataset.src = url;
       row.querySelector("a").href = url+"?download=true";
       row.querySelector("small").textContent = cadenceLabel(name)+" · "+name.slice(3,11);
       if (!name.includes("-x")) {
@@ -243,6 +243,12 @@
       const data = await get(api+"status");
       if (version !== current) return;
       showVideos(data.videos);
+      if (!byId("paneFiles").hidden && !byId("filesH3").hidden) {
+        for (const video of el("History").querySelectorAll("video:not([src])")) {
+          video.preload="metadata";
+          video.src=video.dataset.src+"#t=0.01";
+        }
+      }
       h3FileCount=data.videos.length+data.loras.length; updateFileCount();
       if (loraKey !== JSON.stringify(data.loras)) {
         const previous = el("Lora").value;
@@ -276,7 +282,7 @@
         : data.message;
       if (data.seed != null) el("State").textContent += " · 种子 "+data.seed;
       byId("tabBtnH3").title = active ? data.message : "人物参考图生成视频";
-      if (!byId("paneFiles").hidden) await manager();
+      if (!byId("paneFiles").hidden && !byId("filesManage").hidden) await manager();
     } catch(e) { el("State").textContent=e.message; el("Start").disabled=true; }
   }
   window.refreshH3=poll;

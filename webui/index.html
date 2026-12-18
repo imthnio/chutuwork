@@ -207,7 +207,6 @@
     #modelDetails .line,#dlBox,#presetModal .btn-soft {margin-top:14px}
     #modelDetails .line .btn {flex:auto}
     #paneGen {grid-template-columns:minmax(350px,1fr) minmax(0,1.2fr)}
-    #paneFiles {grid-template-columns:minmax(360px,1fr) 1.4fr}
     #paneGen .pair,.range,#deleteUploaded {margin-top:16px}
     textarea {height:118px;padding:12px;resize:vertical;display:block}
     .examples {margin:10px 0 20px;gap:6px}
@@ -284,8 +283,7 @@
       .brand span {display:none}
       header .tools {gap:10px}
       nav button {padding:0 10px}
-      .workspace,#paneFiles {grid-template-columns:minmax(0,1fr) 325px}
-      #paneFiles {grid-template-columns:1fr}
+      .workspace {grid-template-columns:minmax(0,1fr) 325px}
       #paneFiles section {min-height:0}
       .adv-row {grid-template-columns:1fr;gap:8px}
       .adv-ctrl {justify-content:start!important}
@@ -346,7 +344,7 @@
     .bulk-bar:has(input:checked),.bulk-bar:has(input:indeterminate) {background:var(--tint)}
     .thumb:has(input:checked) img,.gal-item:has(input:checked) {outline:3px solid var(--primary);outline-offset:-3px}
     .thumb input.gal-chk,.gal-item input.gal-chk {left:9px;right:auto;top:10px;width:21px;height:21px}
-    #paneFiles {grid-template-columns: minmax(0,1fr) minmax(0,1.3fr)}
+    #paneFiles .workspace {grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
     #paneFiles section {min-height:0}
     #paneFiles .empty {padding-block:26px}
     #privacyInfo {line-height:1.9;margin:15px 0}
@@ -369,7 +367,7 @@
     .cut small {display:block}
     .cut .line {justify-content:space-between}
     #cutGrid input {margin:0}
-    @media(max-width:850px) {#paneFiles {grid-template-columns:1fr}}
+    @media(max-width:850px) {#paneFiles .workspace{grid-template-columns:1fr}}
     @media(max-width:520px) {#cutGrid {grid-template-columns:1fr 1fr}.bulk-bar {padding:8px}}
     /* Lucian #039, #032, #083, #424, #433, #435–438 · 仅在状态变化时反馈 */
     .meter {position:relative;margin-top:10px;border-radius:20px;background:#dbeafe;overflow:hidden}
@@ -660,7 +658,20 @@
     #h3Video {width:100%;max-height:58vh;background:#081530;border-radius:12px}
     #h3Files .out-row {flex-wrap:wrap}
     #h3Files .line {gap:6px}
-    #h3Files video {max-width:100%;width:240px;max-height:210px;border-radius:9px}
+    #fileModes {display:flex;align-items:center;padding:4px;gap:4px;border-radius:12px;background:#d6e9ff;box-shadow:inset 0 0 0 1px #0057ff24}
+    #fileModes button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:8px 14px;white-space:nowrap;border-radius:9px;font-weight:650;color:#1e3a6e}
+    #fileModes small {padding:2px 6px;font-size:11px;line-height:1.2;color:#1954a3;background:#ffffffa8;border-radius:6px}
+    #fileModes button:hover {background:#ffffff80}
+    #fileModes button[aria-pressed=true] {color:white;background:linear-gradient(135deg,#ff244f,#c70028);box-shadow:0 5px 16px -2px #ff1a4755}
+    #fileModes button[aria-pressed=true] small {background:#ffffff38;color:white}
+    #gemLorasSection[hidden]+#gemPictures {grid-column:1/-1}
+    #h3History {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr));gap:16px}
+    #h3History .out-row {flex-direction:column;justify-content:flex-start;align-items:stretch;gap:10px;padding:12px;border:1px solid #d5e6ff;border-radius:14px;background:#f6faff;margin:0}
+    #h3Files video {width:100%;aspect-ratio:16/9;object-fit:contain;background:#081530;border-radius:9px}
+    #h3Files small {margin-right:auto}
+    @media(max-width:1000px){#fileModes button{padding:7px 9px;font-size:13px}}
+    @media(max-width:720px){#fileModes{display:grid;grid-template-columns:1fr 1fr;width:100%}.workspace-title:has(#fileModes:not([hidden])){width:100%}}
+    @media(max-width:410px){#fileModes button{font-size:12px;gap:4px;padding-inline:4px}#fileModes button svg{display:none}}
     #h3State,#h3Files .line {overflow-wrap:anywhere;flex-wrap:wrap}
     #h3Choose {width:min(800px,94vw)}
     #modelManager {grid-column:1/-1}
@@ -726,6 +737,12 @@
       <div id="kreaModes" role="group" aria-label="Krea 2 功能">
         <button id="tabBtnTrain" onclick="switchTab('train')" aria-controls="paneTrain" aria-pressed="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
         <button id="tabBtnGen" onclick="switchTab('gen')" aria-controls="paneGen" aria-pressed="false"><svg><use href="#photo"/></svg>图像生成</button>
+      </div>
+      <div id="fileModes" role="group" aria-label="文件分类" hidden>
+        <button data-category="krea" aria-controls="filesKrea" aria-pressed="false"><svg><use href="#layers"/></svg>Krea 2<small id="fileKreaCount">0</small></button>
+        <button data-category="gem" aria-controls="filesGem" aria-pressed="false"><svg><use href="#photo"/></svg>Anima-Gem<small id="fileGemCount">0</small></button>
+        <button data-category="h3" aria-controls="filesH3" aria-pressed="false"><svg><use href="#play"/></svg>MINIMAX-H3<small id="fileH3Count">0</small></button>
+        <button data-category="manage" aria-controls="filesManage" aria-pressed="false"><svg><use href="#tune"/></svg>模型管理</button>
       </div>
       <div id="h3Bar" role="group" aria-label="H3 功能" hidden>
         <button id="h3TrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
@@ -1541,48 +1558,54 @@
       </section>
     </div>
   </div>
-  <div id="paneFiles" class="workspace" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
-    <section id="modelManager">
-      <div class="card-title"><h2><svg><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
-      <div id="modelCards"></div>
-    </section>
-    <div class="column">
-      <section>
-        <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
-        <p>包括最终模型和训练中间版本。</p>
-        <div id="modelBulk"></div><div id="mgrLoraList"></div>
+  <div id="paneFiles" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
+    <div class="workspace" id="filesKrea" data-area="krea" hidden>
+      <div class="column">
+        <section>
+          <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
+          <p>包括最终模型和训练中间版本。</p>
+          <div id="modelBulk"></div><div id="mgrLoraList"></div>
+        </section>
+        <section>
+          <div class="card-title"><h2><svg><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small></div>
+          <p>从 Krea 2「图像生成」上传的人物、画风模型都在这里。</p>
+          <div id="uploadedBulk"></div><div id="uploadedList"></div>
+        </section>
+      </div>
+      <section id="kreaPictures">
+        <div class="card-title"><h2><svg><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
+        <p>点击查看原图。删除前请下载需要保留的作品。</p>
+        <div id="mgrBulk"></div>
+        <div class="gallery" id="mgrImgGallery"></div>
       </section>
-      <section>
-        <div class="card-title"><h2><svg><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small></div>
-        <p>从 Krea 2「图像生成」上传的人物、画风模型都在这里。</p>
-        <div id="uploadedBulk"></div><div id="uploadedList"></div>
-      </section>
-      <section id="h3Models" hidden><div class="card-title"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
+    </div>
+    <div class="workspace" id="filesGem" data-area="gem" hidden>
       <section id="gemLorasSection" hidden>
         <div class="card-title"><h2><svg><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small></div>
         <p>Anima-Gem 训练成品与上传的模型（与 Krea 2 不通用）。</p>
         <div id="gemLoraBulk"></div><div id="gemLoraList"></div>
       </section>
-      <section>
-        <div class="card-title"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
-        <p>先核对本训练台全部项目的数据，再确认永久删除。保留底模、分词器和运行环境。</p>
+      <section id="gemPictures">
+        <div class="card-title"><h2><svg><use href="#photo"/></svg>Anima-Gem · 生成图片</h2><small id="gemFileCount"></small></div>
+        <div id="gemFileBulk"></div><div class="gallery" id="gemFileImages"></div>
       </section>
     </div>
-    <div class="column">
-  <section id="h3Files">
-    <div class="card-title"><h2><svg><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
-    <div id="h3History"></div>
-  </section>
-    <section id="kreaPictures">
-      <div class="card-title"><h2><svg><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
-      <p>点击查看原图。删除前请下载需要保留的作品。</p>
-      <div id="mgrBulk"></div>
-      <div class="gallery" id="mgrImgGallery"></div>
-    </section>
-    <section id="gemPictures" hidden>
-      <div class="card-title"><h2><svg><use href="#photo"/></svg>Anima-Gem · 生成图片</h2><small id="gemFileCount"></small></div>
-      <div id="gemFileBulk"></div><div class="gallery" id="gemFileImages"></div>
-    </section>
+    <div class="column" id="filesH3" data-area="h3" hidden>
+      <section id="h3Models" hidden><div class="card-title"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
+      <section id="h3Files">
+        <div class="card-title"><h2><svg><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
+        <div id="h3History"></div>
+      </section>
+    </div>
+    <div class="column" id="filesManage" data-area="manage" hidden>
+      <section id="modelManager">
+        <div class="card-title"><h2><svg><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
+        <div id="modelCards"></div>
+      </section>
+      <section>
+        <div class="card-title"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
+        <p>先核对 Krea 2 的项目数据，其他模型的个人文件可在卸载时勾选清理，再确认永久删除。保留底模、分词器和运行环境。</p>
+      </section>
     </div>
   </div>
 </main>
@@ -2704,6 +2727,22 @@
     byId("tabTrack").style.left = active.offsetLeft + "px";
     byId("tabTrack").style.right = (active.parentNode.clientWidth-active.offsetLeft-active.offsetWidth) + "px";
   }
+  const fileTabs=Array.from(byId("fileModes").querySelectorAll("[data-category]"));
+  let currentArea="krea", currentModel=null;
+  try { currentArea=sessionStorage.getItem("studio_files_area")||"krea"; } catch {}
+  function chooseFiles(area) {
+    currentArea=fileTabs.some(btn=>btn.dataset.category===area)?area:"krea";
+    for (const btn of fileTabs) {
+      const active=btn.dataset.category===currentArea;
+      btn.setAttribute("aria-pressed",String(active));
+      byId(btn.getAttribute("aria-controls")).hidden=!active;
+    }
+    if(currentArea!=="h3") byId("h3History").querySelectorAll("video").forEach(v=>v.pause());
+    if(currentArea==="h3"||currentArea==="manage") window.refreshH3?.();
+    if(currentArea==="gem") window.refreshGemFiles?.();
+    try { sessionStorage.setItem("studio_files_area",currentArea); } catch {}
+  }
+  fileTabs.forEach(btn=>{btn.onclick=()=>chooseFiles(btn.dataset.category);});
   function switchTab(tab) {
     if (tab==="train" || tab==="gen") kreaMode=tab;
     if (tab==="krea") tab=kreaMode;
@@ -2729,7 +2768,16 @@
     byId("paneGen").hidden=tab!=="gen";
     byId("tabBtnTrain").setAttribute("aria-pressed",kreaMode==="train");
     byId("tabBtnGen").setAttribute("aria-pressed",kreaMode==="gen");
-    if(tab==="h3" || tab==="files") window.refreshH3?.();
+    byId("fileModes").hidden=tab!=="files";
+    if(tab==="files") {
+      chooseFiles(currentModel||currentArea);
+      currentModel=null;
+    } else {
+      currentModel=krea?"krea":tab;
+      byId("h3History").querySelectorAll("video").forEach(v=>v.pause());
+    }
+    if(tab==="h3") window.refreshH3?.();
+    else byId("h3Video").pause();
     byId("envBtn").hidden = tab === "train" || (tab === "gem" && !!window.gemTrainingMode);
     setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",h3:"MINIMAX-H3",files:"文件管理"}[tab]);
     try { sessionStorage.setItem("krea2_tab", tab); } catch {}
@@ -3016,6 +3064,7 @@
   }
   function openPictures(model) {
     switchTab("files");
+    chooseFiles(model);
     const panel=byId(model+"Pictures");
     if(model==="gem" && panel.hidden){ window.refreshGemFiles().then(()=>panel.scrollIntoView({block:"start"}));return; }
     if (!panel.hidden) panel.scrollIntoView({block:"start"});
@@ -3031,7 +3080,12 @@
       </div></div>`;
   }
   let kreaFileCount=0,gemFileCount=0,h3FileCount=0;
-  function updateFileCount(){setText("filesCountBadge",kreaFileCount+gemFileCount+h3FileCount)}
+  function updateFileCount(){
+    setText("fileKreaCount",kreaFileCount);
+    setText("fileGemCount",gemFileCount);
+    setText("fileH3Count",h3FileCount);
+    setText("filesCountBadge",kreaFileCount+gemFileCount+h3FileCount);
+  }
   function renderFiles(data) {
     const outs = data.outputs || [], images = data.gen_images || [], loras = data.loras || [];
     const uploads=loras.filter(o=>o.source==="uploaded");

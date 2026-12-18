@@ -71,7 +71,7 @@
     try {
       const data=await (await request("/api/gem/status",{cache:"no-store"})).json();
       if(v!==version) return;
-      gemFileCount=data.count||0;updateFileCount();
+      gemFileCount=(data.count||0)+(data.loras||[]).length;updateFileCount();
       ready=data.ready;display();listModels(data.loras);disable(data.busy);
       const active=["running","stopping"].includes(data.state);
       const installing=active&&data.mode==="install";
@@ -384,7 +384,6 @@
       if(version!==filesVersion)return;
       if(row.mode==="install"&&row.state==="running"&&byId("installBanner").hidden){byId("installBanner").hidden=false;poll()}
       const loraItems=row.lora_items||[];
-      byId("gemPictures").hidden=!row.ready&&!row.count;
       gemFileCount=(row.count||0)+loraItems.length;updateFileCount();
 
       const lSec=byId("gemLorasSection"),lList=byId("gemLoraList");

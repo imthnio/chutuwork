@@ -165,3 +165,15 @@ class H3Tests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/h3/cadence/"+name+"/5").status_code,422)
         self.assertEqual(self.client.post("/api/h3/cadence/"+held+"/2").status_code,422)
         self.assertIn(held,self.client.get("/api/h3/status").json()["videos"])
+
+    def test_file_categories(self):
+        html = self.client.get("/").text
+        files = html.split('id="paneFiles"')[1].split('</main>')[0]
+        for kind, panel, content in (
+            ("krea","filesKrea","mgrImgGallery"), ("gem","filesGem","gemFileImages"),
+            ("h3","filesH3","h3History"), ("manage","filesManage","modelManager")
+        ):
+            self.assertIn(f'data-category="{kind}" aria-controls="{panel}"',html)
+            group=files.split(f'data-area="{kind}"')[1].split("data-area=")[0]
+            self.assertIn(f'id="{content}"',group)
+            self.assertEqual('id="privacyOpen"' in group,kind=="manage")
