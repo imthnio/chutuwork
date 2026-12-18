@@ -499,9 +499,6 @@
     @media(min-width:851px) and (max-width:1180px){header nav button{padding:0 10px}header .tools{gap:7px}.brand span{display:none}header{grid-template-columns:auto 1fr auto}header nav{justify-self:center}}
     @media(max-width:850px){#paneGem .workspace{grid-template-columns:1fr}}
     @media(max-width:510px){header nav button svg:not([viewBox]){display:none}header nav button{font-size:12px}}
-    #gemFeedback {margin:12px 0 16px;min-height:28px}
-    #gemFeedback p,#gemFeedback progress{margin:0}
-    #gemFeedback progress{width:min(190px,32vw)}
     #gemInstall p,#gemTrainForm label,.gemRef,.gemChoice,#gemModels{margin:14px 0}
     #gemModels .line{margin:12px 0;overflow-wrap:anywhere}
     #gemModels span{flex:1}
@@ -572,10 +569,18 @@
     dialog {background:rgba(255,255,255,.96);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(0,102,255,.22);box-shadow:0 24px 70px -16px rgba(0,45,140,.35)}
     .badge {border:1px solid rgba(0,102,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
     .card-title {padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid rgba(0,102,255,.1)}
-    #gemFeedback {margin:0 0 18px;padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.82);backdrop-filter:blur(12px);border:1px solid rgba(0,102,255,.16);box-shadow:0 4px 16px -8px rgba(0,82,255,.18);justify-content:space-between;min-height:0}
-    #gemFeedback::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--blue-grad);box-shadow:0 0 0 3px rgba(0,102,255,.18);flex:none}
-    #gemFeedback p {flex:1;color:var(--ink);font-weight:550}
+    #gemFeedback {margin:0;flex:1 1 380px;max-width:780px;margin-left:auto;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:14px;background:rgba(255,255,255,.88);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(0,102,255,.24);box-shadow:inset 0 1px 0 #ffffff,0 10px 26px -10px rgba(0,82,255,.26);position:relative;overflow:hidden;min-height:0}
+    #gemFeedback::before {content:"";position:absolute;inset:0 0 auto 0;height:2.5px;background:linear-gradient(90deg,#004cff 0%,#00c6ff 50%,#ff1a47 100%);background-size:200% 100%}
+    #gemFeedback .task-dock-main {flex:1;min-width:0;display:grid;gap:6px}
+    #gemFeedback .task-dock-top {display:flex;align-items:center;gap:9px;min-width:0}
+    #gemFeedback .task-dot {width:8px;height:8px;border-radius:50%;background:var(--blue-grad);box-shadow:0 0 0 3px rgba(0,102,255,.18);flex:none}
+    #gemFeedback .task-msg {flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #gemFeedback .task-pct {font-size:12.5px;font-weight:800;color:var(--primary);background:var(--blue-soft-grad);padding:2px 8px;border-radius:99px;flex:none;font-variant-numeric:tabular-nums}
+    #gemFeedback .task-meter {margin:0;height:6px;width:100%}
+    #gemFeedback .task-meter progress {height:6px;width:100%;margin:0}
     #gemFeedback.idle {display:none}
+    #gemFeedback[data-state=error] .task-dot {background:var(--danger);box-shadow:0 0 0 3px rgba(224,0,45,.2)}
+    #gemFeedback[data-state=done] .task-dot {background:var(--ok);box-shadow:0 0 0 3px rgba(0,135,90,.2)}
     @media(min-width:851px) {
       #paneGen > section, #gemForm > section, #paneTrain > aside {position:sticky;top:82px}
     }
@@ -628,7 +633,8 @@
       #transfers::before {background-size:200% 100%;animation:flow-beam 5s linear infinite}
       .meter:has(progress[value])::after {animation:flow-beam 1.6s linear infinite}
       .btn.btn-primary:not(:disabled) {animation:cta-glow 3s ease-in-out infinite}
-      #gemFeedback::before {animation:pulse 2s ease-out infinite}
+      #gemFeedback::before {animation:flow-beam 5s linear infinite}
+      #gemFeedback .task-dot {animation:pulse 2s ease-out infinite}
       .workspace>.column>section,.workspace>section,#environmentSlot {animation:slide-in .38s var(--spring) backwards}
       @keyframes slide-in {from {opacity:0;transform:translate(var(--from,0),10px) scale(.988)}}
     }
@@ -689,6 +695,19 @@
         <button id="gemTrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
         <button id="gemDrawTab" aria-pressed="true"><svg><use href="#photo"/></svg>图像生成</button>
       </div>
+    </div>
+    <div id="gemFeedback" class="idle" role="status">
+      <div class="task-dock-main">
+        <div class="task-dock-top">
+          <span class="task-dot"></span>
+          <span id="gemMsg" class="task-msg">正在检查模型…</span>
+          <b id="gemPct" class="task-pct" hidden>0%</b>
+        </div>
+        <div class="meter task-meter" id="gemMeter" hidden>
+          <progress id="gemProgress" max="100"></progress>
+        </div>
+      </div>
+      <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
     </div>
     <div class="tools" id="trainTools">
       <button class="btn" onclick="openHistoryModal()"><svg><use href="#history"/></svg>训练历史</button>
@@ -1237,11 +1256,6 @@
       <p>使用前请阅读<a class="plain" href="https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md" target="_blank" rel="noopener">模型许可</a>。跳过不影响 Krea 2。</p>
       <div class="line"><button class="btn btn-primary" id="gemSetup">安装 Anima-Gem</button><button class="btn" id="gemSkip">暂不安装</button></div>
     </section>
-    <div id="gemFeedback" class="line idle">
-      <p id="gemMsg" role="status">正在检查模型…</p>
-      <progress id="gemProgress" max="100" hidden></progress>
-      <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
-    </div>
     <div class="workspace" id="gemTraining" hidden>
       <section>
         <div class="card-title"><h2>训练 Anima-Gem LoRA</h2><span class="badge">40 层 · BF16</span></div>

@@ -2,7 +2,7 @@
   const el=id=>document.getElementById("gem"+id);
   el("Neg").value="worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
   const imageURL=name=>"/api/gem/image/"+encodeURIComponent(name);
-  let sig="",timer,version=0,gemJob=null;
+  let sig="",timer,version=0,gemActive=false;
   const STEP_STORE="gem_step_track_v1";
   let stepTrack={total:0,samples:[]};
   try {
@@ -65,7 +65,7 @@
   async function poll(force=false) {
     clearTimeout(timer);
     const v=++version;
-    if(uploading||(!force&&byId("paneGem").hidden&&byId("installBanner").hidden&&!gemJob)) return;
+    if(uploading||(!force&&byId("paneGem").hidden&&byId("installBanner").hidden&&!gemActive)) return;
     let wait=7000;
     try {
       const data=await (await request("/api/gem/status",{cache:"no-store"})).json();
@@ -82,28 +82,20 @@
       }
       el("Start").hidden=active; el("Start").disabled=data.busy;
       el("Stop").hidden=!active; el("Stop").disabled=data.state==="stopping";
-      el("Progress").hidden=!active||installing;
-      if(data.progress) el("Progress").value=data.progress; else el("Progress").removeAttribute("value");
+      gemActive=active&&!installing;
+      const pct=Number(data.progress)||0;
+      el("Meter").hidden=!gemActive;
+      el("Pct").hidden=!gemActive||!pct;
+      if(pct){setProgress(el("Progress"),pct);el("Pct").textContent=pct+"%"}
+      else setProgress(el("Progress"),null);
       const metrics=stepMetrics(active,data.message);
       const statusLine=data.busy&&!active?"请等待工作台中的其他任务结束":data.message+metrics+(data.seed!=null?" · 种子 "+data.seed:"");
       el("Msg").textContent=statusLine;
+      el("Msg").title=statusLine;
       el("Msg").style.color=data.state==="error"?"var(--danger)":"";
-      el("Feedback").classList.toggle("idle",!active&&!data.busy&&data.state==="idle"&&data.ready);
-      if(active&&!installing){
-        const title=data.mode==="train"?"Anima-Gem · LoRA 训练":"Anima-Gem · 图像生成";
-        if(!gemJob){gemJob=new Transfer(title,100);gemJob.ephemeral=true;}
-        gemJob.name(title);
-        const pct=Number(data.progress)||0;
-        gemJob.loaded=pct;
-        setProgress(gemJob.bar,pct>0?pct:null);
-        gemJob.percent.textContent=pct>0?pct+"%":"进行中";
-        gemJob.info.textContent=statusLine;
-        gemJob.compact=`${title} · ${pct>0?pct+"%":"进行中"}`;
-        updateTransfers();
-      } else if(gemJob){
-        gemJob.finish(data.state==="error"?(data.message||"任务失败"):(data.message||"已完成"),data.state==="error");
-        gemJob=null;
-      }
+      el("Feedback").dataset.state=data.state||"idle";
+      const showDock=gemActive||(!byId("paneGem").hidden&&(data.state==="error"||data.state==="done"||data.busy||!data.ready));
+      el("Feedback").classList.toggle("idle",!showDock);
       if(active) wait=1200;
       const key=data.images.join(",");
       if(key!==sig&&!active) {
