@@ -703,6 +703,7 @@
       <div class="task-dock-main">
         <div class="task-dock-top">
           <span class="task-dot"></span>
+          <span class="model-tag tag-gem" style="margin:0;flex:none">Anima-Gem</span>
           <span id="gemMsg" class="task-msg">正在检查模型…</span>
           <b id="gemPct" class="task-pct" hidden>0%</b>
         </div>
@@ -716,6 +717,7 @@
       <div class="task-dock-main">
         <div class="task-dock-top">
           <span class="task-dot"></span>
+          <span class="model-tag tag-krea" style="margin:0;flex:none">Krea 2</span>
           <span id="kreaDockMsg" class="task-msg"></span>
           <b id="kreaDockPct" class="task-pct" hidden>0%</b>
         </div>
@@ -3073,7 +3075,7 @@
         const pm = [...logsText.matchAll(/(\d+)%\|.*?\|\s*(\d+)\/(\d+)/g)].pop();
         const pct = pm ? Number(pm[1]) : null;
         const stepTxt = pm ? ` · ${pm[2]} / ${pm[3]} 步` : "";
-        const msg = "Krea 2 出图 · " + (g.message || "正在生成图片…") + stepTxt;
+        const msg = "出图 · " + (g.message || "正在生成图片…") + stepTxt;
         byId("kreaDockMsg").textContent = byId("kreaDockMsg").title = msg;
         byId("kreaDockPct").hidden = pct === null;
         if (pct !== null) byId("kreaDockPct").textContent = pct + "%";
@@ -3083,7 +3085,7 @@
         kDock.classList.remove("idle");
         kDock.dataset.state = "running";
         const pct = Number(t.progress) || 0;
-        const msg = "Krea 2 训练 · " + (t.message || "训练中") + (byId("trainEta").textContent ? " · " + byId("trainEta").textContent : "");
+        const msg = "训练 · " + (t.message || "训练中") + (byId("trainEta").textContent ? " · " + byId("trainEta").textContent : "");
         byId("kreaDockMsg").textContent = byId("kreaDockMsg").title = msg;
         byId("kreaDockPct").hidden = !pct;
         if (pct) byId("kreaDockPct").textContent = pct + "%";
