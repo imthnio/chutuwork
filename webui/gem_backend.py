@@ -165,6 +165,31 @@ def install(app, state):
                 continue
         return [name for _, name in sorted(entries, reverse=True)]
 
+    def lora_details():
+        items = []
+        if not loras.is_dir():
+            return items
+        for path in loras.glob("*"):
+            try:
+                if (
+                    not path.name.startswith(".")
+                    and LORA.fullmatch(path.name)
+                    and not path.is_symlink()
+                    and path.is_file()
+                ):
+                    st = path.stat()
+                    items.append((
+                        st.st_mtime_ns,
+                        {
+                            "name": path.name,
+                            "size_mb": f"{st.st_size / (1024 * 1024):.1f}",
+                            "mtime": time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime)),
+                        },
+                    ))
+            except FileNotFoundError:
+                continue
+        return [item for _, item in sorted(items, key=lambda x: x[0], reverse=True)][:200]
+
     @app.get("/api/gem/status")
     def status(all_images: bool = False):
         with state.lock:
@@ -174,8 +199,41 @@ def install(app, state):
         items = files(output(), VALID) if data["ready"] else []
         data["images"] = items if all_images else items[:1]
         data["count"] = len(items)
-        data["loras"] = files(loras, LORA)[:200] if data["ready"] else []
+        lora_meta = lora_details() if data["ready"] else []
+        data["loras"] = [x["name"] for x in lora_meta]
+        data["lora_items"] = lora_meta
         return data
+
+    @app.post("/api/gem/loras/batch_delete")
+    @state.idle_files
+    def remove_loras(payload: Selection):
+        paths = [
+            checked(loras, LORA, name) for name in dict.fromkeys(payload.filenames)
+        ]
+        for path in paths:
+            path.unlink()
+        return {"deleted": len(paths)}
+
+    @app.post("/api/gem/loras/rename")
+    @state.idle_files
+    def rename_gem_lora(payload: Rename):
+        src = checked(loras, LORA, payload.old_name)
+        raw = payload.new_name.strip()
+        if not raw.lower().endswith(".safetensors"):
+            raw = raw + ".safetensors"
+        if (
+            not raw
+            or raw.startswith(".")
+            or Path(raw).name != raw
+            or not LORA.fullmatch(raw)
+        ):
+            raise HTTPException(422, "文件名无效，请使用合法的 .safetensors 名称")
+        dst = loras / raw
+        if dst != src:
+            if dst.exists() or dst.is_symlink():
+                raise HTTPException(409, "文件已存在")
+            src.rename(dst)
+        return {"name": dst.name}
 
     @app.post("/api/gem/images/batch_delete")
     @state.idle_files

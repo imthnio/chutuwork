@@ -375,22 +375,51 @@
     });
   };
   el("Stop").onclick=async()=>{el("Stop").disabled=true;try{await postJSON("/api/gem/stop",{});poll()}catch(e){el("Msg").textContent=e.message;el("Stop").disabled=false}};
-  let filesSig="",filesVersion=0;
+  let filesSig="",lorasFileSig="",filesVersion=0;
   window.refreshGemFiles=async()=>{
     const version=++filesVersion;
     try {
       const row=await (await request("/api/gem/status?all_images=true",{cache:"no-store"})).json();
       if(version!==filesVersion)return;
       if(row.mode==="install"&&row.state==="running"&&byId("installBanner").hidden){byId("installBanner").hidden=false;poll()}
+      const loraItems=row.lora_items||[];
       byId("gemPictures").hidden=!row.ready;
-      gemFileCount=row.count||0;updateFileCount();
+      gemFileCount=(row.count||0)+loraItems.length;updateFileCount();
       if(!row.ready)return;
+      const lSec=byId("gemLorasSection"),lList=byId("gemLoraList");
+      if(lSec&&lList){
+        lSec.hidden=!loraItems.length;
+        byId("gemLoraSummary").textContent=loraItems.length+" 个 · "+loraItems.reduce((s,o)=>s+Number(o.size_mb||0),0).toFixed(1)+" MB";
+        const lKey=JSON.stringify(loraItems);
+        if(lKey!==lorasFileSig){
+          lorasFileSig=lKey;
+          lList.replaceChildren();
+          for(const o of loraItems){
+            const item=document.createElement("div");
+            item.className="out-row";
+            item.innerHTML=`<label class="chk-label">${pickBox("gemlora",o.name,false)}<span><b>${escapeHtml(o.name)}</b><span class="model-tag tag-gem">Anima-Gem</span><br><small>${escapeHtml(o.size_mb)} MB · ${escapeHtml(o.mtime)}</small></span></label>
+              <div class="line"><button class="btn btn-soft btn-sm" data-use>用于出图</button>${downloadLink("/api/gem/lora/"+encodeURIComponent(o.name),o.name)}<button class="btn btn-sm" data-rename>重命名</button><button class="btn btn-sm btn-danger" data-delete>删除</button></div>`;
+            item.querySelector("[data-use]").onclick=()=>{
+              training=false;try{sessionStorage.setItem("gem_mode","draw")}catch{}
+              switchTab("gem");display();el("Lora").value=o.name;el("Prompt").focus();
+            };
+            item.querySelector("[data-rename]").onclick=()=>renameFile("gemlora",o.name);
+            item.querySelector("[data-delete]").onclick=async()=>{
+              if(!await ask("永久删除 Anima-Gem LoRA「"+o.name+"」？请先保存需要的文件。"))return;
+              try{await postJSON("/api/gem/loras/batch_delete",{filenames:[o.name]});lorasFileSig="";modelsSig="";await window.refreshGemFiles();poll(true)}
+              catch(e){showToast(e.message)}
+            };
+            lList.append(item);
+          }
+          reconcile("gemlora",loraItems);
+        }
+      }
       const key=JSON.stringify(row.images);
       if(key===filesSig)return;
       filesSig=key;
-      el("FileCount").textContent=gemFileCount+" 张";
+      el("FileCount").textContent=(row.count||0)+" 张";
       const grid=el("FileImages");grid.replaceChildren();
-      if(!gemFileCount)grid.innerHTML=empty("还没有 Anima-Gem 图片","去生成","gem");
+      if(!(row.count||0))grid.innerHTML=empty("还没有 Anima-Gem 图片","去生成","gem");
       for(const name of row.images) {
         const card=document.createElement("div"),url=imageURL(name);
         card.className="gal-item";
