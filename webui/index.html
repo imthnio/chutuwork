@@ -566,30 +566,52 @@
     .kbd-hint {font-size:12px;color:var(--muted);text-align:right;margin-top:6px}
 
     /* Lucian Kinetic Motion · Spotlight, Flowing Beam, Liquid Progress & Breathing Aura */
+    section {transition:transform .28s var(--ease),border-color .25s,box-shadow .28s}
     section::after {
       content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;
-      background:radial-gradient(420px circle at var(--mx,50%) var(--my,0%),rgba(0,132,255,.11),transparent 62%);
-      transition:opacity .28s var(--ease);
+      background:
+        radial-gradient(460px circle at var(--mx,50%) var(--my,0%),rgba(0,136,255,.15),transparent 58%),
+        radial-gradient(180px circle at var(--mx,50%) var(--my,0%),rgba(0,210,255,.10),transparent 65%);
+      transition:opacity .26s var(--ease);
     }
+    section:hover {transform:translateY(-2px);border-color:rgba(0,115,255,.42);box-shadow:inset 0 1px 0 #ffffff,0 6px 14px rgba(7,25,66,.05),0 22px 48px -14px rgba(0,87,255,.32)}
     section:hover::after {opacity:1}
     section > * {position:relative;z-index:1}
-    .card-title h2 svg {transition:transform .28s var(--spring),box-shadow .28s var(--ease)}
-    section:hover .card-title h2 svg {transform:translateY(-1px) scale(1.06) rotate(-3deg);box-shadow:inset 0 1px 0 #ffffff,0 6px 14px -2px rgba(0,87,255,.32)}
+    .brand svg {transition:transform .32s var(--spring),filter .28s}
+    .brand:hover svg {transform:rotate(-6deg) scale(1.09);filter:drop-shadow(0 6px 16px #0066ff77)}
+    #tabTrack {box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 18px -3px rgba(0,87,255,.55)}
+    .card-title h2 {font-weight:740;letter-spacing:-.025em}
+    .card-title h2 svg {transition:transform .3s var(--spring),box-shadow .28s var(--ease)}
+    section:hover .card-title h2 svg {transform:translateY(-1px) scale(1.08) rotate(-4deg);box-shadow:inset 0 1px 0 #ffffff,0 8px 18px -3px rgba(0,87,255,.40)}
+    .btn {position:relative;overflow:hidden}
+    .ripple-dot {position:absolute;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%) scale(0);background:rgba(0,140,255,.32);animation:ripple-pop .55s var(--ease) forwards}
+    .btn-primary .ripple-dot {background:rgba(255,255,255,.48)}
+    @keyframes ripple-pop {to{transform:translate(-50%,-50%) scale(3.4);opacity:0}}
+    input[type=range] {-webkit-appearance:none;appearance:none;height:6px;border-radius:99px;background:linear-gradient(90deg,#b8d8ff,#7ec4ff);outline:none}
+    input[type=range]::-webkit-slider-thumb {-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:white;border:3px solid #0057ff;box-shadow:0 2px 10px rgba(0,87,255,.45);transition:transform .18s var(--spring),box-shadow .18s}
+    input[type=range]::-webkit-slider-thumb:hover {transform:scale(1.18);box-shadow:0 0 0 5px rgba(0,119,255,.18),0 4px 14px rgba(0,87,255,.55)}
+    .log-box {background:linear-gradient(180deg,#061229 0%,#0b1d40 100%);border:1px solid rgba(0,162,255,.28);box-shadow:inset 0 1px 0 rgba(120,210,255,.14),0 8px 24px -10px rgba(0,30,90,.45);color:#cfe7ff}
+    #transfers {overflow:hidden}
+    #transfers::before {content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,#004cff 0%,#00c6ff 60%,#ff1a47 100%)}
+    .toast {background:linear-gradient(135deg,#071a40 0%,#003594 100%);color:white;border:1px solid rgba(0,194,255,.35);box-shadow:0 14px 36px -8px rgba(0,55,180,.55)}
     @media(prefers-reduced-motion:no-preference) {
       @keyframes flow-beam {0%{background-position:0% 50%} 100%{background-position:200% 50%}}
-      @keyframes cta-glow {0%,100%{box-shadow:inset 0 1px 0 #ffffff55,0 8px 22px -4px rgba(255,26,71,.42)} 50%{box-shadow:inset 0 1px 0 #ffffff66,0 10px 30px -2px rgba(255,26,71,.62)}}
-      @keyframes float-aura {0%,100%{transform:translate3d(0,0,0) scale(1)} 50%{transform:translate3d(1.5%,1.5%,0) scale(1.04)}}
+      @keyframes cta-glow {0%,100%{box-shadow:inset 0 1px 0 #ffffff55,0 8px 24px -4px rgba(255,26,71,.48)} 50%{box-shadow:inset 0 1px 0 #ffffff77,0 12px 34px -2px rgba(255,26,71,.72)}}
+      @keyframes float-aura {0%,100%{transform:translate3d(0,0,0) scale(1)} 50%{transform:translate3d(2%,1.8%,0) scale(1.06)}}
+      h1 {background:linear-gradient(120deg,#002fb3 0%,#0066ff 35%,#00b8ff 65%,#004cff 100%);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:flow-beam 9s linear infinite}
       body::before {
-        content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;
+        content:"";position:fixed;inset:-12%;z-index:-1;pointer-events:none;
         background:
-          radial-gradient(38vw 34vh at 16% 18%,rgba(0,102,255,.16),transparent 70%),
-          radial-gradient(34vw 30vh at 86% 24%,rgba(0,194,255,.15),transparent 70%),
-          radial-gradient(30vw 28vh at 78% 86%,rgba(255,26,71,.12),transparent 72%);
-        animation:float-aura 16s ease-in-out infinite;
+          radial-gradient(42vw 38vh at 14% 16%,rgba(0,95,255,.22),transparent 68%),
+          radial-gradient(38vw 34vh at 88% 20%,rgba(0,200,255,.20),transparent 68%),
+          radial-gradient(34vw 32vh at 80% 88%,rgba(255,26,71,.16),transparent 70%),
+          radial-gradient(28vw 26vh at 18% 86%,rgba(0,110,255,.14),transparent 70%);
+        animation:float-aura 14s ease-in-out infinite;
       }
-      header::before {background:linear-gradient(90deg,#004cff 0%,#00c6ff 35%,#ff1a47 55%,#00c6ff 80%,#004cff 100%);background-size:200% 100%;animation:flow-beam 7s linear infinite}
-      .meter:has(progress[value])::after {animation:flow-beam 1.8s linear infinite}
-      .btn.btn-primary:not(:disabled) {animation:cta-glow 3.2s ease-in-out infinite}
+      header::before {background:linear-gradient(90deg,#004cff 0%,#00c6ff 35%,#ff1a47 55%,#00c6ff 80%,#004cff 100%);background-size:200% 100%;animation:flow-beam 6s linear infinite}
+      #transfers::before {background-size:200% 100%;animation:flow-beam 5s linear infinite}
+      .meter:has(progress[value])::after {animation:flow-beam 1.6s linear infinite}
+      .btn.btn-primary:not(:disabled) {animation:cta-glow 3s ease-in-out infinite}
       #gemFeedback::before {animation:pulse 2s ease-out infinite}
       .workspace>.column>section,.workspace>section,#environmentSlot {animation:slide-in .38s var(--spring) backwards}
       @keyframes slide-in {from {opacity:0;transform:translate(var(--from,0),10px) scale(.988)}}
@@ -2400,6 +2422,16 @@
     const r = card.getBoundingClientRect();
     card.style.setProperty("--mx", (e.clientX - r.left) + "px");
     card.style.setProperty("--my", (e.clientY - r.top) + "px");
+  }, {passive: true});
+  document.addEventListener("pointerdown", e => {
+    const btn = e.target.closest && e.target.closest(".btn:not(:disabled)");
+    if (!btn || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+    const r = btn.getBoundingClientRect(), size = Math.max(r.width, r.height) * 0.65;
+    const dot = document.createElement("span");
+    dot.className = "ripple-dot";
+    dot.style.cssText = `left:${e.clientX - r.left}px;top:${e.clientY - r.top}px;width:${size}px;height:${size}px`;
+    btn.append(dot);
+    setTimeout(() => dot.remove(), 580);
   }, {passive: true});
   byId("genPrompt").addEventListener("keydown", e => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !byId("btnGen").disabled) {
