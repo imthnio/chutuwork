@@ -1,32 +1,17 @@
 (() => {
   const el=id=>document.getElementById("gem"+id);
-  const examples=[
-    "masterpiece, best quality, anime illustration, scenery, a small orange cat sitting on a tiled roof, back view, seaside town, distant ocean, summer afternoon, power lines, towering white cumulus clouds, blue sky, hydrangea, delicate lineart, cel shading",
-    "masterpiece, best quality, anime film background, night, glowing train crossing a stone bridge, starlit sky, milky way, reflections in a mountain lake, fireflies, deep indigo, golden windows, detailed scenery",
-    "masterpiece, best quality, anime illustration, 1girl, adult florist, green apron, short brown hair, holding a bouquet of pink peonies, smiling, sunlit flower shop, delicate lineart, soft pastel colors"
-  ];
-  el("Prompt").value=examples[0];
   el("Neg").value="worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
-  document.querySelectorAll(".gemExamples button").forEach((btn,i)=>btn.onclick=()=>{el("Prompt").value=examples[i];el("Prompt").focus()});
   const imageURL=name=>"/api/gem/image/"+encodeURIComponent(name);
-  let selected="",sig="",timer,version=0;
-  function show(name) {
-    selected=name;
-    el("View").hidden=el("Save").hidden=el("Reuse").hidden=false;
-    el("View").href=el("Save").href=el("Preview").src=imageURL(name);
-    el("Save").download=name;
-    el("Info").textContent=name.startsWith("verify-")?"示例 · 海边小猫":"点击图片查看原图";
-
-  }
-  el("Reuse").onclick=async()=>{
+  let sig="",timer,version=0;
+  async function reuseSettings(name) {
     try {
-      const row=await (await request("/api/gem/settings/"+encodeURIComponent(selected))).json();
+      const row=await (await request("/api/gem/settings/"+encodeURIComponent(name))).json();
       for(const field of ["Prompt","Neg","Size","Steps","Cfg","Seed","Weight","Lora","Denoise"]) el(field).value=row[field];
       el("Denoise").oninput();el("Remove").click();
       el("Msg").textContent=row.hadReference?"已复用参数，请重新上传原参考图。":"已填入这张图的参数。清空种子即可随机生成。";
       el("Prompt").focus();
     } catch(e) {el("Msg").textContent=e.message}
-  };
+  }
   async function poll() {
     clearTimeout(timer);
     const v=++version;
@@ -55,8 +40,7 @@
       const key=data.images.join(",");
       if(key!==sig&&!active) {
         sig=key;
-        if(data.images.length) show(data.images[0]);
-        else el("View").hidden=el("Save").hidden=el("Reuse").hidden=true;
+        window.refreshGemFiles();
       }
     } catch(e){el("Msg").textContent=e.message}
     finally{if(v===version) timer=setTimeout(poll,wait)}
@@ -228,7 +212,7 @@
           <div class="line"><button class="btn btn-soft btn-sm" data-reuse>复用参数</button>${downloadLink(url,title)}
           <button class="btn btn-sm" data-rename>重命名</button><button class="btn btn-sm btn-danger" data-delete>删除</button></div></div>`;
         card.querySelector("[data-reuse]").onclick=async()=>{
-          training=false;switchTab("gem");show(name);await el("Reuse").onclick();
+          training=false;switchTab("gem");display();await reuseSettings(name);
         };
         card.querySelector("[data-rename]").onclick=()=>renameFile("gemimg",name);
         card.querySelector("[data-delete]").onclick=async()=>{

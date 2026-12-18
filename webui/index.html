@@ -184,7 +184,7 @@
     }
     #modelDetails .line,#dlBox,#presetModal .btn-soft {margin-top:14px}
     #modelDetails .line .btn {flex:auto}
-    #paneGen {grid-template-columns:minmax(370px,1fr) 1.85fr}
+    #paneGen {grid-template-columns:minmax(350px,1fr) minmax(0,1.2fr)}
     #paneFiles {grid-template-columns:minmax(360px,1fr) 1.4fr}
     #paneFiles section,.canvas {min-height:calc(100dvh - 205px)}
     #paneGen .pair,.range,#deleteUploaded {margin-top:16px}
@@ -461,27 +461,22 @@
     #sampleGrid img {display:block;width:100%;border-radius:10px}
     #sampleGrid a {font-size:12px;color:var(--sub)}
     #paneGem .workspace{grid-template-columns:minmax(350px,0.82fr) minmax(0,1.45fr)}
-    #gemForm details,.gemExamples,#gemForm .pair,#gemProgress{margin-top:16px}
-    .gemExamples{margin-bottom:20px;gap:7px}
+    #paneGem #gemDrawing{grid-template-columns:minmax(0,780px);justify-content:center}
+    #gemForm details,#gemForm .pair,#gemProgress{margin-top:16px}
     #gemPrompt{height:154px}
-    #gemMsg,#gemInfo{margin:12px 0 0;overflow-wrap:anywhere}
+    #gemMsg{margin:12px 0 0;overflow-wrap:anywhere}
     #gemProgress{width:100%;accent-color:var(--primary);height:7px}
-    #gemView{display:block;border-radius:12px;background:var(--surface);overflow:hidden;cursor:zoom-in}
-    #gemPreview{width:100%;max-height:58vh;object-fit:contain;display:block}
     .workspace-title,#kreaModes,#kreaModes button {display:flex;align-items:center}
     .workspace-title {gap:20px;flex-wrap:wrap}
     #kreaModes {padding:4px;gap:3px;background:#e9e9f2;border-radius:12px}
     #kreaModes button {gap:6px;padding:8px 15px;border-radius:9px;color:var(--sub);font-weight:550}
     #kreaModes button[aria-pressed=true] {color:var(--primary-hover);background:white;box-shadow:0 1px 5px #20184615}
-    #kreaPreview img {display:block;width:100%;max-height:62vh;object-fit:contain;background:var(--surface);border-radius:12px}
-    #kreaPreview .empty {min-height:45vh}
-    #kreaPreview .line {justify-content:center;margin-top:12px}
     #gemFileImages .gal-foot .line {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
     #gemFileImages strong {overflow-wrap:anywhere}
     @media(max-width:720px){.heading{flex-wrap:wrap}.workspace-title{gap:10px}#kreaModes button{padding:7px 9px;font-size:13px}}
     @media(min-width:851px) and (max-width:1180px){header nav button{padding:0 10px}header .tools{gap:7px}.brand span{display:none}header{grid-template-columns:auto 1fr auto}header nav{justify-self:center}}
     @media(max-width:850px){#paneGem .workspace{grid-template-columns:1fr}}
-    @media(max-width:510px){header nav button svg:not([viewBox]){display:none}header nav button{font-size:12px}.gemExamples .btn{padding:6px 7px}}
+    @media(max-width:510px){header nav button svg:not([viewBox]){display:none}header nav button{font-size:12px}}
     #gemFeedback {margin:12px 0 16px;min-height:28px}
     #gemFeedback p,#gemFeedback progress{margin:0}
     #gemFeedback progress{width:min(190px,32vw)}
@@ -496,7 +491,6 @@
     #gemFile,#gemDataset{max-width:100%}
     #gemForm .gemChoice{grid-template-columns:1.55fr 1fr}
     #gemDrawing .card-title{margin-bottom:14px}
-    #gemDrawing .gemExamples{margin-bottom:10px}
     #gemPrompt{height:115px}
     #gemDrawing #gemForm details{margin-top:10px}
     #gemForm progress{margin-top:6px}
@@ -504,7 +498,6 @@
     #installBanner {padding:14px var(--edge);background:#eeebff;color:#4937bb}
     #installBanner .line {justify-content:space-between;font-size:14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
     #installPercent {display:block;width:100%;height:9px;margin:9px 0 0;accent-color:var(--primary)}
-    #kreaPreview .line {flex-wrap:wrap}
   </style>
 </head>
 <body>
@@ -574,12 +567,12 @@
         <div class="pair">
           <div>
             <label for="projectName">项目名称</label>
-            <input id="projectName" type="text" value="my_krea2_lora" maxlength="64" aria-describedby="projectHelp" onchange="refreshStatus(true)">
+            <input id="projectName" type="text" placeholder="例如 my_krea2_lora" maxlength="64" aria-describedby="projectHelp" onchange="refreshStatus(true)">
             <p id="projectHelp">换名字会切换图片集，填回原名可找回原图。</p>
           </div>
           <div>
             <label for="triggerWord">触发词</label>
-            <input id="triggerWord" type="text" value="sks_krea" placeholder="例如 sks_cat" aria-describedby="triggerHelp">
+            <input id="triggerWord" type="text" placeholder="例如 sks_cat" aria-describedby="triggerHelp">
             <p id="triggerHelp">上传时自动写入描述，出图时用它唤起特征。</p>
           </div>
         </div>
@@ -1055,17 +1048,16 @@
         </div>
         <p id="lastRef"></p>
       </section>
-      <section>
+    </div>
+    <section>
         <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2>
-          <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
+          <div class="line">
+            <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
+            <button class="plain" onclick="openPictures('krea')">在文件管理中查看图片</button>
+          </div>
         </div>
         <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light"></textarea>
-        <p>上方填写的触发词会自动加入提示词，也可以在这里直接写。下方示例会替换描述。</p>
-        <div class="line examples">
-          <button onclick="fillPrompt('a cute cat sitting on a sunlit windowsill, warm cozy photography, ultra detailed')">窗台小猫</button>
-          <button onclick="fillPrompt('cinematic portrait of a young woman in rain with neon reflections, cyberpunk city night, 8k')">霓虹人像</button>
-          <button onclick="fillPrompt('watercolor illustration of a quiet mountain village in autumn, soft pastel colors')">秋日水彩</button>
-        </div>
+        <p>上方填写的触发词会自动加入提示词，也可以在这里直接写。</p>
         <label for="genAspect">画幅与尺寸</label>
         <select id="genAspect">
             <option value="1024x1024" selected>1:1 正方形 / 头像主图 (1024×1024)</option>
@@ -1096,18 +1088,13 @@
         <p>先生成 1 张看看。想对比不同强度，可填同一个整数来固定随机起点。</p>
         <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()" disabled><svg><use href="#spark"/></svg>生成图片</button>
         <button class="btn btn-danger btn-lg" id="btnStopGen" onclick="stopGenerate()" hidden>停止生成</button>
+        <div id="genActivity" class="line" hidden><svg aria-hidden="true"><use href="#spark"/></svg><span id="genActivityText"></span></div>
         <p id="genMsg" role="status"></p>
         <details id="promptDetails" hidden><summary>本次实际提示词与采样设置</summary>
           <p id="actualSettings"></p><p id="effectivePrompt"></p>
         </details>
         <details><summary>生成日志</summary><pre class="log-box" id="genLogs"></pre></details>
       </section>
-    </div>
-    <section class="canvas">
-      <div class="card-title"><h2><svg><use href="#photo"/></svg>出图预览</h2><button class="plain" onclick="openPictures('krea')">查看全部图片</button></div>
-      <div id="genActivity" class="line" hidden><svg aria-hidden="true"><use href="#spark"/></svg><span id="genActivityText"></span></div>
-      <div id="kreaPreview"></div>
-    </section>
   </div>
   </div>
   <div id="paneGem" role="tabpanel" aria-labelledby="tabBtnGem" hidden>
@@ -1134,7 +1121,7 @@
           <label>训练图片 · 1 至 80 张 <input id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple required></label>
           <div id="gemThumbs"></div>
           <p>选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
-          <label>模型名 · 英文、数字、横线或下划线<input id="gemName" value="my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
+          <label>模型名 · 英文、数字、横线或下划线<input id="gemName" placeholder="例如 my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
           <label>触发词<input id="gemTrigger" placeholder="例如 sora_cat，生成时也要写进提示词" maxlength="200" required></label>
           <div class="pair">
             <label>训练步数<input id="gemTrainSteps" type="number" value="200" min="1" max="3000" required></label>
@@ -1155,11 +1142,10 @@
     </div>
     <div class="workspace" id="gemDrawing" hidden>
     <section>
-      <div class="card-title"><h2><svg><use href="#photo"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
+      <div class="card-title"><h2><svg><use href="#photo"/></svg>画面描述</h2><div class="line"><span class="badge">Anima-Gem 2.9B · v1</span><button type="button" class="plain" onclick="openPictures('gem')">在文件管理中查看图片</button></div></div>
       <form id="gemForm">
         <label for="gemPrompt">正向提示词</label>
         <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风"></textarea>
-        <div class="line gemExamples"><small>试一试</small><button type="button" class="btn btn-soft btn-sm">海边小猫</button><button type="button" class="btn btn-soft btn-sm">星空列车</button><button type="button" class="btn btn-soft btn-sm">花店少女</button></div>
         <div class="gemRef">
           <div class="line"><label for="gemFile">人设图 / 参考图</label><small>可选</small>
             <button type="button" class="plain" id="gemRemove" hidden>移除</button>
@@ -1190,12 +1176,6 @@
         </details>
         <button id="gemStart" class="btn btn-primary btn-lg" type="submit">生成图片</button>
       </form>
-    </section>
-    <section>
-      <div class="card-title"><h2>出图预览</h2><div class="line"><button class="plain" id="gemReuse" hidden>复用参数</button><a class="btn btn-sm" id="gemSave" download hidden>下载 PNG</a></div></div>
-      <a id="gemView" target="_blank" rel="noopener" hidden><img alt="Anima-Gem 出图预览" id="gemPreview"></a>
-      <p id="gemInfo">生成后可点击图片查看原图</p>
-      <button class="plain" onclick="openPictures('gem')">在文件管理中查看全部图片</button>
     </section>
   </div>
   </div>
@@ -2506,22 +2486,6 @@
     if(model==="gem" && panel.hidden){ window.refreshGemFiles().then(()=>panel.scrollIntoView({block:"start"}));return; }
     if (!panel.hidden) panel.scrollIntoView({block:"start"});
   }
-  function previewResult(images,index=0) {
-    const box=byId("kreaPreview"), im=images[index];
-    if(!im) {
-      box.innerHTML='<div class="empty"><svg class="art"><use href="#photo"/></svg><strong>生成后在这里预览图片</strong><p>历史作品保存在文件管理中。</p></div>';
-      return;
-    }
-    const url=escapeHtml(im.url),name=escapeHtml(im.name);
-    box.innerHTML=`<a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="${name}"></a>
-      <div class="line"><button class="btn btn-sm" data-back>上一张</button><small>${index+1} / ${images.length}</small>
-      <button class="btn btn-sm" data-next>下一张</button>
-      <button class="btn btn-soft btn-sm" data-image-prompt="${name}">查看提示词</button>${downloadLink(im.download_url,im.name)}</div>`;
-    const back=box.querySelector("[data-back]"), next=box.querySelector("[data-next]");
-    back.disabled=index===0; next.disabled=index===images.length-1;
-    back.onclick=()=>previewResult(images,index-1);
-    next.onclick=()=>previewResult(images,index+1);
-  }
   function imageCard(im) {
     const name=escapeHtml(im.name);
     return `<div class="gal-item">
@@ -2562,7 +2526,6 @@
       const hasPrevious = !!lastGenGallerySig;
       lastGenGallerySig = sig;
 
-      previewResult(images);
       byId("mgrImgGallery").innerHTML = images.length ? images.map(imageCard).join("") : empty("还没有生成图片","去生成","gen");
       reconcile("genimg",images);
       if (hasPrevious && !reducedMotion.matches) {
