@@ -9,15 +9,19 @@
        https://lucianlabs.dev/uxui-prompt/ · MIT (c) 2026 Seokwoooo */
     :root {
       color-scheme:light;
-      --ink:#191824; --sub:#555465; --muted:#6b6a7c;
-      --border:#e4e3ec; --surface:#f6f6fa; --primary:#6955ec; --primary-hover:#5541d1;
-      --tint:#f0edff; --ok:#067956; --warn:#a9530b; --danger:#bd2949;
+      --ink:#0f172a; --sub:#475569; --muted:#64748b;
+      --border:#dbe6f5; --surface:#f1f6fd; --primary:#2563eb; --primary-hover:#1d4ed8;
+      --blue-grad:linear-gradient(135deg,#2563eb 0%,#0ea5e9 100%);
+      --blue-soft-grad:linear-gradient(135deg,#eff6ff 0%,#e0f2fe 100%);
+      --red-grad:linear-gradient(135deg,#ef4444 0%,#dc2626 100%);
+      --red-grad-hover:linear-gradient(135deg,#dc2626 0%,#b91c1c 100%);
+      --tint:#e8f2ff; --ok:#067956; --warn:#b45309; --danger:#dc2626;
       --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.34,1.45,.64,1);
-      --gap:clamp(16px,1.4vw,28px); --pad:clamp(20px,1.7vw,34px); --edge:clamp(24px,3vw,72px);
+      --gap:clamp(16px,1.4vw,24px); --pad:clamp(20px,1.6vw,30px); --edge:clamp(16px,2vw,36px);
     }
     * {box-sizing:border-box;min-width:0}
     [hidden] {display:none!important}
-    body {margin:0;background:#f5f5f9;color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    body {margin:0;min-height:100dvh;background:linear-gradient(180deg,#eef5ff 0%,#f7faff 48%,#edf4fd 100%);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
     h1,h2,p,dl,dd,pre {margin:0}
     h1 {font-size:clamp(24px,1.85vw,34px);letter-spacing:-.04em}
     h2 {font-size:clamp(17px,1.17vw,21px);line-height:1.4;letter-spacing:-.02em}
@@ -28,33 +32,34 @@
     button,a {background:transparent;text-decoration:none;border:0;padding:0;transition:background .18s,color .18s,box-shadow .18s,transform .2s var(--spring),border-color .2s}
     button:disabled {opacity:.55;cursor:not-allowed}
     button:active:not(:disabled),a.btn:active {transform:scale(.975)}
-    :focus-visible {outline:3px solid #9a8cf9;outline-offset:3px}
+    :focus-visible {outline:3px solid #60a5fa;outline-offset:3px}
     svg:not([viewBox]),svg.icon {width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
     .btn,.plain,.tools,.line,.tool-bar,.brand,nav,nav button,header,.heading,.card-title,h2,.bulk-bar,.out-row,summary,.model-row,.chk-label {display:flex;align-items:center;gap:9px}
     .line,.tool-bar,.bulk-bar,.out-row,.card-title,.tools {flex-wrap:wrap}
     header,.heading,.card-title,.bulk-bar,.out-row,.model-row {justify-content:space-between}
-    header {display:grid;grid-template-columns:1fr auto 1fr;padding:15px var(--edge);background:white;border-bottom:1px solid var(--border)}
+    header {display:grid;grid-template-columns:1fr auto 1fr;padding:14px var(--edge);background:linear-gradient(90deg,#ffffff 0%,#f6faff 55%,#f0f7ff 100%);border-bottom:1px solid var(--border);box-shadow:0 1px 8px #1d4ed80d}
     .brand {font-size:21px;font-weight:760;letter-spacing:.01em;white-space:nowrap;gap:10px}
     .brand span {font-weight:500;letter-spacing:-.04em;margin-left:-5px;color:var(--muted)}
-    nav {position:relative;padding:4px;gap:0;border-radius:14px;background:#f2f2f7;box-shadow:inset 0 0 0 1px #17132d08}
+    nav {position:relative;padding:4px;gap:0;border-radius:14px;background:#e6f0fc;box-shadow:inset 0 0 0 1px #1d4ed814}
     nav button {position:relative;justify-content:center;min-height:36px;padding:0 clamp(14px,1.65vw,34px);font-weight:550;gap:7px;white-space:nowrap;color:var(--sub);border-radius:10px}
     nav button[aria-selected=true],nav button:hover,.plain,em,output {color:var(--primary-hover);font-style:normal}
-    #tabTrack {position:absolute;inset-block:4px;background:white;border-radius:10px;box-shadow:0 1px 3px #2018461a,0 4px 10px -6px #38257538}
-    nav small {font-size:11px;line-height:18px;padding:0 6px;border-radius:6px;background:#1613350e}
+    #tabTrack {position:absolute;inset-block:4px;background:white;border-radius:10px;box-shadow:0 1px 3px #1d4ed822,0 4px 10px -6px #0ea5e955}
+    nav small {font-size:11px;line-height:18px;padding:0 6px;border-radius:6px;background:#dc262614;color:#dc2626;font-weight:650}
     .tools {justify-content:flex-end}
     header .tools {gap:18px}
     .plain,.btn {display:inline-flex;font-weight:550;justify-content:center;gap:7px;line-height:1.35;white-space:nowrap}
     .plain {min-height:32px;font-size:13px}
-    .plain:hover {color:#352098}
+    .plain:hover {color:#1e40af}
     header .plain {color:var(--sub);font-size:14px}
     a.btn {color:var(--ink)}
-    .btn {padding:9px 14px;min-height:38px;border:1px solid #dfdee8;background:white;border-radius:10px;box-shadow:0 2px 3px #20183406}
-    .btn:not(:disabled):hover {border-color:#b9b3d2;background:var(--surface)}
-    .btn.btn-soft,.btn.btn-ok {color:var(--primary-hover);background:var(--tint);box-shadow:none;border-color:transparent}
-    .btn.btn-primary {color:white;background:var(--primary);border-color:#5f4bdb;box-shadow:inset 0 1px 0 #ffffff35,0 3px 6px #5039e525}
-    .btn.btn-primary:not(:disabled):hover {background:var(--primary-hover);border-color:transparent;box-shadow:0 4px 15px #523ecc38}
-    .btn.btn-danger {color:var(--danger);background:#fff3f6;border-color:transparent;box-shadow:none}
-    .btn.btn-danger:hover {background:#ffe5ed}
+    .btn {padding:9px 14px;min-height:38px;border:1px solid #d4e2f4;background:white;border-radius:10px;box-shadow:0 2px 3px #1d4ed808}
+    .btn:not(:disabled):hover {border-color:#93c5fd;background:var(--surface)}
+    .btn.btn-soft,.btn.btn-ok {color:var(--primary-hover);background:var(--blue-soft-grad);box-shadow:none;border-color:#bfdbfe}
+    .btn.btn-soft:not(:disabled):hover,.btn.btn-ok:not(:disabled):hover {background:linear-gradient(135deg,#dbeafe 0%,#bae6fd 100%);border-color:#60a5fa}
+    .btn.btn-primary {color:white;background:var(--red-grad);border-color:#dc2626;box-shadow:inset 0 1px 0 #ffffff40,0 4px 12px #dc262633}
+    .btn.btn-primary:not(:disabled):hover {background:var(--red-grad-hover);border-color:transparent;box-shadow:0 6px 18px #dc262647}
+    .btn.btn-danger {color:var(--danger);background:#fef2f2;border-color:#fecaca;box-shadow:none}
+    .btn.btn-danger:hover {background:#fee2e2;border-color:#f87171}
     .btn-sm,.examples button {font-size:13px;min-height:32px;padding:6px 10px;border-radius:8px}
     .btn-lg {width:100%;font-size:16px;min-height:46px;margin-top:14px;border-radius:12px}
     .btn[aria-busy=true]::before {content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
@@ -67,26 +72,26 @@
     @keyframes enter {from{opacity:0;transform:translateY(7px)}}
     section,dialog,#transfers {padding:var(--pad);border:1px solid var(--border);background:white;border-radius:18px;box-shadow:0 2px 5px #1c183005,0 1px 1px #1c183003}
     .card-title {margin-bottom:18px}
-    .num {display:grid;place-items:center;flex:none;width:27px;height:27px;color:var(--primary-hover);background:var(--tint);border-radius:9px;font:700 15px/1 system-ui}
+    .num {display:grid;place-items:center;flex:none;width:27px;height:27px;color:white;background:var(--blue-grad);border-radius:9px;font:700 15px/1 system-ui}
     h2 svg {color:var(--primary)}
-    .badge {display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);font-weight:550;background:var(--surface);padding:4px 10px;border-radius:40px}
+    .badge {display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--primary-hover);font-weight:550;background:var(--blue-soft-grad);padding:4px 10px;border-radius:40px}
     .badge.ok {color:var(--ok);background:#e8f8f2}
     .badge.warn,.check-item.warn,#offline {color:var(--warn);background:#fff6e8}
     #modelBadge:before {content:"";height:6px;width:6px;background:currentColor;border-radius:50%}
     #offline {padding:10px;margin-bottom:12px}
     .pair,.presets,.thumb-grid,.gallery {display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
     label {display:block;font-weight:560;margin-bottom:6px}
-    input:not([type=checkbox],[type=range],[type=file]),select,textarea {width:100%;height:42px;padding:0 12px;border:1px solid #dcdbe5;border-radius:10px;background:white;outline:none;transition:border-color .2s,box-shadow .2s}
-    input:not([type=checkbox]):focus,select:focus,textarea:focus {border-color:var(--primary);box-shadow:0 0 0 3px #6a57f21c}
+    input:not([type=checkbox],[type=range],[type=file]),select,textarea {width:100%;height:42px;padding:0 12px;border:1px solid #d4e2f4;border-radius:10px;background:white;outline:none;transition:border-color .2s,box-shadow .2s}
+    input:not([type=checkbox]):focus,select:focus,textarea:focus {border-color:var(--primary);box-shadow:0 0 0 3px #2563eb22}
     input:invalid:not(:focus),select:invalid {border-color:var(--danger)}
     input+p,select+p,textarea+p,#gpuHelp,#trainMeta,.upload-hint,#genMsg {margin-top:6px}
     input[type=checkbox],input[type=range] {accent-color:var(--primary);vertical-align:middle;margin:0;width:17px;height:17px;flex:none}
     input[type=range] {width:100%}
-    #dropzone {display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;padding:16px;margin-top:19px;min-height:clamp(165px,20vh,260px);border:1.5px dashed #b6abee;border-radius:14px;background:radial-gradient(ellipse at center,#f8f7ff 12%,transparent 86%),radial-gradient(#7665dd1f .8px,transparent 1px) 0 0/14px 14px,#f9f8ff}
+    #dropzone {display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;padding:16px;margin-top:19px;min-height:clamp(165px,20vh,260px);border:1.5px dashed #93c5fd;border-radius:14px;background:radial-gradient(ellipse at center,#f0f7ff 12%,transparent 86%),radial-gradient(#2563eb22 .8px,transparent 1px) 0 0/14px 14px,#f5f9ff}
     #dropzone strong {font-size:16px}
     #dropzone span {margin-top:4px;color:var(--muted);font-size:13px}
-    svg.art {stroke:none;width:86px;height:69px;filter:drop-shadow(0 5px 5px #44339815);margin-bottom:6px;transition:transform .35s var(--spring)}
-    #dropzone:hover,#dropzone.drag {border-color:var(--primary);background-color:#efedff}
+    svg.art {stroke:none;width:86px;height:69px;filter:drop-shadow(0 5px 5px #1d4ed81a);margin-bottom:6px;transition:transform .35s var(--spring)}
+    #dropzone:hover,#dropzone.drag {border-color:var(--primary);background-color:#e0f2fe}
     #dropzone:hover .art,#dropzone.drag .art {transform:translateY(-4px) rotate(-5deg)}
     #captionTools {margin-top:14px}
     .line label,.bulk-bar label,.chk-label {margin:0;font-size:13px;font-weight:500}
@@ -110,9 +115,9 @@
     .preset-card b {font-size:15px;align-self:end;padding-right:14px}
     .preset-card span {color:var(--muted);font-size:12.5px;align-self:start;margin-top:3px}
     .preset-card:after {content:"";position:absolute;right:10px;top:10px;width:14px;height:14px;border:1px solid #ceccd8;border-radius:50%}
-    .preset-card:hover {border-color:#aba1ed;transform:translateY(-2px)}
-    .preset-card[aria-pressed=true] {border-color:var(--primary);box-shadow:0 0 0 1px var(--primary);background:#f7f6ff}
-    .preset-card[aria-pressed=true]:after {background:var(--primary);border-color:var(--primary);animation:enter .25s var(--spring)}
+    .preset-card:hover {border-color:#60a5fa;transform:translateY(-2px)}
+    .preset-card[aria-pressed=true] {border-color:var(--primary);box-shadow:0 0 0 1px var(--primary);background:var(--blue-soft-grad)}
+    .preset-card[aria-pressed=true]:after {background:var(--blue-grad);border-color:var(--primary);animation:enter .25s var(--spring)}
     .preset-card[aria-pressed=true]:before {content:"";position:absolute;top:14px;right:14px;width:7px;height:4px;border:solid white;border-width:0 0 2px 2px;transform:rotate(-45deg);z-index:1}
     .advice {margin:14px 0}
     summary {list-style:none;min-height:32px;color:var(--sub);font-weight:550;gap:8px}
@@ -131,33 +136,33 @@
     .switch input {position:absolute;inset:0;opacity:0}
     .slider {width:40px;height:23px;background:#c6c5d2;border-radius:30px;transition:background .2s}
     .slider:before {content:"";display:block;width:17px;height:17px;margin:3px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .27s var(--spring)}
-    input:checked+.slider {background:var(--primary)}
+    input:checked+.slider {background:var(--blue-grad)}
     input:checked+.slider:before {transform:translateX(17px)}
-    input:focus-visible+.slider {outline:3px solid #a798ff}
+    input:focus-visible+.slider {outline:3px solid #60a5fa}
     dl {display:grid;grid-template-columns:auto 1fr;row-gap:12px}
     dt {color:var(--muted)}
     dd {text-align:right;font-weight:570}
-    .next {background:#f6f5ff;color:#594e89;font-size:13px;padding:10px 13px;border-radius:9px;margin-top:18px}
+    .next {background:var(--blue-soft-grad);color:#1e3a8a;font-size:13px;padding:10px 13px;border-radius:9px;margin-top:18px}
     .next button {text-align:left;color:var(--primary-hover);font-weight:600;text-decoration:underline;text-underline-offset:3px}
     .monitor .line {justify-content:space-between;font-size:13px}
     .monitor .line strong {flex:1}
     .monitor details,#paneGen details {margin-top:8px;font-size:13px}
-    progress {appearance:none;display:block;width:100%;height:7px;border-radius:20px;margin-top:10px;border:0;overflow:hidden;background:#ececf3;color:var(--primary);accent-color:var(--primary)}
+    progress {appearance:none;display:block;width:100%;height:7px;border-radius:20px;margin-top:10px;border:0;overflow:hidden;background:#e2ecf8;color:var(--primary);accent-color:var(--primary)}
     progress::-webkit-progress-bar {background:transparent}
-    progress::-webkit-progress-value {background:currentColor;border-radius:20px;transition:width .25s var(--ease)}
-    progress::-moz-progress-bar {background:currentColor;border-radius:20px}
-    progress:indeterminate {background:linear-gradient(100deg,#eeedf8 25%,#a294ff 45%,#eeedf8 65%) 100% 0/240% 100%;animation:loading 1.4s linear infinite}
+    progress::-webkit-progress-value {background:var(--blue-grad);border-radius:20px;transition:width .25s var(--ease)}
+    progress::-moz-progress-bar {background:var(--blue-grad);border-radius:20px}
+    progress:indeterminate {background:linear-gradient(100deg,#dbeafe 25%,#38bdf8 45%,#dbeafe 65%) 100% 0/240% 100%;animation:loading 1.4s linear infinite}
     @keyframes loading {to{background-position:-80% 0}}
-    .log-box {white-space:pre-wrap;overflow:auto;background:#1a1926;color:#e3e1ff;max-height:290px;font:12px/1.55 ui-monospace,monospace;padding:14px;border-radius:10px;margin-top:10px}
+    .log-box {white-space:pre-wrap;overflow:auto;background:#0f172a;color:#dbeafe;max-height:290px;font:12px/1.55 ui-monospace,monospace;padding:14px;border-radius:10px;margin-top:10px}
     .log-box:empty:before {content:"任务开始后，这里会显示运行记录。"}
     .check-item {padding:9px 12px;border-radius:8px;margin-top:8px;font-size:13px;background:#ecfaf6;color:var(--ok)}
-    .check-item.error {background:#fff3f4;color:var(--danger)}
+    .check-item.error {background:#fef2f2;color:var(--danger)}
     /* Lucian #472 · 磁盘已用比例与剩余容量 */
-    .storage,.turbo-info {padding:12px 14px;border-radius:12px;background:#f6f5ff}
+    .storage,.turbo-info {padding:12px 14px;border-radius:12px;background:var(--blue-soft-grad)}
     .storage+.storage {margin-top:8px}
     .storage .line,.resource-heading {justify-content:space-between;gap:4px 10px}
     .storage b {font-size:20px;letter-spacing:-.03em;color:var(--primary-hover)}
-    .storage progress {height:8px;background:#e5e2fa;margin:8px 0 6px}
+    .storage progress {height:8px;background:#dbeafe;margin:8px 0 6px}
     .storage p {font-size:12px;margin-top:5px}
     .storage.low {background:#fff7ed}
     .storage.low progress,.storage.low b,.caution {color:var(--warn)}
@@ -221,7 +226,7 @@
     #outputList {max-height:350px;overflow:auto;margin-bottom:8px}
     dialog {color:var(--ink);width:min(540px,94vw);max-height:88dvh;box-shadow:0 20px 70px #17113333}
     dialog[open] {animation:enter .24s var(--ease)}
-    dialog::backdrop {background:#18142b55;backdrop-filter:blur(4px)}
+    dialog::backdrop {background:#0f172a66;backdrop-filter:blur(4px)}
     dialog h2 {margin-right:30px}
     dialog p,dialog .tools {margin-top:14px}
     dialog input {margin-top:12px}
@@ -339,11 +344,11 @@
     .style-row {background:#fff8ee;border-color:#f7e9d8}
     #trainEta {color:var(--primary-hover);margin-top:7px;font-size:13px}
     #splitDialog {width:min(1160px,96vw);max-height:94dvh}
-    #splitDialog .bulk-bar {position:sticky;bottom:0;z-index:2;margin:16px 0 0;background:#f6f5ff}
+    #splitDialog .bulk-bar {position:sticky;bottom:0;z-index:2;margin:16px 0 0;background:var(--blue-soft-grad)}
     #sheetCanvas {display:block;max-width:100%;max-height:42dvh;margin:12px auto;cursor:crosshair;touch-action:none}
     #cutGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:10px}
     .cut {border:1px solid var(--border);border-radius:12px;padding:8px;margin:0;font-size:13px}
-    .cut:has(:checked) {border-color:var(--primary);background:#f8f6ff}
+    .cut:has(:checked) {border-color:var(--primary);background:#eff6ff}
     .cut canvas {display:block;width:100%;height:145px;object-fit:contain;background:white;margin:6px 0;border-radius:8px}
     .cut small {display:block}
     .cut .line {justify-content:space-between}
@@ -412,7 +417,7 @@
         .btn:not(:disabled):hover:not(:active) {transform:translateY(-1px)}
         .btn:hover svg {transform:scale(1.1)}
         .close:hover {transform:rotate(12deg)}
-        .gal-item:hover,.cut:hover {border-color:#b0a7ee;box-shadow:0 4px 12px #35208312}
+        .gal-item:hover,.cut:hover {border-color:#60a5fa;box-shadow:0 4px 12px #1d4ed81a}
       }
       @supports (interpolate-size:allow-keywords) and selector(details::details-content) {
         :is(#advanced,#help details,#transfers)::details-content {
@@ -445,7 +450,7 @@
     .prompt-result .card-title {margin:0 0 4px}
     #commonCaption,.thumb p {color:var(--primary-hover);white-space:pre-wrap}
     .thumb p {margin-top:6px;max-height:90px;overflow:auto;font-size:12px}
-    #refDrop {width:100%;display:grid;gap:6px;justify-items:center;background:var(--surface);padding:18px;border:1px dashed #b6addf;border-radius:12px}
+    #refDrop {width:100%;display:grid;gap:6px;justify-items:center;background:var(--surface);padding:18px;border:1px dashed #93c5fd;border-radius:12px}
     #refDrop:hover,#refDrop.drag {background:var(--tint);border-color:var(--primary)}
     #refPreview {width:100%;max-height:240px;object-fit:contain}
     #refStrength {display:block;width:100%;accent-color:var(--primary)}
@@ -461,16 +466,16 @@
     #sampleGrid img {display:block;width:100%;border-radius:10px}
     #sampleGrid a {font-size:12px;color:var(--sub)}
     #paneGem .workspace{grid-template-columns:minmax(350px,0.82fr) minmax(0,1.45fr)}
-    #paneGem #gemDrawing{grid-template-columns:minmax(0,780px);justify-content:center}
+    #paneGem #gemDrawing{grid-template-columns:minmax(0,1fr)}
     #gemForm details,#gemForm .pair,#gemProgress{margin-top:16px}
     #gemPrompt{height:154px}
     #gemMsg{margin:12px 0 0;overflow-wrap:anywhere}
     #gemProgress{width:100%;accent-color:var(--primary);height:7px}
     .workspace-title,#kreaModes,#kreaModes button {display:flex;align-items:center}
     .workspace-title {gap:20px;flex-wrap:wrap}
-    #kreaModes {padding:4px;gap:3px;background:#e9e9f2;border-radius:12px}
+    #kreaModes {padding:4px;gap:3px;background:#e6f0fc;border-radius:12px}
     #kreaModes button {gap:6px;padding:8px 15px;border-radius:9px;color:var(--sub);font-weight:550}
-    #kreaModes button[aria-pressed=true] {color:var(--primary-hover);background:white;box-shadow:0 1px 5px #20184615}
+    #kreaModes button[aria-pressed=true] {color:var(--primary-hover);background:white;box-shadow:0 1px 5px #1d4ed822}
     #gemFileImages .gal-foot .line {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
     #gemFileImages strong {overflow-wrap:anywhere}
     @media(max-width:720px){.heading{flex-wrap:wrap}.workspace-title{gap:10px}#kreaModes button{padding:7px 9px;font-size:13px}}
@@ -495,7 +500,7 @@
     #gemDrawing #gemForm details{margin-top:10px}
     #gemForm progress{margin-top:6px}
     #gemForm #gemWeight,#gemForm #gemLora{margin-top:5px}
-    #installBanner {padding:14px var(--edge);background:#eeebff;color:#4937bb}
+    #installBanner {padding:14px var(--edge);background:var(--blue-soft-grad);color:#1e40af;border-bottom:1px solid #bfdbfe}
     #installBanner .line {justify-content:space-between;font-size:14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
     #installPercent {display:block;width:100%;height:9px;margin:9px 0 0;accent-color:var(--primary)}
   </style>
@@ -519,14 +524,14 @@
     <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M4 9a8.6 8.6 0 0 1 16 1m0 5a8.6 8.6 0 0 1-16-1"/></symbol>
     <symbol id="tag" viewBox="0 0 24 24"><path d="M3 4h9l10 10-8 8L3 11z"/><circle cx="8" cy="9" r="1"/></symbol>
     <symbol id="stack" viewBox="0 0 96 76">
-      <g transform="rotate(-16 43 40)"><rect x="12" y="10" width="55" height="51" rx="9" fill="#c6bcff"/><rect x="15" y="13" width="49" height="45" rx="7" fill="#dfd9ff"/></g>
-      <g transform="rotate(10 54 37)"><rect x="25" y="7" width="56" height="54" rx="9" fill="#fff" stroke="#d7d1fc"/><rect x="30" y="12" width="46" height="40" rx="6" fill="#e1dcff"/><circle cx="61" cy="23" r="5" fill="#fff"/><path d="M30 39 42 27Q44 25 46 27L69 52H36Q30 52 30 46Z" fill="#a296f9"/><path d="M43 52 64 32Q66 30 68 32L76 40V46Q76 52 70 52Z" fill="#7662ef"/></g>
-      <circle cx="72" cy="55" r="14" fill="#694ff1" stroke="#fff" stroke-width="3"/><path d="M72 49v12m-5-7 5-5 5 5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="rotate(-16 43 40)"><rect x="12" y="10" width="55" height="51" rx="9" fill="#93c5fd"/><rect x="15" y="13" width="49" height="45" rx="7" fill="#dbeafe"/></g>
+      <g transform="rotate(10 54 37)"><rect x="25" y="7" width="56" height="54" rx="9" fill="#fff" stroke="#bfdbfe"/><rect x="30" y="12" width="46" height="40" rx="6" fill="#e0f2fe"/><circle cx="61" cy="23" r="5" fill="#fff"/><path d="M30 39 42 27Q44 25 46 27L69 52H36Q30 52 30 46Z" fill="#38bdf8"/><path d="M43 52 64 32Q66 30 68 32L76 40V46Q76 52 70 52Z" fill="#2563eb"/></g>
+      <circle cx="72" cy="55" r="14" fill="#ef4444" stroke="#fff" stroke-width="3"/><path d="M72 49v12m-5-7 5-5 5 5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
   </defs>
 </svg>
 <header>
-  <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#6954ef"/><rect x="7.5" y="8" width="21" height="20" rx="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="2.4" fill="#fff"/><path d="m8 24 6-5 4 3 6-7 4 5v4a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4Z" fill="#fff"/></svg>出图工作台</div>
+  <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="brandBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2563eb"/><stop offset="100%" stop-color="#0ea5e9"/></linearGradient></defs><rect width="36" height="36" rx="11" fill="url(#brandBlue)"/><rect x="7.5" y="8" width="21" height="20" rx="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="2.4" fill="#fca5a5"/><path d="m8 24 6-5 4 3 6-7 4 5v4a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4Z" fill="#fff"/></svg>出图工作台</div>
   <nav role="tablist" aria-label="工作区">
     <i id="tabTrack"></i>
     <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true"><svg><use href="#layers"/></svg>Krea 2</button>
