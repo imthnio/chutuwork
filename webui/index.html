@@ -208,7 +208,6 @@
     #modelDetails .line .btn {flex:auto}
     #paneGen {grid-template-columns:minmax(350px,1fr) minmax(0,1.2fr)}
     #paneFiles {grid-template-columns:minmax(360px,1fr) 1.4fr}
-    #paneFiles section,.canvas {min-height:calc(100dvh - 205px)}
     #paneGen .pair,.range,#deleteUploaded {margin-top:16px}
     textarea {height:118px;padding:12px;resize:vertical;display:block}
     .examples {margin:10px 0 20px;gap:6px}
@@ -555,6 +554,15 @@
     #transfers {background:rgba(255,255,255,.92);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(0,102,255,.22);box-shadow:0 18px 46px -12px rgba(0,60,180,.28)}
     dialog {background:rgba(255,255,255,.96);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(0,102,255,.22);box-shadow:0 24px 70px -16px rgba(0,45,140,.35)}
     .badge {border:1px solid rgba(0,102,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+    .card-title {padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid rgba(0,102,255,.1)}
+    #gemFeedback {margin:0 0 18px;padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.82);backdrop-filter:blur(12px);border:1px solid rgba(0,102,255,.16);box-shadow:0 4px 16px -8px rgba(0,82,255,.18);justify-content:space-between;min-height:0}
+    #gemFeedback::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--blue-grad);box-shadow:0 0 0 3px rgba(0,102,255,.18);flex:none}
+    #gemFeedback p {flex:1;color:var(--ink);font-weight:550}
+    #gemFeedback.idle {display:none}
+    @media(min-width:851px) {
+      #paneGen > section, #gemForm > section, #paneTrain > aside {position:sticky;top:82px}
+    }
+    .kbd-hint {font-size:12px;color:var(--muted);text-align:right;margin-top:6px}
   </style>
 </head>
 <body>
@@ -971,8 +979,6 @@
           <div class="adv-section-title">4. 配置方案与参数工具（保存 / 导出 / 历史记录）</div>
           <div class="tool-bar">
             <button class="btn btn-soft btn-sm" onclick="saveCurrentConfig()">保存当前参数</button>
-            <button class="btn btn-ghost btn-sm" onclick="openPresetModal()">载入已保存方案</button>
-            <button class="btn btn-ghost btn-sm" onclick="openHistoryModal()">历史训练记录</button>
             <button class="btn btn-ghost btn-sm" onclick="exportToml()">导出 TOML</button>
             <button class="btn btn-ghost btn-sm" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
             <button class="btn btn-ghost btn-sm" onclick="resetDefaults()">恢复日漫默认参数</button>
@@ -1112,12 +1118,9 @@
     </div>
     <section>
         <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2>
-          <div class="line">
-            <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
-            <button class="plain" onclick="openPictures('krea')">在文件管理中查看图片</button>
-          </div>
+          <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
         </div>
-        <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light"></textarea>
+        <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
         <p>上方填写的触发词会自动加入提示词，也可以在这里直接写。</p>
         <label for="genAspect">画幅与尺寸</label>
         <select id="genAspect">
@@ -1165,7 +1168,7 @@
       <p>使用前请阅读<a class="plain" href="https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md" target="_blank" rel="noopener">模型许可</a>。跳过不影响 Krea 2。</p>
       <div class="line"><button class="btn btn-primary" id="gemSetup">安装 Anima-Gem</button><button class="btn" id="gemSkip">暂不安装</button></div>
     </section>
-    <div id="gemFeedback" class="line">
+    <div id="gemFeedback" class="line idle">
       <p id="gemMsg" role="status">正在检查模型…</p>
       <progress id="gemProgress" max="100" hidden></progress>
       <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
@@ -1230,9 +1233,9 @@
           </section>
         </div>
         <section>
-          <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2><div class="line"><span class="badge">Anima-Gem 2.9B · v1</span><button type="button" class="plain" onclick="openPictures('gem')">在文件管理中查看图片</button></div></div>
+          <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
           <label for="gemPrompt">正向提示词</label>
-          <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风"></textarea>
+          <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
           <label for="gemSize" style="margin-top:12px">画幅</label>
           <select id="gemSize"><option value="1024x1024">方图 · 1024 × 1024</option><option value="896x1152">竖图 · 896 × 1152</option><option value="1152x896">横图 · 1152 × 896</option><option value="832x1216">长竖图 · 832 × 1216</option><option value="1216x832">宽横图 · 1216 × 832</option></select>
           <details><summary>高级设置</summary>
@@ -2359,6 +2362,12 @@
       switchTab(names[next]);
       tabs[next].focus();
     };
+  });
+  byId("genPrompt").addEventListener("keydown", e => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !byId("btnGen").disabled) {
+      e.preventDefault();
+      startGenerate();
+    }
   });
   new ResizeObserver(positionTab).observe(document.querySelector("nav"));
   switchTab("train");

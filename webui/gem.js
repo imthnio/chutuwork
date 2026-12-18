@@ -36,6 +36,7 @@
       if(data.progress) el("Progress").value=data.progress; else el("Progress").removeAttribute("value");
       el("Msg").textContent=data.busy&&!active?"请等待工作台中的其他任务结束":data.message+(data.seed!=null?" · 种子 "+data.seed:"");
       el("Msg").style.color=data.state==="error"?"var(--danger)":"";
+      el("Feedback").classList.toggle("idle",!active&&!data.busy&&data.state==="idle"&&data.ready);
       if(active) wait=1200;
       const key=data.images.join(",");
       if(key!==sig&&!active) {
@@ -137,6 +138,12 @@
       el("UploadLora").disabled=false;
     }
   };
+  el("Prompt").addEventListener("keydown",e=>{
+    if((e.metaKey||e.ctrlKey)&&e.key==="Enter"&&!el("Start").disabled&&!el("Start").hidden){
+      e.preventDefault();
+      el("Form").requestSubmit();
+    }
+  });
   const canvas=el("Canvas"),ctx=canvas.getContext("2d");
   function paint(){
     if(!reference)return;
