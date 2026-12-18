@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Krea 2 LoRA 一键启动脚本
-# - 6006 端口 (EASY_UI_PORT): 小白一键训练界面 (AutoDL/算家云自定义服务默认端口)
-# - 6007 端口 (PRO_UI_PORT) : Next Trainer 专业版 WebUI
-# - 6008 端口 (TRAIN_MONITOR_PORT): Train Monitor 训练监控服务
+# AutoDL 的 WebUI-6008 打开小白训练台，6006 和 6007 留给原镜像。
+# 其他平台默认使用 6006 / 6007 / 6008，可通过环境变量指定端口。
 # ==============================================================================
 set -euo pipefail
 
@@ -45,19 +44,31 @@ source "$CONDA_SH"
 conda activate lora-next
 set -u
 
-if [[ -f /etc/network_turbo ]]; then
+if [[ "${KREA2_NETWORK_TURBO:-0}" == 1 && -f /etc/network_turbo ]]; then
   # shellcheck disable=SC1091
   source /etc/network_turbo || true
 fi
 
 cd "$REPO_ROOT"
+# shellcheck disable=SC1091
+source "$REPO_ROOT/krea2_easy_scripts/autodl.sh"
+source "$REPO_ROOT/krea2_easy_scripts/platform.sh"
+krea_instance_defaults "$(krea_platform)"
 export KREA2_FALLBACK=0
-if [[ -z "${EASY_UI_PORT:-}${PRO_UI_PORT:-}${TRAIN_MONITOR_PORT:-}" ]]; then
-  export KREA2_FALLBACK=1
+autodl=0
+if krea2_use_autodl; then
+  autodl=1
+  if [[ "${1:-}" == --boot ]] && krea2_ready; then exit 0; fi
+  BIND_HOST=127.0.0.1
+  # 第四个端口兼容旧的本机 SSH 转发，共用同一个训练进程。
+  requested=(6008 16007 16008 16006)
+else
+  BIND_HOST="${KREA2_BIND_HOST:-0.0.0.0}"
+  requested=("${EASY_UI_PORT:-6006}" "${PRO_UI_PORT:-6007}" "${TRAIN_MONITOR_PORT:-6008}")
+  if [[ -z "${EASY_UI_PORT:-}${PRO_UI_PORT:-}${TRAIN_MONITOR_PORT:-}" ]]; then
+    export KREA2_FALLBACK=1
+  fi
 fi
-EASY_PORT="${EASY_UI_PORT:-6006}"
-PRO_PORT="${PRO_UI_PORT:-6007}"
-MONITOR_PORT="${TRAIN_MONITOR_PORT:-6008}"
 
 export OMP_NUM_THREADS=1
 export HF_HOME="${REPO_ROOT}/huggingface"
@@ -68,9 +79,8 @@ if [[ -z "${HF_ENDPOINT:-}" && -f "$REPO_ROOT/config/download-sources.local.json
     export HF_ENDPOINT="$DETECTED_HF_EP"
   fi
 fi
-ports=$(python "$REPO_ROOT/krea2_easy_ui/services.py" "$EASY_PORT" "$PRO_PORT" "$MONITOR_PORT")
-read -r EASY_PORT PRO_PORT MONITOR_PORT <<< "$ports"
-BIND_HOST="${KREA2_BIND_HOST:-0.0.0.0}"
+ports=$(python "$REPO_ROOT/krea2_easy_ui/services.py" "${requested[@]}")
+read -r EASY_PORT PRO_PORT MONITOR_PORT ALIAS_PORT <<< "$ports"
 export EASY_UI_PORT="$EASY_PORT"
 export PRO_UI_PORT="$PRO_PORT"
 export MIKAZUKI_PORT="$PRO_PORT"
@@ -111,12 +121,18 @@ fi
 
 echo "============================================================"
 echo " 🚀 正在启动 Krea 2 LoRA 训练服务"
-echo " 👉 小白一键训练界面: http://${BIND_HOST}:${EASY_PORT}  (AutoDL/算家云请点击【自定义服务】)"
+if [[ "$autodl" == 1 ]]; then
+  echo " 👉 小白训练台请在 AutoDL 的「应用实例」点击 WebUI-6008"
+else
+  echo " 👉 小白一键训练界面: http://${BIND_HOST}:${EASY_PORT}"
+fi
 echo " 👉 专业版 Next Trainer: http://${BIND_HOST}:${PRO_PORT}"
 echo "============================================================"
 
 # 3. 前台启动小白一键训练 WebUI
-python "$REPO_ROOT/krea2_easy_ui/app.py" --host "$BIND_HOST" --port "$EASY_PORT" --repo-root "$REPO_ROOT" &
+ui_args=(--host "$BIND_HOST" --port "$EASY_PORT" --repo-root "$REPO_ROOT")
+if [[ -n "$ALIAS_PORT" ]]; then ui_args+=(--alias-port "$ALIAS_PORT"); fi
+python "$REPO_ROOT/krea2_easy_ui/app.py" "${ui_args[@]}" &
 easy_pid=$!
 started+=("$easy_pid")
 wait "$easy_pid"

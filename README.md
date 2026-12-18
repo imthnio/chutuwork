@@ -2,6 +2,19 @@
 
 在 Linux GPU 实例上安装 Next Trainer、Musubi 和中文训练台。上传图片，选日漫角色、通用人物、画风或物体预设，即可训练 LoRA、预览进度、下载成品和出图。
 
+## 在 AutoDL.Art 打开训练台
+
+1. 新建带 **WebUI-6008** 按钮的应用实例，例如「ComfyUI 纯净版」。在该实例的 **JupyterLab → 终端** 运行一次下面的命令。
+
+   ```bash
+   curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
+   ```
+
+2. 等到终端显示 **训练台已就绪**，回到 **应用实例 → WebUI-6008**。可以关闭终端，6006 仍给 ComfyUI 使用。
+3. 如果终端同时显示 **已配置实例开机自启**，以后这台实例开机后等服务启动，直接点 **WebUI-6008**。新租的实例需要各安装一次。
+
+若 6008 已被其他程序占用，脚本会保留原程序并提示冲突。镜像未提供 6008 按钮时，安装脚本无法在平台页面添加按钮。GitHub 直连失败时可使用下方的镜像命令。
+
 ## 实例怎么选
 
 - 建议使用 Ubuntu 22.04 或 24.04、NVIDIA 驱动 570 或更高，以及支持 CUDA 12.8 的 GPU。安装脚本使用 Python 3.11，分别为网页和训练器安装 PyTorch 2.8.0 和 2.11.0。
@@ -10,10 +23,10 @@
 
 ## 安装与更新
 
-在实例的终端执行。使用有权限管理实例的账号，先确认代码来源可信。
+在实例的终端执行。使用有权限管理实例的账号，先确认代码来源可信。已按上方步骤安装的 AutoDL.Art 实例无需重复执行。
 
 ```bash
-curl -fSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
+curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
 ```
 
 如果实例无法直连 GitHub，可以在能连接 GitHub 的电脑上下载仓库后上传到实例，再在仓库内执行以下命令。脚本会探测 GitHub、PyPI、PyTorch 和模型下载源，必要时使用第三方镜像。使用镜像前请确认自己信任相应服务。
@@ -33,10 +46,62 @@ curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.g
 | 可选参数 | 作用 |
 | --- | --- |
 | `--with-models` | 检查并补齐训练所需模型 |
-| `--start` | 安装后启动服务。重启前先等待现有任务完成 |
+| `--start` | 安装后启动服务。发现现有后台任务时保留原服务，等任务结束后可再次运行 |
 | `--no-self-update` | 使用当前仓库的代码，跳过本项目的在线更新 |
 | `--update-upstream` | 快速更新时同步上游 Next Trainer |
 | `--force-reinstall` | 重新执行完整环境安装 |
+
+### 让下次安装更快
+
+- 同一实例开机后先访问工作台。需要更新才再次运行安装命令。有可用的私有克隆或私有镜像时，可复用已经安装的环境。确认数据目录和软链接目标也能随实例保留，留意服务商的存储费。不要公开含个人数据、密钥或账户信息的镜像。
+- [AutoDL.Art 公盘](https://autodl.art/docs/app_model/) 有对应文件时，Krea 2 可复用 Raw、Turbo、编码器、VAE 和分词器。Anima 可以复用 `circlestone-labs/Anima/split_files/` 下的编码器和 VAE。Anima Preview 无法替代 Gem v1。
+- 私有盘挂载后可把已校验的 `Anima-Gem-2.9B-v1.safetensors` 放在 `~/autodl-fs/krea2-cache/anima/`、`/workspace/krea2-cache/anima/` 或 `/data/krea2-cache/anima/`。工作台安装时自动找这些目录。其他路径可在启动工作台前设置 `GEM_MODEL_DIR`，或把已有文件软链接到 `~/lora-scripts-next/sd-models/anima/`。设置目录本身不会创建持久存储。
+- GitHub 线路并行取样，训练项目只取所需提交。Anima 文件支持分段续传。Linux x86_64、Python 3.11 和 CUDA 12.8 组合可用 aria2 分段下载官方 PyTorch 包，校验 SHA-256 后保存在 `~/.cache/krea2-wheels`，约占 1.8 GB。失败时回退到常规安装。用 `KREA2_FAST_TORCH=0` 关闭。保留 uv 缓存有利于不同环境复用依赖。
+- 安装器显示的整机网速包含其他任务。并行下载时请参考各文件的完成量与速度。AutoDL 的旧学术加速脚本默认不加载。
+
+## 可选安装 Anima-Gem 2.9B v1
+
+按上方命令启动工作台。在顶部选 **Anima-Gem**，点击 **安装 Anima-Gem** 或 **暂不安装**。跳过时不会下载 Anima 权重或另外安装 ComfyUI。以后随时可以回到这个标签页。直接进入此页可在工作台地址末尾加 `/#anima`。
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 文生图 | 选一个示例，调整提示词和画幅，点击「生成图片」。默认 28 步、CFG 4.5、Euler 和 sgm_uniform。 |
+| 用人设图重绘 | 在「人设图 / 参考图」上传图片。多视图设定稿可拖框截取单个人物。30% 更接近原图，70% 变化更大。画幅不符时会居中裁剪。 |
+| 训练角色或画风 | 点「训练 LoRA」，选择 1 至 80 张同一主题的图片，填写模型名和触发词，点「开始训练」。每张图共用触发词，可先用 512 像素、Rank 8 试跑。步数应随素材和实际效果调整。 |
+| 使用成品 | 点「用于出图」，在正向提示词中加入训练触发词。可调整 LoRA 强度并与参考图一起使用。点「下载」保存权重。 |
+
+人设图通过 VAE 编码后重绘，不能保证换姿势后仍精确还原身份。Krea 2 的 LoRA 继续在「图像生成」使用。两种模型的结构不同，LoRA 无法直接互用。这里的训练使用 ComfyUI 原生 TrainLoraNode 和 40 层 Anima-Gem，不会改写专业版训练引擎。建议使用支持 BF16 的 24 GB NVIDIA 显卡。训练期间避免同时在独立 ComfyUI 或专业版中运行 GPU 任务。
+
+### 模型与数据
+
+安装会核对文件大小和 SHA-256，优先使用已有模型、ComfyUI 目录和公盘。缺少文件时从 [Anima-Gem](https://huggingface.co/zamay/Anima-Gem-2.9B) 和 [Anima](https://huggingface.co/circlestone-labs/Anima) 下载。请先阅读[模型许可](https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md)。三份权重共约 7.3 GB，不随代码分发。
+
+- 已下载时可把 `Anima-Gem-2.9B-v1.safetensors`、`qwen_3_06b_base.safetensors` 和 `qwen_image_vae.safetensors` 放入 Next Trainer 的 `sd-models/anima/` 再点击安装。托管目录为 `sd-models/anima-gem/`。同名但校验失败的原文件不会被替换。
+- 支持已有 ComfyUI，可用 `GEM_COMFY` 和 `GEM_PYTHON` 指定受信任的源码目录和对应 Python。找不到兼容版本时在 `extensions/gem-comfy` 安装独立内核和虚拟环境，另预留约 15 GB。不会为内核新开网页端口。
+- LoRA 存放在 Next Trainer 的 `output_anima_loras/`，图片存放在所用 ComfyUI 的 `output/Anima-Gem/`。最近 16 张可在页面查看。PNG 带提示词和生成参数，复用参考图时需重新选择图片。上传图片会在浏览器缩小至最长边 1600 像素，任务完成后删除临时输入，未提交的上传会在下次上传时清理超过 24 小时的文件。释放实例前请下载成品。
+
+## 更换云实例
+
+未安装的实例需先运行安装命令。脚本识别 GPU、显存、可写数据盘、下载源和常见平台标记。优先保留已配置的模型目录，端口占用时检查原服务和任务。平台的公网域名、外网端口及安全组由服务商控制，需查看本次实例控制台。
+
+- **晨涧云** 默认保留 JupyterLab 和 ComfyUI 的 8000/8001，工作台监听本机。未设置代理时会测试晨涧云的学术加速，可用 `KREA2_MORNAI_PROXY=0` 关闭。SSH 隧道见下方。可选公网入口见下一节。
+- **AutoDL** 检测到平台标记且未指定端口和监听地址时使用本机 6008，专业版和监控为 16007、16008。需镜像支持相应入口。用 `KREA2_AUTODL=0` 可退出此模式。
+- **RunPod、Vast.ai 和一般 Linux** 默认 6006、6007、6008。请通过受保护的访问入口连接。没有平台标记时按通用 Linux 处理。
+
+### 晨涧云可选 HTTPS 入口
+
+仅适用于由 Supervisor 管理的晨涧云 Ubuntu ComfyUI 原版容器。先启动工作台并保持运行，给 ComfyUI 设置独立密码，确认没有出图任务。在 SSH 终端运行下方命令，输入控制台中 8001 对应的实际公网信息。
+
+```bash
+read -r -p '公网主机名 ' HOST
+read -r -p '8001 对应的外网端口 ' PORT
+bash ~/krea2xunlian/scripts/mornai_https.sh "$HOST" "$PORT" --preview
+# 确认需要启用时执行，会备份 ComfyUI 的 Supervisor 配置并短暂重启它
+bash ~/krea2xunlian/scripts/mornai_https.sh "$HOST" "$PORT" --enable
+```
+
+脚本将同一个端口的 HTTPS 请求转发至本机 6006，HTTP 请求继续交给原来的 ComfyUI，JupyterLab 保持不变。仅在 HTTPS 下使用工作台账号。随机密码保存在 `/opt/krea-gateway/studio-password`，由 root 读取。自签名证书有效期 90 天，首次访问请通过 SSH 核对指纹，指纹不一致请勿输入密码。若有受信任的域名和证书，优先使用平台提供的 HTTPS。原 ComfyUI 的 HTTP 未加密，可通过 SSH 隧道访问。恢复前停止网关，将 `/opt/krea-gateway/comfyui.conf.bak` 复制回 `/etc/supervisor/conf.d/mornai-service-comfyui.conf`，移出 `krea-gateway.conf` 后用 `supervisorctl reread` 和 `supervisorctl update` 应用。
+
 
 ## 启动与访问
 
@@ -44,7 +109,9 @@ curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.g
 bash ~/start_lora_next.sh
 ```
 
-默认小白训练台使用 6006，专业版使用 6007，监控使用 6008。默认端口被其他程序占用时，自动尝试 16006、16007、16008，以终端实际输出为准。手动指定的端口冲突时会提示更换。云平台需要为实际端口配置访问入口。专业版链接在平台按域名映射端口时需从平台另行打开。
+脚本检测到 AutoDL 标记时，训练台使用实例本机 6008，兼容原有的 SSH 转发端口 16006，专业版和监控使用 16007 和 16008。安装命令加上 `--start` 会在后台启动并检查网页。若镜像的 `/init/bin/customer.cmd.sh` 调用 `/etc/autodl.sh`，脚本会在后者添加一条后台启动命令，修改现有文件前先在旁边备份。日志见 `~/.lora-next/logs/easy_ui.log`。手动设置端口、监听地址或 `KREA2_AUTODL=0` 时按自定义配置前台启动，不添加开机命令。
+
+其他平台默认小白训练台使用 6006，专业版使用 6007，监控使用 6008。默认端口被其他程序占用时，自动尝试 16006、16007、16008，以终端实际输出为准。手动指定的端口冲突时会提示更换。云平台需要为实际端口配置访问入口。专业版链接在平台按域名映射端口时需从平台另行打开。
 
 训练台有直接管理文件和启动任务的权限。请使用有访问控制的云平台入口，避免向公网直接开放。也可以仅监听实例本机，再用 SSH 转发。
 

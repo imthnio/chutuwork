@@ -452,6 +452,40 @@
     #sampleGrid {display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(126px,100%),1fr));max-height:540px;overflow:auto}
     #sampleGrid img {display:block;width:100%;border-radius:10px}
     #sampleGrid a {font-size:12px;color:var(--sub)}
+    #paneGem .workspace{grid-template-columns:minmax(350px,0.82fr) minmax(0,1.45fr)}
+    #gemForm details,.gemExamples,#gemForm .pair,#gemProgress{margin-top:16px}
+    .gemExamples{margin-bottom:20px;gap:7px}
+    #gemPrompt{height:154px}
+    #gemMsg,#gemInfo{margin:12px 0 0;overflow-wrap:anywhere}
+    #gemProgress{width:100%;accent-color:var(--primary);height:7px}
+    #gemView{display:block;border-radius:12px;background:var(--surface);overflow:hidden;cursor:zoom-in}
+    #gemPreview{width:100%;max-height:58vh;object-fit:contain;display:block}
+    #gemGallery{display:flex;gap:9px;overflow-x:auto;padding:5px;margin:12px -5px}
+    #gemGallery button{width:70px;flex-shrink:0;border-radius:10px;overflow:hidden}
+    #gemGallery button[aria-pressed=true]{outline:2px solid var(--primary);outline-offset:2px}
+    #gemGallery img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+    @media(min-width:851px) and (max-width:1180px){header nav button{padding:0 10px}header .tools{gap:7px}.brand span{display:none}header{grid-template-columns:auto 1fr auto}header nav{justify-self:center}}
+    @media(max-width:850px){#paneGem .workspace{grid-template-columns:1fr}}
+    @media(max-width:510px){header nav button svg:not([viewBox]){display:none}header nav button{font-size:12px}.gemExamples .btn{padding:6px 7px}}
+    #gemFeedback {margin:12px 0 16px;min-height:28px}
+    #gemFeedback p,#gemFeedback progress{margin:0}
+    #gemFeedback progress{width:min(190px,32vw)}
+    #gemInstall p,#gemTrainForm label,.gemRef,.gemChoice,#gemModels{margin:14px 0}
+    #gemModels .line{margin:12px 0;overflow-wrap:anywhere}
+    #gemModels span{flex:1}
+    #gemRefPanel,#gemThumbs{margin-top:10px}
+    #gemCanvas{display:block;max-height:300px;max-width:100%;margin:auto;border-radius:8px;touch-action:none;cursor:crosshair}
+    #gemThumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    #gemThumbs img{width:50px;height:50px;border-radius:8px;object-fit:cover}
+    #gemRefPanel label,#gemTrainForm input,#gemTrainForm select{margin-top:6px}
+    #gemFile,#gemDataset{max-width:100%}
+    #gemForm .gemChoice{grid-template-columns:1.55fr 1fr}
+    #gemDrawing .card-title{margin-bottom:14px}
+    #gemDrawing .gemExamples{margin-bottom:10px}
+    #gemPrompt{height:115px}
+    #gemDrawing #gemForm details{margin-top:10px}
+    #gemForm progress{margin-top:6px}
+    #gemForm #gemWeight,#gemForm #gemLora{margin-top:5px}
   </style>
 </head>
 <body>
@@ -485,6 +519,7 @@
     <i id="tabTrack"></i>
     <button role="tab" id="tabBtnTrain" aria-controls="paneTrain" aria-selected="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
     <button role="tab" id="tabBtnGen" aria-controls="paneGen" aria-selected="false"><svg><use href="#photo"/></svg>图像生成</button>
+    <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false"><svg><use href="#photo"/></svg>Anima-Gem</button>
     <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false"><svg><use href="#folder"/></svg>文件管理 <small id="filesCountBadge">0</small></button>
   </nav>
   <div class="tools">
@@ -1045,6 +1080,96 @@
       <div id="genActivity" class="line" hidden><svg aria-hidden="true"><use href="#spark"/></svg><span id="genActivityText"></span></div>
       <div id="galleryBulk"></div><div class="gallery" id="genGallery"></div>
     </section>
+  </div>
+  <div id="paneGem" role="tabpanel" aria-labelledby="tabBtnGem" hidden>
+    <section id="gemInstall" hidden>
+      <h2>Anima-Gem 2.9B · 可选安装</h2>
+      <p>适合动漫出图、人物参考重绘和 LoRA 训练。安装会先检查已有 ComfyUI 和共享模型，仅补齐缺少的文件。三份模型合计约 7.3 GB，独立环境另需磁盘空间。</p>
+      <p>使用前请阅读<a class="plain" href="https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md" target="_blank" rel="noopener">模型许可</a>。跳过不影响 Krea 2。</p>
+      <div class="line"><button class="btn btn-primary" id="gemSetup">安装 Anima-Gem</button><button class="btn" id="gemSkip">暂不安装</button></div>
+    </section>
+    <div id="gemBar" class="line" hidden>
+      <button class="btn btn-soft" id="gemDrawTab" aria-pressed="true">图片生成</button>
+      <button class="btn" id="gemTrainTab" aria-pressed="false">训练 LoRA</button>
+      <small>独立使用 Anima 模型，与 Krea 2 的 LoRA 不通用。</small>
+    </div>
+    <div id="gemFeedback" class="line">
+      <p id="gemMsg" role="status">正在检查模型…</p>
+      <progress id="gemProgress" max="100" hidden></progress>
+      <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
+    </div>
+    <div class="workspace" id="gemTraining" hidden>
+      <section>
+        <div class="card-title"><h2>训练 Anima-Gem LoRA</h2><span class="badge">40 层 · BF16</span></div>
+        <form id="gemTrainForm">
+          <label>训练图片 · 1 至 80 张 <input id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple required></label>
+          <div id="gemThumbs"></div>
+          <p>选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
+          <label>模型名 · 英文、数字、横线或下划线<input id="gemName" value="my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
+          <label>触发词<input id="gemTrigger" placeholder="例如 sora_cat，生成时也要写进提示词" maxlength="200" required></label>
+          <div class="pair">
+            <label>训练步数<input id="gemTrainSteps" type="number" value="200" min="1" max="3000" required></label>
+            <label>训练尺寸<select id="gemRes"><option value="512">512 × 512</option><option value="768">768 × 768</option></select></label>
+          </div>
+          <details><summary>高级设置</summary><div class="pair">
+            <label>秩 Rank<select id="gemRank"><option>4</option><option selected>8</option><option>16</option></select></label>
+            <label>学习率<input id="gemLR" type="number" min="0.00001" max="0.001" step="0.00001" value="0.0001" required></label>
+          </div></details>
+          <button class="btn btn-primary btn-lg" id="gemTrain">开始训练</button>
+        </form>
+      </section>
+      <section>
+        <div class="card-title"><h2>训练成品</h2></div>
+        <p>完成后请下载保存。选择「用于出图」会切回图片生成。训练图片仅作为临时输入，任务结束后自动移除。</p>
+        <div id="gemModels"></div>
+      </section>
+    </div>
+    <div class="workspace" id="gemDrawing" hidden>
+    <section>
+      <div class="card-title"><h2><svg><use href="#photo"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
+      <form id="gemForm">
+        <label for="gemPrompt">正向提示词</label>
+        <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风"></textarea>
+        <div class="line gemExamples"><small>试一试</small><button type="button" class="btn btn-soft btn-sm">海边小猫</button><button type="button" class="btn btn-soft btn-sm">星空列车</button><button type="button" class="btn btn-soft btn-sm">花店少女</button></div>
+        <div class="gemRef">
+          <div class="line"><label for="gemFile">人设图 / 参考图</label><small>可选</small>
+            <button type="button" class="plain" id="gemRemove" hidden>移除</button>
+          </div>
+          <input type="file" id="gemFile" accept="image/png,image/jpeg,image/webp">
+          <div id="gemRefPanel" hidden>
+            <canvas id="gemCanvas" aria-label="拖选人设图中的人物区域"></canvas>
+            <div class="line"><small>拖框选取人物，或用整图</small><button type="button" id="gemReset" class="plain">恢复整图</button></div>
+            <label>重绘强度 <output id="gemAmount">50%</output><input type="range" min="0.1" max="1" step="0.05" id="gemDenoise" value="0.5"></label>
+            <p>小幅调整试 30%，大幅改画试 70%。画幅不符时会居中裁剪。参考重绘无法保证人物完全一致。</p>
+          </div>
+        </div>
+        <div class="pair gemChoice">
+          <label>我的 Anima LoRA<select id="gemLora"><option value="">不使用</option></select></label>
+          <label>LoRA 强度<input id="gemWeight" type="number" min="0.05" max="1.5" step="0.05" value="0.8" required></label>
+        </div>
+        <label for="gemSize">画幅</label>
+        <select id="gemSize"><option value="1024x1024">方图 · 1024 × 1024</option><option value="896x1152">竖图 · 896 × 1152</option><option value="1152x896">横图 · 1152 × 896</option><option value="832x1216">长竖图 · 832 × 1216</option><option value="1216x832">宽横图 · 1216 × 832</option></select>
+        <details><summary>高级设置</summary>
+          <label for="gemNeg">负向提示词 · 不想出现的内容</label>
+          <textarea id="gemNeg" maxlength="4000"></textarea>
+          <div class="pair">
+            <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
+            <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.5" required></label>
+          </div>
+          <label>种子 · 留空随机<input id="gemSeed" type="number" min="0" max="4294967295" placeholder="每次随机"></label>
+          <p>Euler · sgm_uniform</p>
+        </details>
+        <button id="gemStart" class="btn btn-primary btn-lg" type="submit">生成图片</button>
+      </form>
+    </section>
+    <section>
+      <div class="card-title"><h2>出图预览</h2><div class="line"><button class="plain" id="gemReuse" hidden>复用参数</button><a class="btn btn-sm" id="gemSave" download hidden>下载 PNG</a></div></div>
+      <a id="gemView" target="_blank" rel="noopener" hidden><img alt="Anima-Gem 出图预览" id="gemPreview"></a>
+      <p id="gemInfo">生成后可点击图片查看原图</p>
+      <div id="gemGallery" aria-label="最近生成"></div>
+      <p>最近 16 张 · 原图保存在 ComfyUI/output/Anima-Gem，包含生成参数。</p>
+    </section>
+  </div>
   </div>
   <div id="paneFiles" class="workspace" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
     <div class="column">
@@ -2071,7 +2196,7 @@
   }
 
   const tabs = Array.from(document.querySelectorAll("nav button"));
-  const names = ["train","gen","files"];
+  const names = ["train","gen","gem","files"];
   function positionTab() {
     const active = tabs.find(el => el.getAttribute("aria-selected")==="true");
     byId("tabTrack").style.left = active.offsetLeft + "px";
@@ -2093,15 +2218,15 @@
       byId(el.getAttribute("aria-controls")).hidden = !active;
     });
     byId("trainTools").hidden = tab !== "train";
-    byId("envBtn").hidden = tab === "train";
-    setText("pageTitle", {train:"LoRA 训练台",gen:"图像生成",files:"文件管理"}[tab]);
+    byId("envBtn").hidden = tab === "train" || tab === "gem";
+    setText("pageTitle", {train:"LoRA 训练台",gen:"图像生成",gem:"Anima-Gem · 动漫出图",files:"文件管理"}[tab]);
     positionTab();
     window.scrollTo(0,0);
   }
   tabs.forEach((tab,i) => {
     tab.onclick = () => switchTab(names[i]);
     tab.onkeydown = e => {
-      const next = {ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3,Home:0,End:2}[e.key];
+      const next = {ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
       if (next === undefined) return;
       e.preventDefault();
       switchTab(names[next]);
@@ -2530,5 +2655,6 @@
   setTimeout(poll,1500);
 </script>
 <script src="/split.js"></script>
+<script src="/gem.js"></script>
 </body>
 </html>

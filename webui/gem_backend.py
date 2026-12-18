@@ -1,0 +1,330 @@
+"""Studio routes for optional Anima-Gem generation and LoRA training."""
+
+import base64
+import binascii
+import io
+import json
+import os
+import re
+import secrets
+import sys
+import tempfile
+import time
+import traceback
+from pathlib import Path
+from typing import Literal
+
+from fastapi import HTTPException
+from fastapi.responses import FileResponse
+from PIL import Image, ImageOps
+from pydantic import BaseModel, Field
+
+if __package__:
+    from .gem_setup import configured
+else:
+    from gem_setup import configured
+
+HERE = Path(__file__).resolve().parent
+VALID = re.compile(r"(?:verify-v1|studio-[a-f0-9]{16})_\d+_\.png")
+LORA = re.compile(r"[A-Za-z0-9_-]{1,48}-[a-f0-9]{12}\.safetensors")
+SIZES = {"1024x1024", "896x1152", "1152x896", "832x1216", "1216x832"}
+
+
+class Upload(BaseModel):
+    data: str = Field(..., max_length=2000000)
+
+
+class Job(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=4000)
+    negative: str = Field("", max_length=4000)
+    size: str = "1024x1024"
+    seed: int = Field(-1, ge=-1, le=4294967295)
+    steps: int = Field(28, ge=8, le=50)
+    cfg: float = Field(4.5, ge=1, le=10, allow_inf_nan=False)
+    reference: str = ""
+    denoise: float = Field(0.5, ge=0.1, le=1, allow_inf_nan=False)
+    lora: str = ""
+    weight: float = Field(0.8, ge=0.05, le=1.5, allow_inf_nan=False)
+
+
+class Training(BaseModel):
+    name: str = Field(..., max_length=48, regex=r"^[A-Za-z0-9_-]+$")
+    trigger: str = Field(..., min_length=1, max_length=200)
+    steps: int = Field(200, ge=1, le=3000)
+    rank: Literal[4, 8, 16] = 8
+    resolution: Literal[512, 768] = 512
+    lr: float = Field(0.0001, ge=0.00001, le=0.001, allow_inf_nan=False)
+    images: list[str] = Field(..., min_items=1, max_items=80)
+
+
+def checked(directory, pattern, name):
+    path = directory / name
+    if not pattern.fullmatch(name) or path.is_symlink() or not path.is_file():
+        raise HTTPException(404, "文件不存在或已过期，请重新选择")
+    return path
+
+
+def install(app, state):
+    root = state.repo_root
+    incoming = root / "config/gem-inputs"
+    loras = root / "output_anima_loras"
+
+    def output():
+        info = configured(root)
+        if not info:
+            raise HTTPException(409, "请先安装 Anima-Gem")
+        return Path(info["comfy"]) / "output/Anima-Gem"
+
+    @app.get("/api/gem/image/{name}")
+    def image(name: str):
+        return FileResponse(
+            checked(output(), VALID, name),
+            media_type="image/png",
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
+
+    @app.get("/api/gem/lora/{name}")
+    def download(name: str):
+        return FileResponse(checked(loras, LORA, name), filename=name)
+
+    @app.get("/api/gem/settings/{name}")
+    def settings(name: str):
+        with Image.open(checked(output(), VALID, name)) as im:
+            meta = json.loads(im.info.get("gem", "{}"))
+            if "settings" in meta:
+                s = meta["settings"]
+                return {
+                    "Prompt": s["prompt"],
+                    "Neg": s["negative"],
+                    "Size": s["size"],
+                    "Seed": s["seed"],
+                    "Steps": s["steps"],
+                    "Cfg": s["cfg"],
+                    "Lora": meta["lora"],
+                    "Weight": meta["weight"],
+                    "Denoise": meta["denoise"],
+                    "hadReference": meta["reference"],
+                }
+            w = {
+                n["id"]: n["widgets_values"]
+                for n in json.loads(im.info["workflow"])["nodes"]
+            }
+            return {
+                "Prompt": w[4][0],
+                "Neg": w[5][0],
+                "Size": f"{w[6][0]}x{w[6][1]}",
+                "Seed": w[7][0],
+                "Steps": w[7][2],
+                "Cfg": w[7][3],
+                "Lora": "",
+                "Weight": 0.8,
+                "Denoise": 0.5,
+            }
+
+    @app.get("/api/gem/status")
+    def status():
+        with state.lock:
+            data = dict(state.gem_status)
+            data["busy"] = state.busy()
+        info = configured(root)
+        data["ready"] = bool(info)
+        data["images"] = []
+        data["loras"] = []
+        if info:
+            for key, folder, pattern, limit in (
+                ("images", output(), VALID, 16),
+                ("loras", loras, LORA, 200),
+            ):
+                items = [
+                    p
+                    for p in folder.glob("*")
+                    if pattern.fullmatch(p.name) and not p.is_symlink() and p.is_file()
+                ]
+                data[key] = [
+                    p.name
+                    for p in sorted(
+                        items, key=lambda p: p.stat().st_mtime, reverse=True
+                    )[:limit]
+                ]
+        return data
+
+    @app.post("/api/gem/upload")
+    def upload(payload: Upload):
+        if not configured(root):
+            raise HTTPException(409, "请先安装 Anima-Gem")
+        try:
+            raw = base64.b64decode(payload.data, validate=True)
+            with Image.open(io.BytesIO(raw)) as im:
+                if (
+                    im.format not in {"JPEG", "PNG", "WEBP"}
+                    or im.width * im.height > 16000000
+                    or min(im.size) < 32
+                ):
+                    raise ValueError()
+                rgb = ImageOps.exif_transpose(im).convert("RGB")
+                rgb.thumbnail((1800, 1800))
+        except (binascii.Error, ValueError, OSError, Image.DecompressionBombError):
+            raise HTTPException(422, "请上传有效的 JPG、PNG 或 WebP 图片")
+        with state.files_lock, state.lock:
+            if state.busy():
+                raise HTTPException(409, "已有任务正在运行")
+            incoming.mkdir(mode=0o700, parents=True, exist_ok=True)
+            for path in incoming.glob("*.jpg"):
+                if not path.is_symlink() and path.stat().st_mtime < time.time() - 86400:
+                    path.unlink(missing_ok=True)
+            if sum(p.stat().st_size for p in incoming.glob("*.jpg")) > 512 * 1024**2:
+                raise HTTPException(413, "临时图片过多，请先清理")
+            key = secrets.token_hex(16) + ".jpg"
+            rgb.save(incoming / key, quality=95)
+        return {"id": key}
+
+    @app.post("/api/gem/stop")
+    def stop():
+        return state.stop("gem")
+
+    def launch(mode, job):
+        paths = []
+        with state.files_lock, state.lock:
+            if state.busy() or state.download_status["state"] == "running":
+                raise HTTPException(409, "已有任务正在运行，请等待它结束")
+            if mode != "install":
+                info = configured(root)
+                if not info:
+                    raise HTTPException(409, "请先安装 Anima-Gem")
+                job.update(mode=mode, runtime=info, lora_dir=str(loras))
+                if job.get("lora"):
+                    checked(loras, LORA, job["lora"])
+
+                def use(key):
+                    p = checked(incoming, re.compile(r"[0-9a-f]{32}\.jpg"), key)
+                    paths.append(p)
+                    return str(p)
+
+                if mode == "train":
+                    job["images"] = [use(key) for key in job["images"]]
+                elif job["reference"]:
+                    job["reference"] = use(job["reference"])
+            current = state.gem_status = {
+                "state": "running",
+                "mode": mode,
+                "message": "正在启动",
+                "seed": job.get("seed"),
+                "progress": 0,
+            }
+            state.gem_proc = None
+
+        def worker():
+            result = None
+            error = ""
+            try:
+                with tempfile.NamedTemporaryFile("w", encoding="utf-8") as file:
+                    json.dump(job, file)
+                    file.flush()
+                    if mode == "install":
+                        cmd = [
+                            sys.executable,
+                            "-u",
+                            str(HERE / "gem_setup.py"),
+                            str(root),
+                        ]
+                    else:
+                        cmd = [
+                            info["python"],
+                            "-u",
+                            str(HERE / "gem_worker.py"),
+                            file.name,
+                        ]
+                    proc = state.launch("gem", cmd, os.environ.copy())
+                    if proc is None:
+                        return
+                    with proc:
+                        for line in proc.stdout:
+                            with state.lock:
+                                if current["state"] != "running":
+                                    continue
+                                if line.startswith("GEM:"):
+                                    current["message"] = line[4:].strip()
+                                elif line.startswith("FAIL:"):
+                                    error = line[5:].strip()
+                                elif line.startswith(("PNG:", "LORA:")):
+                                    result = line.split(":", 1)[1].strip()
+                                elif match := re.search(
+                                    r"(\d+)%\|.*?\|\s*(\d+)/(\d+)", line
+                                ):
+                                    text = "训练中" if mode == "train" else "绘制中"
+                                    loss = re.search(r"loss=([\d.e+-]+)", line)
+                                    suffix = f" · loss {loss[1]}" if loss else ""
+                                    current.update(
+                                        progress=int(match[1]),
+                                        message=f"{text} · {match[2]} / {match[3]} 步"
+                                        + suffix,
+                                    )
+                                elif "out of memory" in line.lower():
+                                    error = (
+                                        "显存不足，请降低分辨率或先结束其他 GPU 任务"
+                                    )
+                                elif mode == "install" or "Error:" in line:
+                                    print(
+                                        "[Anima-Gem]",
+                                        line.strip()[:400],
+                                        file=sys.stderr,
+                                        flush=True,
+                                    )
+                    if proc.returncode:
+                        raise RuntimeError("Anima worker failed")
+                    if mode == "install" and not configured(root):
+                        raise RuntimeError("No compatible runtime")
+                    if mode == "gen":
+                        checked(output(), VALID, result)
+                    if mode == "train":
+                        checked(loras, LORA, result)
+                with state.lock:
+                    if current["state"] == "running":
+                        message = {
+                            "train": "训练完成，可在出图页选用这份 LoRA",
+                            "install": "安装完成，可以开始出图",
+                            "gen": "出图完成",
+                        }[mode]
+                        current.update(state="done", progress=100, message=message)
+                        if result:
+                            current["trained" if mode == "train" else "image"] = result
+            except (OSError, RuntimeError, HTTPException, ValueError, TypeError):
+                traceback.print_exc()
+                with state.lock:
+                    if current["state"] == "running":
+                        current.update(
+                            state="error",
+                            message=error
+                            or "任务失败，请检查显卡、磁盘空间和工作台日志后重试",
+                        )
+            finally:
+                for p in paths:
+                    p.unlink(missing_ok=True)
+
+        state.run_worker("gem", worker)
+        return {"ok": True}
+
+    @app.post("/api/gem/install")
+    def setup():
+        return launch("install", {})
+
+    @app.post("/api/gem/start")
+    def start(job: Job):
+        if job.size not in SIZES or not job.prompt.strip():
+            raise HTTPException(422, "请填写提示词并选择画幅")
+        if job.seed < 0:
+            job.seed = secrets.randbits(32)
+        return launch("gen", job.dict())
+
+    @app.post("/api/gem/train")
+    def train(job: Training):
+        if not job.trigger.strip() or not re.fullmatch(r"[A-Za-z0-9_-]+", job.name):
+            raise HTTPException(422, "请填写模型名和触发词")
+        return launch(
+            "train",
+            dict(
+                job.dict(),
+                output=job.name + "-" + secrets.token_hex(6) + ".safetensors",
+                seed=secrets.randbits(32),
+            ),
+        )

@@ -1,4 +1,4 @@
-"""启动前仅检查本训练台的三个端口。已在工作的训练进程和其他应用保持原样。"""
+"""启动前仅检查本训练台需要的端口。已在工作的训练进程和其他应用保持原样。"""
 
 import os
 import socket
@@ -9,9 +9,9 @@ import psutil
 
 
 def select_ports(root: Path, ports: tuple[int, ...], fallback: bool) -> tuple[int, ...]:
-    scripts = ("krea2_easy_ui/app.py", "gui.py", "train_monitor/server.py")
-    if len(ports) != 3 or len(set(ports)) != 3 or not all(1 <= p <= 65535 for p in ports):
-        raise SystemExit("请设置三个不同的端口号，范围 1 到 65535")
+    scripts = ("krea2_easy_ui/app.py", "gui.py", "train_monitor/server.py", "krea2_easy_ui/app.py")
+    if len(ports) not in (3, 4) or len(set(ports)) != len(ports) or not all(1 <= p <= 65535 for p in ports):
+        raise SystemExit("请设置不同的端口号，范围 1 到 65535")
     owned = set()
     for conn in psutil.net_connections(kind="tcp"):
         if conn.status != psutil.CONN_LISTEN or conn.laddr.port not in ports:
@@ -28,6 +28,9 @@ def select_ports(root: Path, ports: tuple[int, ...], fallback: bool) -> tuple[in
             continue
         except psutil.AccessDenied:
             pass
+        if len(ports) == 4 and conn.laddr.port == ports[3]:
+            print(f"本机兼容端口 {ports[3]} 已占用，跳过该入口。", file=sys.stderr)
+            return select_ports(root, ports[:3], False)
         if fallback:
             print(f"端口 {conn.laddr.port} 被其他服务占用，改用 16006 / 16007 / 16008", file=sys.stderr)
             return select_ports(root, (16006, 16007, 16008), False)

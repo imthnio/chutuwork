@@ -1,0 +1,208 @@
+(() => {
+  const el=id=>document.getElementById("gem"+id);
+  const examples=[
+    "masterpiece, best quality, anime illustration, scenery, a small orange cat sitting on a tiled roof, back view, seaside town, distant ocean, summer afternoon, power lines, towering white cumulus clouds, blue sky, hydrangea, delicate lineart, cel shading",
+    "masterpiece, best quality, anime film background, night, glowing train crossing a stone bridge, starlit sky, milky way, reflections in a mountain lake, fireflies, deep indigo, golden windows, detailed scenery",
+    "masterpiece, best quality, anime illustration, 1girl, adult florist, green apron, short brown hair, holding a bouquet of pink peonies, smiling, sunlit flower shop, delicate lineart, soft pastel colors"
+  ];
+  el("Prompt").value=examples[0];
+  el("Neg").value="worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
+  document.querySelectorAll(".gemExamples button").forEach((btn,i)=>btn.onclick=()=>{el("Prompt").value=examples[i];el("Prompt").focus()});
+  const imageURL=name=>"/api/gem/image/"+encodeURIComponent(name);
+  let selected="",sig="",timer,version=0;
+  function show(name) {
+    selected=name;
+    el("View").hidden=el("Save").hidden=el("Reuse").hidden=false;
+    el("View").href=el("Save").href=el("Preview").src=imageURL(name);
+    el("Save").download=name;
+    el("Info").textContent=name.startsWith("verify-")?"示例 · 海边小猫":"点击图片查看原图";
+    el("Gallery").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.name===name));
+  }
+  el("Reuse").onclick=async()=>{
+    try {
+      const row=await (await request("/api/gem/settings/"+encodeURIComponent(selected))).json();
+      for(const field of ["Prompt","Neg","Size","Steps","Cfg","Seed","Weight","Lora","Denoise"]) el(field).value=row[field];
+      el("Denoise").oninput();el("Remove").click();
+      el("Msg").textContent=row.hadReference?"已复用参数，请重新上传原参考图。":"已填入这张图的参数。清空种子即可随机生成。";
+      el("Prompt").focus();
+    } catch(e) {el("Msg").textContent=e.message}
+  };
+  async function poll() {
+    clearTimeout(timer);
+    const v=++version;
+    if(uploading||byId("paneGem").hidden) return;
+    let wait=7000;
+    try {
+      const data=await (await request("/api/gem/status",{cache:"no-store"})).json();
+      if(v!==version) return;
+      ready=data.ready;display();listModels(data.loras);disable(data.busy);
+      const active=["running","stopping"].includes(data.state);
+      el("Start").hidden=active; el("Start").disabled=data.busy;
+      el("Stop").hidden=!active; el("Stop").disabled=data.state==="stopping";
+      el("Progress").hidden=!active;
+      if(data.progress) el("Progress").value=data.progress; else el("Progress").removeAttribute("value");
+      el("Msg").textContent=data.busy&&!active?"请等待工作台中的其他任务结束":data.message+(data.seed!=null?" · 种子 "+data.seed:"");
+      el("Msg").style.color=data.state==="error"?"var(--danger)":"";
+      if(active) wait=1200;
+      const key=data.images.join(",");
+      if(key!==sig&&!active) {
+        sig=key;
+        el("Gallery").replaceChildren(...data.images.map((name,i)=>{
+          const b=document.createElement("button"),img=new Image();
+          b.dataset.name=name; b.onclick=()=>show(name); img.alt="查看第 "+(i+1)+" 张图";img.loading="lazy";img.src=imageURL(name);b.append(img);
+          return b;
+        }));
+        if(data.images.length) show(data.images.includes(data.image)?data.image:data.images[0]);
+        else el("View").hidden=el("Save").hidden=el("Reuse").hidden=true;
+      }
+    } catch(e){el("Msg").textContent=e.message}
+    finally{if(v===version) timer=setTimeout(poll,wait)}
+  }
+  let ready=false,training=false,uploading=false,modelsSig="",reference=null,crop=null,origin=null;
+  function display() {
+    el("Install").hidden=ready;
+    el("Bar").hidden=!ready;
+    el("Training").hidden=!ready||!training;
+    el("Drawing").hidden=!ready||training;
+    for(const [name,on] of [["TrainTab",training],["DrawTab",!training]]) {
+      el(name).classList.toggle("btn-soft",on);
+      el(name).setAttribute("aria-pressed",on);
+    }
+  }
+  el("TrainTab").onclick=()=>{training=true;display()};
+  el("DrawTab").onclick=()=>{training=false;display()};
+  el("Skip").onclick=()=>switchTab("train");
+  function listModels(names){
+    const sig=JSON.stringify(names);
+    if(sig===modelsSig)return;
+    modelsSig=sig;
+    const prev=el("Lora").value;
+    el("Lora").replaceChildren(new Option("不使用",""));
+    el("Models").replaceChildren();
+    if(!names.length)el("Models").textContent="还没有训练成品";
+    for(const name of names){
+      const label=name.replace(/\.safetensors$/,"");
+      el("Lora").add(new Option(label,name));
+      const row=document.createElement("div"),title=document.createElement("span");
+      row.className="line";title.textContent=label;
+      const use=document.createElement("button"),save=document.createElement("a");
+      use.className="btn btn-soft btn-sm";use.textContent="用于出图";
+      use.onclick=()=>{
+        el("Lora").value=name;
+        const trigger=el("Trigger").value.trim();
+        if(trigger&&name.startsWith(el("Name").value+"-")&&!el("Prompt").value.includes(trigger))
+          el("Prompt").value=trigger+", "+el("Prompt").value;
+        el("DrawTab").click();el("Prompt").focus();
+      };
+      save.className="btn btn-sm";save.download=name;save.textContent="下载";
+      save.href="/api/gem/lora/"+encodeURIComponent(name);
+      row.append(title,use,save);el("Models").append(row);
+    }
+    if(names.includes(prev))el("Lora").value=prev;
+  }
+  const canvas=el("Canvas"),ctx=canvas.getContext("2d");
+  function paint(){
+    if(!reference)return;
+    canvas.width=reference.width;canvas.height=reference.height;
+    ctx.drawImage(reference,0,0);
+    if(crop){
+      ctx.fillStyle="#10122688";ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(reference,...crop,...crop);
+      ctx.strokeStyle="#fff";ctx.lineWidth=Math.max(2,canvas.width/200);ctx.strokeRect(...crop);
+    }
+  }
+  function point(e){
+    const r=canvas.getBoundingClientRect();
+    const clamp=n=>Math.min(1,Math.max(0,n));
+    return [clamp((e.clientX-r.left)/r.width)*canvas.width,clamp((e.clientY-r.top)/r.height)*canvas.height];
+  }
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);origin=point(e)};
+  canvas.onpointermove=e=>{
+    if(!origin)return;
+    const [x,y]=point(e),[a,b]=origin;
+    crop=[Math.min(x,a),Math.min(y,b),Math.abs(x-a),Math.abs(y-b)];paint();
+  };
+  canvas.onpointerup=canvas.onpointercancel=()=>{origin=null;if(crop&&Math.min(...crop.slice(2))<32)crop=null;paint()};
+  el("Reset").onclick=()=>{crop=null;paint()};
+  el("Denoise").oninput=()=>el("Amount").textContent=Math.round(el("Denoise").value*100)+"%";
+  el("Remove").onclick=()=>{reference=null;crop=null;el("File").value="";el("RefPanel").hidden=el("Remove").hidden=true};
+  async function scaled(file){
+    if(!file||file.size>30*1024**2)throw Error("请选择 30 MB 以内的图片");
+    const img=new Image(),url=URL.createObjectURL(file);
+    try {
+      img.src=url;await img.decode();
+      const f=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+      const c=document.createElement("canvas");
+      c.width=Math.round(img.naturalWidth*f);c.height=Math.round(img.naturalHeight*f);
+      const g=c.getContext("2d");g.fillStyle="white";g.fillRect(0,0,c.width,c.height);
+      g.drawImage(img,0,0,c.width,c.height);return c;
+    }finally{URL.revokeObjectURL(url)}
+  }
+  el("File").onchange=async()=>{
+    try {
+      reference=await scaled(el("File").files[0]);crop=null;paint();
+      el("RefPanel").hidden=el("Remove").hidden=false;
+    }catch(e){el("Remove").click();el("Msg").textContent=e.message}
+  };
+  let thumbURLs=[];
+  el("Dataset").onchange=()=>{
+    thumbURLs.forEach(url=>URL.revokeObjectURL(url));
+    const files=Array.from(el("Dataset").files);
+    thumbURLs=files.slice(0,10).map(f=>URL.createObjectURL(f));
+    el("Thumbs").replaceChildren(...thumbURLs.map(url=>{const img=new Image();img.src=url;return img}),document.createTextNode(files.length+" 张"));
+  };
+  async function sendImage(c,rect){
+    if(rect){
+      const cut=document.createElement("canvas");cut.width=rect[2];cut.height=rect[3];
+      cut.getContext("2d").drawImage(c,...rect,0,0,cut.width,cut.height);c=cut;
+    }
+    let data;
+    for(const q of [.94,.85,.7,.5]){
+      data=c.toDataURL("image/jpeg",q).split(",")[1];
+      if(data.length<2000000)break;
+    }
+    if(!data||data.length>2000000) throw Error("图片过大，请缩小后再试");
+    return (await postJSON("/api/gem/upload",{data})).id;
+  }
+  function disable(b){for(const k of ["Train","Setup","Start"])el(k).disabled=b}
+  async function submit(action){
+    if(uploading)return;
+    uploading=true;disable(true);++version;clearTimeout(timer);
+    try{
+      el("Msg").textContent="正在准备…";
+      await action();
+      uploading=false;poll();
+    }catch(e){
+      uploading=false;disable(false);el("Msg").textContent=e.message;timer=setTimeout(poll,12000);
+    }
+  }
+  el("Setup").onclick=()=>submit(()=>postJSON("/api/gem/install",{}));
+  el("Form").onsubmit=e=>{
+    e.preventDefault();
+    submit(async()=>{
+      const ref=reference?await sendImage(reference,crop):"";
+      await postJSON("/api/gem/start",{prompt:el("Prompt").value.trim(),negative:el("Neg").value,size:el("Size").value,
+        steps:Number(el("Steps").value),cfg:Number(el("Cfg").value),seed:el("Seed").value===""?-1:Number(el("Seed").value),
+        reference:ref,denoise:Number(el("Denoise").value),lora:el("Lora").value,weight:Number(el("Weight").value)});
+    });
+  };
+  el("TrainForm").onsubmit=e=>{
+    e.preventDefault();
+    submit(async()=>{
+      const files=Array.from(el("Dataset").files),images=[];
+      if(!files.length||files.length>80)throw Error("请选择 1 到 80 张图片");
+      for(const f of files){
+        el("Msg").textContent="上传训练图片 "+(images.length+1)+" / "+files.length;
+        images.push(await sendImage(await scaled(f)));
+      }
+      await postJSON("/api/gem/train",{images,name:el("Name").value,trigger:el("Trigger").value.trim(),steps:Number(el("TrainSteps").value),resolution:Number(el("Res").value),rank:Number(el("Rank").value),lr:Number(el("LR").value)});
+    });
+  };
+  el("Stop").onclick=async()=>{el("Stop").disabled=true;try{await postJSON("/api/gem/stop",{});poll()}catch(e){el("Msg").textContent=e.message;el("Stop").disabled=false}};
+  const pane=byId("paneGem");
+  new MutationObserver(poll).observe(pane,{attributes:true,attributeFilter:["hidden"]});
+  if(location.protocol==="https:"&&location.port!=="6006") byId("proLink").hidden=true;
+  if(location.hash==="#anima")switchTab("gem");
+  window.addEventListener("hashchange",()=>{if(location.hash==="#anima") switchTab("gem")});
+  poll();
+})();

@@ -40,3 +40,7 @@ config/krea2_easy_history.json
 .mypy_cache/
 .pytest_cache/
 node_modules/
+
+config/gem_runtime.json
+config/gem-inputs/
+output_anima_loras/

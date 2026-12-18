@@ -20,10 +20,21 @@ set -euo pipefail
 SELF_REPO_URL="https://github.com/imthnio/krea2xunlian.git"
 BOOTSTRAP_DIR="${HOME}/krea2xunlian"
 
+# Single-file bootstrap runs before the repository has been cloned.
+if [[ -d /.mornai && -z "${HTTPS_PROXY:-}${https_proxy:-}${ALL_PROXY:-}${all_proxy:-}" && "${KREA2_MORNAI_PROXY:-auto}" != 0 ]]; then
+  proxy=http://proxy.mornai.cn:7890
+  if curl -fsSL --proxy "$proxy" --connect-timeout 4 --max-time 8 -o /dev/null https://raw.githubusercontent.com/imthnio/krea2xunlian/main/README.md; then
+    export HTTPS_PROXY="$proxy"
+    export NO_PROXY="${NO_PROXY:-${no_proxy:-}},localhost,127.0.0.1,.cn,mirrors.aliyun.com,hf-mirror.com,gh-proxy.com"
+    echo "[晨涧云] 已验证学术加速，本次安装使用平台代理。"
+  fi
+fi
+export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-180}"
+
 # 引导阶段：拉取/更新 krea2xunlian 仓库（测速优先最快源 + 低速自动熔断切镜像，不误删旧目录）
 _bootstrap_fetch_repo() {
   local target_dir="$1"
-  if [[ -f /etc/network_turbo ]]; then
+  if [[ "${KREA2_NETWORK_TURBO:-0}" == 1 && -f /etc/network_turbo ]]; then
     # shellcheck disable=SC1091
     source /etc/network_turbo || true
   fi
@@ -31,50 +42,28 @@ _bootstrap_fetch_repo() {
   local git_speed_args=(-c http.lowSpeedLimit=50000 -c http.lowSpeedTime=15)
   local candidates=()
 
-  # 1. 先测 GitHub 直连延迟（海外实例直接走官方满速直连）
-  local direct_out direct_code direct_ms=99999
-  direct_out=$(curl -4 -o /dev/null -sL -w "%{http_code} %{time_total}" --connect-timeout 3 --max-time 5 "https://raw.githubusercontent.com/imthnio/krea2xunlian/main/README.md" 2>/dev/null || echo "000 99")
-  direct_code="${direct_out%% *}"
-  if [[ "$direct_code" =~ ^(200|204|301|302|307|308)$ ]]; then
-    direct_ms=$(awk -v s="${direct_out##* }" 'BEGIN { printf "%d", (s + 0) * 1000 }' 2>/dev/null || echo "1000")
-  fi
-
-  local mirrors=(
-    "https://gh-proxy.com/"
-    "https://ghproxy.net/"
-    "https://gh-proxy.org/"
-    "https://hk.gh-proxy.com/"
-    "https://ghfast.top/"
-    "https://mirror.ghproxy.com/"
-    "https://gh.llkk.cc/"
-  )
-
-  if [[ "$direct_ms" -lt 1500 ]]; then
-    candidates+=("$SELF_REPO_URL")
-    for m in "${mirrors[@]}"; do
-      candidates+=("${m}${SELF_REPO_URL}")
-    done
-  else
-    # 国内/受限环境：先快速测速选出最快镜像置顶，其余按序兜底
-    local best_m="" best_ms=99999 m out code ms
-    for m in "${mirrors[@]}"; do
-      out=$(curl -4 -o /dev/null -sL -w "%{http_code} %{time_total}" --connect-timeout 3 --max-time 4 "${m}https://raw.githubusercontent.com/imthnio/krea2xunlian/main/README.md" 2>/dev/null || echo "000 99")
-      code="${out%% *}"
-      if [[ "$code" =~ ^(200|204|301|302|307|308)$ ]]; then
-        ms=$(awk -v s="${out##* }" 'BEGIN { printf "%d", (s + 0) * 1000 }' 2>/dev/null || echo "9999")
-        if [[ "$ms" -lt "$best_ms" ]]; then
-          best_ms="$ms"
-          best_m="$m"
-        fi
+  # 引导仓库很小，同时探测各个入口，避免为离线镜像逐个等待超时。
+  local mirrors=("" https://hk.gh-proxy.com/ https://gh-proxy.com/ https://gh-proxy.org/ https://ghproxy.net/ https://ghfast.top/)
+  local probes i pid pids=() u
+  probes=$(mktemp -d) || return 1
+  for i in "${!mirrors[@]}"; do
+    (
+      if curl -4fsL --proto '=https' -o "$probes/$i" -w '%{time_total}' \
+        --connect-timeout 3 --max-time 5 --max-filesize 524288 \
+        "${mirrors[i]}https://raw.githubusercontent.com/imthnio/krea2xunlian/main/install.sh" >"$probes/$i.time" &&
+        grep -q '^SELF_REPO_URL=' "$probes/$i"; then
+        printf '%s %s\n' "$(cat "$probes/$i.time")" "$i"
+      else
+        printf '99 %s\n' "$i"
       fi
-    done
-    [[ -n "$best_m" ]] && candidates+=("${best_m}${SELF_REPO_URL}")
-    for m in "${mirrors[@]}"; do
-      [[ "$m" == "$best_m" ]] && continue
-      candidates+=("${m}${SELF_REPO_URL}")
-    done
-    candidates+=("$SELF_REPO_URL")
-  fi
+    ) >"$probes/$i.rank" &
+    pids+=("$!")
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || :; done
+  while read -r _ i; do
+    candidates+=("${mirrors[i]}$SELF_REPO_URL")
+  done < <(LC_ALL=C sort -n "$probes/"*.rank)
+  rm -rf -- "$probes"
 
   if [[ -d "$target_dir/.git" ]]; then
     local changes
@@ -171,6 +160,9 @@ if [[ "${KREA2_SELF_UPDATED:-0}" != "1" && "$NO_SELF_UPDATE" != "1" && -d "$SCRI
   fi
 fi
 
+# shellcheck source=scripts/autodl.sh
+source "$SCRIPT_DIR/scripts/autodl.sh"
+
 # 工具函数：纯数字清洗与 JSON 字符串转义
 _clean_int() {
   local val
@@ -239,11 +231,11 @@ _run_with_speed_eta() {
                 eta = sprintf("约 %d秒", rem);
               }
             } else if (cur_mb < 0.05 && dl_mb > 10) {
-              eta = "下载已基本完成，正在解压/安装...";
+              eta = "正在安装或等待网络";
             } else {
-              eta = "即将完成...";
+              eta = "等待安装命令完成";
             }
-            printf "已下载 %.0f/%.0f MB | 实时速度 %.2f MB/s (均速 %.2f MB/s) | 预计剩余: %s", dl_mb, est, cur_mb, avg_mb, eta;
+            printf "整机接收 %.0f MiB (本阶段估计 %.0f MiB) | 整机网速 %.2f MiB/s (均速 %.2f MiB/s) | 仅供参考 %s", dl_mb, est, cur_mb, avg_mb, eta;
           }')
         echo "  [进度] ${label} | ${status_line}"
       else
@@ -331,7 +323,7 @@ _sync_easy_ui_and_scripts() {
 
   mkdir -p "$repo_root/krea2_easy_ui" "$repo_root/krea2_easy_scripts"
   local file
-  for file in "$SCRIPT_DIR/webui/"*.py "$SCRIPT_DIR/webui/"*.js "$SCRIPT_DIR/webui/index.html"; do
+  for file in "$SCRIPT_DIR/webui/"*.py "$SCRIPT_DIR/webui/"*.js "$SCRIPT_DIR/webui/index.html" "$SCRIPT_DIR/webui/gem_workflow.json"; do
     _install_file "$file" "$repo_root/krea2_easy_ui/$(basename "$file")" 644
   done
 
@@ -358,6 +350,10 @@ echo "============================================================"
 # ------------------------------------------------------------------------------
 echo "[1/6] 正在检测实例硬件与磁盘配置..."
 
+# shellcheck source=scripts/platform.sh
+source "$SCRIPT_DIR/scripts/platform.sh"
+KREA_PLATFORM=$(krea_platform)
+echo "  - 实例类型 : $KREA_PLATFORM"
 OS_NAME=$(uname -s)
 ARCH_NAME=$(uname -m)
 CPU_CORES=$(_clean_int "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)")
@@ -405,7 +401,7 @@ elif [[ -e "$REPO_ROOT/sd-models" || -L "$REPO_ROOT/sd-models" ]]; then
 else
   if [[ -z "$DATA_DIR" ]]; then
     best=-1
-    for dir in /root/autodl-tmp /workspace /data; do
+    for dir in "$HOME/autodl-tmp" /root/autodl-tmp /workspace /data /mnt/data /root/mornai-tmp; do
       [[ -d "$dir" && -w "$dir" ]] || continue
       available=$(df -Pk "$dir" | awk 'END {print $4}')
       if (( available > best )); then DATA_DIR="$dir"; best="$available"; fi
@@ -421,6 +417,11 @@ _prepare_models() {
   fi
   [[ -d "$REPO_ROOT/sd-models" ]] || { echo "[错误] 模型目录不可用" >&2; return 1; }
   _try_link_autodl_krea2_models "$REPO_ROOT/sd-models/krea2"
+  local vae=/public/models/vae/qwen_image_vae.safetensors dest="$MODELS_ROOT/krea2/qwen_image_vae.safetensors"
+  if [[ -f "$vae" && ! -e "$dest" && ! -L "$dest" ]] && echo "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f  $vae" | sha256sum -c --status -; then
+    ln -s "$vae" "$dest"
+    echo "[模型] 已复用公盘 Qwen Image VAE"
+  fi
 }
 DISK_FREE_GB=$(_clean_int "$(df -BG "$DATA_DIR" 2>/dev/null | awk 'NR==2{gsub(/G/,"",$4); print $4}' || df -k "$DATA_DIR" 2>/dev/null | awk 'NR==2{printf "%d", $4/1024/1024}' || echo 0)")
 
@@ -490,6 +491,7 @@ if [[ "$IS_INSTALLED" == "1" ]]; then
   PREV_MODEL_HUB=$(_read_hw_field "$REPO_ROOT/config/krea2_hardware.json" "model_hub" "${MODEL_HUB:-huggingface}")
   cat > "$REPO_ROOT/config/krea2_hardware.json" <<EOF
 {
+  "platform": "$KREA_PLATFORM",
   "gpu_name": "$(_json_escape "$GPU_NAME")",
   "gpu_count": ${GPU_COUNT},
   "vram_mb": ${VRAM_MB},
@@ -537,7 +539,8 @@ EOF
   if [[ "$AUTO_START" == "1" ]]; then
     echo " - 正在重启训练服务以加载最新页面..."
     echo "============================================================"
-    exec bash "$START_SCRIPT"
+    krea2_start_installed "$REPO_ROOT" "$START_SCRIPT"
+    exit 0
   else
     if pgrep -f "krea2_easy_ui/app.py" >/dev/null 2>&1; then
       echo " ⚠️  检测到旧版 WebUI 正在运行，请执行以下命令重启以加载新版页面："
@@ -621,6 +624,7 @@ EOF
 # 写入硬件自动检测报告，供小白 WebUI 读取
 cat > "$REPO_ROOT/config/krea2_hardware.json" <<EOF
 {
+  "platform": "$KREA_PLATFORM",
   "gpu_name": "$(_json_escape "$GPU_NAME")",
   "gpu_count": ${GPU_COUNT},
   "vram_mb": ${VRAM_MB},
@@ -651,11 +655,19 @@ conda activate lora-next
 set -u
 
 pip install -U pip uv -i "$PIP_INDEX_URL"
-_run_with_speed_eta "安装 WebUI 环境 PyTorch 2.8.0 (${CUDA_EXTRA})" 3400 \
-  uv pip install --python "$(command -v python)" --index-strategy unsafe-best-match "torch==2.8.0+${CUDA_EXTRA}" "torchvision==0.23.0+${CUDA_EXTRA}" "torchaudio==2.8.0+${CUDA_EXTRA}" \
-  --index-url "$PYTORCH_INDEX_URL" \
-  --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
-  --extra-index-url "$PIP_INDEX_URL"
+_install_torch() {
+  local py="$1" torch_version="$2" vision_version="$3"
+  if [[ "$CUDA_EXTRA" == cu128 ]] && "$py" "$SCRIPT_DIR/webui/torch_stack.py" "$torch_version" "$PIP_INDEX_URL"; then
+    return 0
+  fi
+  uv pip install --python "$py" --index-strategy unsafe-best-match \
+    "torch==${torch_version}+${CUDA_EXTRA}" "torchvision==${vision_version}+${CUDA_EXTRA}" "torchaudio==${torch_version}+${CUDA_EXTRA}" \
+    --index-url "$PYTORCH_INDEX_URL" \
+    --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
+    --extra-index-url "$PIP_INDEX_URL"
+}
+_run_with_speed_eta "安装 WebUI 环境 PyTorch 2.8.0 (${CUDA_EXTRA})" 3800 \
+  _install_torch "$(command -v python)" 2.8.0 0.23.0
 _run_with_speed_eta "安装 WebUI 项目依赖" 350 \
   uv pip install --python "$(command -v python)" -r "$REPO_ROOT/requirements.txt" --index-url "$PIP_INDEX_URL"
 # 确保小白 WebUI 所需基础包已安装
@@ -665,8 +677,7 @@ uv pip install --python "$(command -v python)" fastapi uvicorn pydantic pillow p
 MUSUBI_COMMIT="e0cbd8f3dfe38365b10f8bc790b980f8894e8ba1"
 mkdir -p "$REPO_ROOT/extensions"
 if [[ ! -d "$MUSUBI_DIR/.git" && ! -f "$MUSUBI_DIR/pyproject.toml" ]]; then
-  fast_git_clone "https://github.com/kohya-ss/musubi-tuner.git" "$MUSUBI_DIR"
-  git -C "$MUSUBI_DIR" checkout "$MUSUBI_COMMIT"
+  fast_git_clone "https://github.com/kohya-ss/musubi-tuner.git" "$MUSUBI_DIR" --commit "$MUSUBI_COMMIT"
 fi
 
 cd "$MUSUBI_DIR"
@@ -675,10 +686,7 @@ if [[ ! -d ".venv" ]]; then
 fi
 
 _run_with_speed_eta "安装 Musubi 训练环境 PyTorch 2.11.0 (${CUDA_EXTRA})" 3400 \
-  uv pip install --python "$MUSUBI_PY" --index-strategy unsafe-best-match "torch==2.11.0+${CUDA_EXTRA}" "torchvision==0.26.0+${CUDA_EXTRA}" "torchaudio==2.11.0+${CUDA_EXTRA}" \
-  --index-url "$PYTORCH_INDEX_URL" \
-  --extra-index-url "https://download.pytorch.org/whl/${CUDA_EXTRA}" \
-  --extra-index-url "$PIP_INDEX_URL"
+  _install_torch "$MUSUBI_PY" 2.11.0 0.26.0
 
 _run_with_speed_eta "安装 Musubi-Tuner 及训练依赖" 450 \
   uv pip install --python "$MUSUBI_PY" -e "$MUSUBI_DIR" tensorboard bitsandbytes safetensors toml accelerate \
@@ -703,11 +711,11 @@ echo "============================================================"
 echo " ✅ Krea 2 LoRA 训练环境全部部署完成！"
 echo "============================================================"
 echo " 1. 启动命令: bash $START_SCRIPT"
-echo " 2. 小白训练界面: 浏览器打开实例 6006 端口 (AutoDL 点击【自定义服务】)"
+echo " 2. 训练台入口请看启动时显示的端口，Anima-Gem 可在页面单独安装"
 echo " 3. 模型存放目录: $REPO_ROOT/sd-models/krea2 (可在 WebUI 内一键极速下载)"
 echo " 4. 后续更新界面: 再次运行同一条安装命令即可秒级增量更新"
 echo "============================================================"
 
 if [[ "$AUTO_START" == "1" ]]; then
-  exec bash "$START_SCRIPT"
+  krea2_start_installed "$REPO_ROOT" "$START_SCRIPT"
 fi

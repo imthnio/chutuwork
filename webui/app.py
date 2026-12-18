@@ -14,6 +14,7 @@ import math
 import os
 import re
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -365,6 +366,8 @@ class AppState:
 
         self.lock = threading.RLock()
         self.closing = False
+        self.gem_proc = None
+        self.gem_status = {"state":"idle","message":"选择操作以开始"}
         self.files_lock = threading.Lock()
         self.uploads = 0
         self.parts = Uploads(self.custom_loras_dir)
@@ -411,7 +414,7 @@ class AppState:
 
     def busy(self) -> bool:
         return self.closing or any(s["state"] in ("running", "stopping")
-                                   for s in (self.train_status, self.gen_status))
+                                   for s in (self.train_status, self.gen_status, self.gem_status))
 
     def runner(self, stage: str) -> list[str]:
         return [str(UI_DIR / "musubi_runner.py"), str(self.models_dir / "qwen3-vl-tokenizer"), stage]
@@ -471,7 +474,7 @@ class AppState:
     def cleanup_all(self) -> None:
         with self.lock:
             self.closing = True
-            procs = [self.train_proc, self.gen_proc, self.download_proc]
+            procs = [self.train_proc, self.gen_proc, self.download_proc, self.gem_proc]
         for proc in procs:
             _terminate_proc(proc)
 
@@ -899,6 +902,11 @@ def create_app(repo_root: Path) -> FastAPI:
         return JSONResponse({"detail": "文件操作失败，请检查磁盘空间、挂载和读写权限"}, status_code=500)
 
     app.add_middleware(UploadLimit)
+    if __package__:
+        from . import gem_backend
+    else:
+        import gem_backend
+    gem_backend.install(app, state)
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
@@ -911,6 +919,10 @@ def create_app(repo_root: Path) -> FastAPI:
     @app.get("/transfer-worker.js")
     def transfer_script():
         return FileResponse(UI_DIR / "transfer-worker.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+    @app.get("/gem.js")
+    def gem_script():
+        return FileResponse(UI_DIR / "gem.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
 
     @app.get("/studio.js")
     def studio_script():
@@ -2010,10 +2022,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Krea 2 LoRA 小白 WebUI")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=6006)
+    parser.add_argument("--alias-port", type=int, help="兼容旧 SSH 转发的本机端口")
     parser.add_argument("--repo-root", default=os.environ.get("LORA_NEXT_ROOT", str(Path.home() / "lora-scripts-next")))
     args = parser.parse_args()
     app = create_app(Path(args.repo_root))
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    if args.alias_port is None:
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+        return
+
+    # 同一个 AppState 管理两个入口，避免重复启动训练任务。
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning"))
+    with socket.create_server((args.host, args.port)) as primary, socket.create_server(("127.0.0.1", args.alias_port)) as alias:
+        server.run(sockets=[primary, alias])
 
 
 if __name__ == "__main__":

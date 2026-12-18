@@ -5,8 +5,8 @@
 # ==============================================================================
 
 # 1. AutoDL 学术加速（如有）
-if [[ -f /etc/network_turbo ]]; then
-  echo "[网络] 检测到 AutoDL 学术加速 (/etc/network_turbo)，正在开启..."
+if [[ "${KREA2_NETWORK_TURBO:-0}" == 1 && -f /etc/network_turbo ]]; then
+  echo "[网络] 按手动设置加载 /etc/network_turbo"
   # shellcheck disable=SC1091
   source /etc/network_turbo || true
 fi
@@ -26,52 +26,51 @@ _probe_url_ms() {
   fi
 }
 
-detect_best_network() {
-  echo "[网络] 正在自动检测全球/国内镜像连通性与延迟，为您匹配最快下载源..."
+# 限制每条线路最多读取 1 MiB，避免不支持 Range 的镜像下载完整仓库。
+_github_sample() {
+  local prefix="$1" file="$2" url size
+  url="${prefix}https://github.com/wochenlong/lora-scripts-next/archive/refs/heads/main.zip"
+  curl -4fsL --proto '=https' --connect-timeout 4 --max-time 9 \
+    -w '%{stderr}%{time_total}' "$url" 2>"$file.time" | head -c 1048576 >"$file" || :
+  [[ "$(head -c 4 "$file" | od -An -tx1 | tr -d ' \n')" == 504b0304 ]] || return 0
+  size=$(wc -c <"$file")
+  awk -v n="$size" -v s="$(cat "$file.time")" 'BEGIN {
+    if (s+0 > 0 && n >= 32768) printf "%d\n", n/s
+  }' >"$file.rate"
+}
 
-  # --- A. GitHub 直连 vs 镜像探测 ---
-  export GH_PREFIX=""
-  local direct_gh_ms
-  direct_gh_ms=$(_probe_url_ms "https://raw.githubusercontent.com/wochenlong/lora-scripts-next/main/VERSION" 4)
+github_mirrors=('' https://hk.gh-proxy.com/ https://gh-proxy.com/ https://gh-proxy.org/ https://ghproxy.net/ https://ghfast.top/)
 
-  if [[ "$direct_gh_ms" -lt 1800 ]]; then
-    echo "[网络] GitHub 直连畅通 (${direct_gh_ms}ms)，使用官方直连。"
-    export GH_PREFIX=""
-    export NET_REGION="global"
-  else
-    echo "[网络] GitHub 直连较慢或受限 (${direct_gh_ms}ms)，正在测速 GitHub 加速镜像..."
-    local best_prefix=""
-    local best_ms=99999
-    local mirrors=(
-      "https://gh-proxy.com/"
-      "https://ghproxy.net/"
-      "https://gh-proxy.org/"
-      "https://hk.gh-proxy.com/"
-      "https://ghfast.top/"
-      "https://mirror.ghproxy.com/"
-      "https://gh.llkk.cc/"
-    )
-    for m in "${mirrors[@]}"; do
-      local test_url="${m}https://raw.githubusercontent.com/wochenlong/lora-scripts-next/main/VERSION"
-      local ms
-      ms=$(_probe_url_ms "$test_url" 4)
-      echo "  - 测试镜像 ${m} -> ${ms}ms"
-      if [[ "$ms" -lt "$best_ms" ]]; then
-        best_ms="$ms"
-        best_prefix="$m"
-      fi
-    done
-
-    if [[ -n "$best_prefix" && "$best_ms" -lt 99999 ]]; then
-      export GH_PREFIX="$best_prefix"
-      echo "[网络] 已选定最快 GitHub 镜像: ${GH_PREFIX} (${best_ms}ms)"
-    else
-      export GH_PREFIX=""
-      echo "[网络] 警告: 所有 GitHub 镜像测速均超时，将尝试直连或使用本地缓存。"
+_detect_github() {
+  local tmp i pid rate best=0 pids=()
+  tmp=$(mktemp -d) || return 1
+  echo "[网络] 并行测试 GitHub 和镜像实际下载速度，每条最多读取 1 MiB"
+  for i in "${!github_mirrors[@]}"; do
+    _github_sample "${github_mirrors[i]}" "$tmp/$i" &
+    pids+=("$!")
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || :; done
+  export GH_PREFIX="" NET_REGION=cn
+  for i in "${!github_mirrors[@]}"; do
+    [[ -s "$tmp/$i.rate" ]] || continue
+    rate=$(cat "$tmp/$i.rate")
+    echo "  ${github_mirrors[i]:-GitHub}  $((rate/1024)) KiB/s"
+    if (( rate > best )); then
+      best="$rate"
+      GH_PREFIX="${github_mirrors[i]}"
     fi
-    export NET_REGION="cn"
+  done
+  rm -rf -- "$tmp"
+  if ((best == 0)); then
+    echo "[网络] 未取得有效样本，依次尝试官方源及镜像"
+  else
+    if [[ -z "$GH_PREFIX" ]]; then NET_REGION=global; fi
+    echo "[网络] GitHub 优先线路 ${GH_PREFIX:-官方直连}"
   fi
+}
 
+detect_best_network() {
+  _detect_github
   # --- B. PyPI 镜像测速 ---
   local direct_pypi_ms
   direct_pypi_ms=$(_probe_url_ms "https://pypi.org/simple/pip/" 3)
@@ -160,50 +159,52 @@ gh_url() {
   fi
 }
 
-# 极速 git clone（自动优先最快源，低速 <50KB/s 自动熔断并轮询备用镜像）
+# 普通仓库只取当前快照。固定版本只拉取指定提交，避免浅克隆后找不到旧提交。
 fast_git_clone() {
-  local repo_url="$1"
-  local target_dir="$2"
+  local repo_url="$1" target_dir="$2" commit="" tmp prefix ok
+  local opts=(-c http.lowSpeedLimit=196608 -c http.lowSpeedTime=20)
+  local routes=("${GH_PREFIX:-}")
   shift 2
-  if [[ -e "$target_dir" || -L "$target_dir" ]]; then
-    if [[ ! -d "$target_dir" || -L "$target_dir" || -n "$(ls -A -- "$target_dir")" ]]; then
-      echo "[Git] 目标位置已有文件，保留不动：$target_dir" >&2
-      return 1
+  if [[ "${1:-}" == --commit ]]; then
+    commit="${2:-}"
+    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 1
+    shift 2
+  fi
+  if [[ -L "$target_dir" || ( -e "$target_dir" && ( ! -d "$target_dir" || -n "$(ls -A -- "$target_dir")" ) ) ]]; then
+    echo "[Git] 目标位置已有文件，保留不动：$target_dir" >&2
+    return 1
+  fi
+  if [[ "$repo_url" == https://github.com/* ]]; then
+    for prefix in "${github_mirrors[@]}"; do
+      if [[ "$prefix" != "${GH_PREFIX:-}" ]]; then routes+=("$prefix"); fi
+    done
+  else
+    routes=("")
+  fi
+  tmp=$(mktemp -d "${target_dir}.tmp.XXXXXX") || return 1
+  for prefix in "${routes[@]}"; do
+    echo "[Git] 仅下载所需版本 ${prefix}${repo_url}"
+    ok=0
+    if [[ -n "$commit" ]]; then
+      if git init -q "$tmp/src" &&
+         git -C "$tmp/src" remote add origin "$repo_url" &&
+         git "${opts[@]}" -C "$tmp/src" fetch --no-tags --depth=1 "${prefix}${repo_url}" "$commit" &&
+         [[ "$(git -C "$tmp/src" rev-parse FETCH_HEAD)" == "$commit" ]] &&
+         git -C "$tmp/src" checkout -q --detach "$commit"; then ok=1; fi
+    elif git "${opts[@]}" clone --depth=1 --single-branch --no-tags "$@" "${prefix}${repo_url}" "$tmp/src" &&
+         git -C "$tmp/src" remote set-url origin "$repo_url"; then
+      ok=1
     fi
-  fi
-  local git_speed_args=(-c http.lowSpeedLimit=50000 -c http.lowSpeedTime=15)
-
-  local primary_url
-  primary_url=$(gh_url "$repo_url")
-  echo "[Git] 正在极速克隆: $primary_url -> $target_dir"
-  if git "${git_speed_args[@]}" clone "$@" "$primary_url" "$target_dir"; then
-    return 0
-  fi
-
-  local fallback_mirrors=(
-    "https://gh-proxy.com/"
-    "https://ghproxy.net/"
-    "https://gh-proxy.org/"
-    "https://hk.gh-proxy.com/"
-    "https://ghfast.top/"
-    "https://mirror.ghproxy.com/"
-    "https://gh.llkk.cc/"
-  )
-  for m in "${fallback_mirrors[@]}"; do
-    local try_url="${m}${repo_url}"
-    [[ "$try_url" == "$primary_url" ]] && continue
-    echo "[Git] 切换备用镜像重试: $try_url"
-    if git "${git_speed_args[@]}" clone "$@" "$try_url" "$target_dir"; then
-      export GH_PREFIX="$m"
+    if ((ok)); then
+      if [[ -d "$target_dir" ]]; then rmdir "$target_dir" || return 1; fi
+      mv "$tmp/src" "$target_dir" || return 1
+      rmdir "$tmp"
+      export GH_PREFIX="$prefix"
       return 0
     fi
+    rm -rf -- "$tmp/src"
   done
-
-  if [[ "$primary_url" != "$repo_url" ]]; then
-    echo "[Git] 镜像均不可用，最后尝试直连官方源: $repo_url"
-    git "${git_speed_args[@]}" clone "$@" "$repo_url" "$target_dir"
-    return $?
-  fi
+  rmdir "$tmp"
   return 1
 }
 
@@ -215,7 +216,7 @@ fast_git_sync() {
   local git_speed_args=(-c http.lowSpeedLimit=50000 -c http.lowSpeedTime=15)
 
   if [[ ! -d "$target_dir/.git" ]]; then
-    fast_git_clone "$repo_url" "$target_dir" --depth 1 --branch "$branch"
+    fast_git_clone "$repo_url" "$target_dir" --branch "$branch"
     return $?
   fi
 
@@ -230,22 +231,11 @@ fast_git_sync() {
   primary_url=$(gh_url "$repo_url")
   candidates+=("$primary_url")
 
-  local fallback_mirrors=(
-    "https://gh-proxy.com/"
-    "https://ghproxy.net/"
-    "https://gh-proxy.org/"
-    "https://hk.gh-proxy.com/"
-    "https://ghfast.top/"
-    "https://mirror.ghproxy.com/"
-    "https://gh.llkk.cc/"
-  )
-  for m in "${fallback_mirrors[@]}"; do
-    local try_url="${m}${repo_url}"
-    [[ "$try_url" == "$primary_url" ]] && continue
-    candidates+=("$try_url")
-  done
-  if [[ "$primary_url" != "$repo_url" ]]; then
-    candidates+=("$repo_url")
+  if [[ "$repo_url" == https://github.com/* ]]; then
+    local m
+    for m in "${github_mirrors[@]}"; do
+      if [[ "${m}${repo_url}" != "$primary_url" ]]; then candidates+=("${m}${repo_url}"); fi
+    done
   fi
 
   for u in "${candidates[@]}"; do

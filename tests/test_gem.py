@@ -1,0 +1,177 @@
+import base64
+import hashlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from webui import gem_setup
+from webui.app import AppState, create_app
+
+
+class GemTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.client = TestClient(create_app(self.root))
+        self.addCleanup(self.client.close)
+
+    def test_skip(self):
+        with patch("webui.gem_setup.engine") as engine:
+            self.assertFalse(self.client.get("/api/gem/status").json()["ready"])
+            self.assertEqual(
+                self.client.post("/api/gem/start", json={"prompt": "cat"}).status_code,
+                409,
+            )
+            self.assertFalse((self.root / "extensions/gem-comfy").exists())
+            self.assertEqual(self.client.get("/gem.js").status_code, 200)
+            self.assertIn("安装 Anima-Gem", self.client.get("/").text)
+            engine.assert_not_called()
+
+    def test_install_is_opt_in(self):
+        with patch.object(AppState, "run_worker") as worker:
+            self.assertEqual(self.client.post("/api/gem/install").status_code, 200)
+            worker.assert_called_once()
+            self.assertEqual(self.client.post("/api/gem/install").status_code, 409)
+            status = self.client.get("/api/gem/status").json()
+            self.assertTrue(status["busy"])
+            self.assertEqual(status["mode"], "install")
+
+    def test_shared_reuse_and_repair(self):
+        src = self.root / "sd-models/anima/a.safetensors"
+        src.parent.mkdir(parents=True)
+        src.write_bytes(b"abc")
+        local = self.root / "sd-models/anima-gem"
+        entry = ("vae", src.name, 3, hashlib.sha256(b"abc").hexdigest())
+        with patch.object(gem_setup, "download") as fetch:
+            gem_setup.prepare_asset(self.root, local, entry)
+            target = local / "vae" / src.name
+            self.assertTrue(target.samefile(src))
+            gem_setup.prepare_asset(self.root, local, entry)
+            fetch.assert_not_called()
+            src.write_bytes(b"bad")
+            gem_setup.prepare_asset(self.root, local, entry)
+            fetch.assert_called_once()
+            self.assertEqual(src.read_bytes(), b"bad")
+            target.write_bytes(b"old")
+            with self.assertRaises(RuntimeError):
+                gem_setup.prepare_asset(self.root, local, entry)
+            self.assertEqual(target.read_bytes(), b"old")
+
+    def test_bad_inputs(self):
+        with patch(
+            "webui.gem_backend.configured", return_value={"comfy": str(self.root)}
+        ):
+            for job in [
+                {"prompt": " "},
+                {"prompt": "a", "size": "256x256"},
+                {"prompt": "x", "steps": 400},
+                {"prompt": "x", "denoise": 0},
+            ]:
+                self.assertEqual(
+                    self.client.post("/api/gem/start", json=job).status_code, 422
+                )
+            self.assertEqual(
+                self.client.post(
+                    "/api/gem/start", json={"prompt": "x", "reference": "../x"}
+                ).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.post(
+                    "/api/gem/start", json={"prompt": "x", "lora": "../x"}
+                ).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.post(
+                    "/api/gem/train",
+                    json={"name": "../foo", "trigger": "cat", "images": ["x"]},
+                ).status_code,
+                422,
+            )
+            self.assertEqual(
+                self.client.post("/api/gem/upload", json={"data": "abc"}).status_code,
+                422,
+            )
+
+    def test_upload_and_training(self):
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), "orange").save(buf, "PNG")
+        with (
+            patch(
+                "webui.gem_backend.configured", return_value={"comfy": str(self.root)}
+            ),
+            patch.object(AppState, "run_worker") as run,
+        ):
+            key = self.client.post(
+                "/api/gem/upload",
+                json={"data": base64.b64encode(buf.getvalue()).decode()},
+            ).json()["id"]
+            self.assertTrue((self.root / "config/gem-inputs" / key).is_file())
+            data = {"name": "skycat", "trigger": "cat", "images": [key], "steps": 2}
+            self.assertEqual(
+                self.client.post("/api/gem/train", json=data).status_code, 200
+            )
+            self.assertEqual(run.call_args.args[0], "gem")
+            self.assertEqual(
+                self.client.post("/api/gem/start", json={"prompt": "x"}).status_code,
+                409,
+            )
+
+    def test_workflow_connections(self):
+        graph = json.loads(
+            (Path(gem_setup.__file__).parent / "gem_workflow.json").read_text()
+        )
+        by_id = {node["id"]: node for node in graph["nodes"]}
+        for i, (_, name, _, _) in enumerate(gem_setup.FILES, 1):
+            self.assertEqual(by_id[i]["widgets_values"][0], name)
+        for link, origin, slot, target, index, kind in graph["links"]:
+            self.assertIn(link, by_id[origin]["outputs"][slot]["links"])
+            self.assertEqual(by_id[target]["inputs"][index]["type"], kind)
+            self.assertEqual(by_id[target]["inputs"][index]["link"], link)
+
+    def test_autodl_public_models(self):
+        src = (
+            self.root
+            / "public/circlestone-labs/Anima/split_files/vae/qwen_image_vae.safetensors"
+        )
+        src.parent.mkdir(parents=True)
+        src.write_bytes(b"vae")
+        models = self.root / "sd-models/anima-gem"
+        entry = ("vae", src.name, 3, hashlib.sha256(b"vae").hexdigest())
+        with (
+            patch.object(gem_setup, "AUTODL", self.root / "public"),
+            patch.object(gem_setup, "download") as fetch,
+        ):
+            gem_setup.prepare_asset(self.root, models, entry)
+            self.assertTrue((models / "vae" / src.name).samefile(src))
+            fetch.assert_not_called()
+
+    def test_segmented_download_integrity(self):
+        dest = self.root / "model.safetensors"
+        digest = hashlib.sha256(b"gem").hexdigest()
+        partial = dest.with_suffix(".aria.part")
+        partial.write_bytes(b"gem")
+        self.assertTrue(gem_setup.segmented(dest, "unused", 3, digest))
+        self.assertEqual(dest.read_bytes(), b"gem")
+        self.assertFalse(partial.exists())
+
+    def test_private_model_dir(self):
+        src = self.root / "private/vae/example.safetensors"
+        src.parent.mkdir(parents=True)
+        src.write_bytes(b"vae")
+        entry = ("vae", src.name, 3, hashlib.sha256(b"vae").hexdigest())
+        with (
+            patch.dict("os.environ", {"GEM_MODEL_DIR": str(src.parent.parent)}),
+            patch.object(gem_setup, "download") as fetch,
+        ):
+            gem_setup.prepare_asset(self.root, self.root / "managed", entry)
+            self.assertTrue((self.root / "managed/vae" / src.name).samefile(src))
+            fetch.assert_not_called()
