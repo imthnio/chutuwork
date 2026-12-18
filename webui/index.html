@@ -1176,7 +1176,7 @@
         <div id="mixRows"></div>
         <div class="line" id="mixActions">
           <button class="btn btn-soft" onclick="addAdapter('character')">＋ 添加人物</button>
-          <button class="btn btn-soft" onclick="addAdapter('style')">＋ 叠加画风</button>
+          <button class="btn btn-soft" onclick="openLoraPicker('style')">＋ 叠加画风（可多选）</button>
         </div>
         <div id="loraUploadMsg" class="upload-hint" role="status"></div>
         <p style="margin-top:12px">角色和画风都会影响全图。多人同框时分别写明左右位置、发色和衣着，串脸时降低强度。画风建议从 0.5 试起。</p>
@@ -1451,6 +1451,18 @@
     </div>
   </div>
 </main>
+<dialog id="loraPickDialog" aria-labelledby="loraPickTitle">
+  <h2 id="loraPickTitle">多选叠加画风 LoRA</h2>
+  <p style="margin-top:6px">勾选要同时叠加的多个画风模型，添加后可分别微调各自的强度（建议从 0.4–0.6 试起）。</p>
+  <div id="loraPickList" style="margin:14px 0;max-height:50dvh;overflow:auto;display:grid;gap:8px"></div>
+  <div class="line" style="justify-content:space-between;margin-top:14px">
+    <button type="button" class="plain" id="loraPickAddEmpty">改用手动单条添加</button>
+    <div class="line">
+      <button type="button" class="btn" onclick="byId('loraPickDialog').close()">取消</button>
+      <button type="button" class="btn btn-primary" id="loraPickConfirm">确认叠加</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="imagePromptDialog" aria-labelledby="imagePromptTitle">
   <h2 id="imagePromptTitle">图片提示词</h2>
   <div class="prompt-info">
@@ -2000,6 +2012,40 @@
     select.replaceChildren(new Option("未选择 · 不启用这一项",""),...options);
     if(options.some(o=>o.value===prev))select.value=prev;
     else if(prev)showToast("已移除或重命名的模型需要重新选择");
+  }
+  function openLoraPicker(role) {
+    const loras = lastStatusData?.loras || [];
+    if (!loras.length) {
+      addAdapter(role);
+      showToast("还没有可用的 LoRA，可先点右上角「上传 LoRA」");
+      return;
+    }
+    const dlg = byId("loraPickDialog"), list = byId("loraPickList"), confirmBtn = byId("loraPickConfirm");
+    byId("loraPickTitle").textContent = role === "style" ? "多选叠加画风 LoRA" : "多选添加人物 LoRA";
+    const used = new Set([...byId("mixRows").querySelectorAll(".adapter")].map(s => s.value).filter(Boolean));
+    list.replaceChildren();
+    for (const l of loras) {
+      const added = used.has(l.id);
+      const row = document.createElement("label");
+      row.className = "chk-label";
+      row.style.cssText = "padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);justify-content:space-between";
+      row.innerHTML = `<span class="line" style="flex:1;min-width:0"><input type="checkbox" value="${escapeHtml(l.id)}" ${added ? "disabled" : ""}><span style="min-width:0"><b>${escapeHtml(l.name)}</b> <span class="model-tag tag-krea">${escapeHtml(l.tag)}</span><br><small>${escapeHtml(l.size_mb)} MB${added ? " · 已在列表中" : ""}</small></span></span>`;
+      list.append(row);
+    }
+    const updateBtn = () => {
+      const n = list.querySelectorAll("input:checked").length;
+      confirmBtn.textContent = n ? `确认叠加（${n} 个）` : "确认叠加";
+      confirmBtn.disabled = !n;
+    };
+    list.onchange = updateBtn;
+    updateBtn();
+    byId("loraPickAddEmpty").onclick = () => { dlg.close(); addAdapter(role); };
+    confirmBtn.onclick = () => {
+      const ids = [...list.querySelectorAll("input:checked")].map(i => i.value);
+      dlg.close();
+      for (const id of ids) addAdapter(role, id);
+    };
+    dlg.showModal();
   }
   function addAdapter(role,id="") {
     const root=byId("mixRows");
