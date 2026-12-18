@@ -47,12 +47,12 @@
   }
   let ready=false,training=false,uploading=false,modelsSig="",reference=null,crop=null,origin=null;
   function display() {
+    window.gemReady=ready;
     el("Install").hidden=ready;
-    el("Bar").hidden=!ready;
+    el("Bar").hidden=!ready||byId("paneGem").hidden;
     el("Training").hidden=!ready||!training;
     el("Drawing").hidden=!ready||training;
     for(const [name,on] of [["TrainTab",training],["DrawTab",!training]]) {
-      el(name).classList.toggle("btn-soft",on);
       el(name).setAttribute("aria-pressed",on);
     }
   }
