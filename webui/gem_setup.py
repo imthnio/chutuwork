@@ -8,7 +8,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
+
+if __package__:
+    from .shared_models import find_files
+else:
+    from shared_models import find_files
 
 REV = "a277b5bf213e8a44fa34817b7770b54f86ef4cea"  # ComfyUI v0.46.0
 AUTODL = Path("/.autodl-model/data")
@@ -100,6 +106,7 @@ def sources(root, kind, name):
         "/data/models",
     ):
         yield Path(base) / kind / name
+    yield from find_files([name])
 
 
 def matching(path, size, digest):
@@ -110,6 +117,19 @@ def matching(path, size, digest):
     except OSError:
         pass
     return False
+
+
+def transfer(name, size, loaded, speed):
+    loaded = min(size, max(0, loaded))
+    percent = min(99.9, 100 * loaded / size)
+    eta = round((size - loaded) / speed) if speed > 0 else None
+    scale = 1024**2
+    remaining = f"约 {eta // 60} 分 {eta % 60} 秒" if eta is not None else "估算中"
+    message = f"{name} · {percent:.1f}% · {loaded / scale:.0f} / {size / scale:.0f} MiB · {speed / scale:.2f} MiB/s · 剩余{remaining}"
+    print(
+        "GEM_TRANSFER:" + json.dumps({"progress": percent, "message": message}),
+        flush=True,
+    )
 
 
 def segmented(path, url, size, digest):
@@ -127,8 +147,8 @@ def segmented(path, url, size, digest):
         "aria2c",
         "--no-conf",
         "-c",
-        "-x8",
-        "-s8",
+        "-x16",
+        "-s16",
         "-k8M",
         "--file-allocation=none",
         "--auto-file-renaming=false",
@@ -136,7 +156,8 @@ def segmented(path, url, size, digest):
         "--timeout=35",
         "--max-tries=2",
         "--retry-wait=3",
-        "--summary-interval=5",
+        "--summary-interval=2",
+        "--human-readable=false",
         "--console-log-level=warn",
         "--enable-color=false",
         "--dir=" + str(part.parent),
@@ -151,11 +172,11 @@ def segmented(path, url, size, digest):
         errors="replace",
     ) as proc:
         for line in proc.stdout:
-            m = re.search(r"\((\d+)%\).*?DL:([.0-9A-Za-z]+)(?: ETA:([0-9hms]+))?", line)
+            m = re.search(r"\s(\d+)B?/\d+B?\(\d+%\).*?DL:(\d+)", line)
             if m:
-                eta = " · 剩余 " + m[3] if m[3] else ""
-                progress(f"下载 {path.name} · {m[1]}% · {m[2]}/s{eta}")
+                transfer(path.name, size, int(m[1]), int(m[2]))
     if proc.returncode == 0:
+        progress("正在校验 " + path.name)
         if matching(part, size, digest):
             part.replace(path)
             return True
@@ -216,6 +237,8 @@ def download(path, kind, name, size, digest):
             str(part),
             url,
         ]
+        last = part.stat().st_size if part.is_file() else 0
+        started = time.monotonic()
         with subprocess.Popen(command) as proc:
             while True:
                 try:
@@ -223,9 +246,13 @@ def download(path, kind, name, size, digest):
                     break
                 except subprocess.TimeoutExpired:
                     if part.exists():
-                        progress(
-                            f"下载 {name} · {part.stat().st_size * 100 / size:.1f}%"
+                        now = time.monotonic()
+                        loaded = part.stat().st_size
+                        transfer(
+                            name, size, loaded, max(0, loaded - last) / (now - started)
                         )
+                        started, last = now, loaded
+        progress("正在校验 " + name)
         if matching(part, size, digest):
             part.replace(path)
             return
@@ -371,10 +398,24 @@ def engine(root):
         for line in (path / "requirements.txt").read_text().splitlines()
         if line.strip() and not line.startswith(("#", "comfyui-"))
     ]
-    sources = [*index]
-    if index[-1].rstrip("/") != "https://pypi.org/simple":
-        sources.extend(["--extra-index-url", "https://pypi.org/simple"])
-    subprocess.run([*pip, *sources, *requirements], check=True)
+    # uv gives extra indexes priority. Try the measured mirror on its own first.
+    result = subprocess.run(
+        [*pip, "--default-index", index[-1], *requirements], check=False
+    )
+    if result.returncode:
+        if index[-1].rstrip("/") == "https://pypi.org/simple":
+            raise RuntimeError("安装独立内核依赖失败，请检查网络")
+        subprocess.run(
+            [
+                *pip,
+                "--default-index",
+                "https://pypi.org/simple",
+                "--index",
+                index[-1],
+                *requirements,
+            ],
+            check=True,
+        )
     if not probe(path, python):
         raise RuntimeError("ComfyUI 或 GPU 检测未通过，请检查驱动及安装日志")
     return path, python

@@ -39,6 +39,7 @@ from starlette.responses import StreamingResponse
 
 if TYPE_CHECKING or __package__:
     from .check_files import complete
+    from .shared_models import public_roots
     from .chunks import Manifest, Uploads, downloadable
     from .epoch_control import update_progress
     from .gallery import publish_image, read_prompt, remove_image, rename_image
@@ -55,6 +56,7 @@ if TYPE_CHECKING or __package__:
     from .transfers import ModelTransfer
 else:
     from check_files import complete
+    from shared_models import public_roots
     from chunks import Manifest, Uploads, downloadable
     from epoch_control import update_progress
     from gallery import publish_image, read_prompt, remove_image, rename_image
@@ -75,7 +77,7 @@ logger = logging.getLogger(__name__)
 UI_DIR = Path(__file__).resolve().parent
 ALLOWED_IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 PUBLIC_ROOT = Path("/.autodl-model/data")
-# Keep these sources in sync with _link_autodl_models in download_models.sh.
+# Direct availability hint for known locations. Full discovery runs outside polling.
 PUBLIC_MODELS = {
     "krea2_raw_bf16.safetensors": "Krea-2-Raw/raw.safetensors",
     "krea2_turbo_bf16.safetensors": "Krea-2-Turbo/turbo.safetensors",
@@ -134,9 +136,23 @@ def model_storage(path: Path, ready: bool, minimum: int) -> str:
     """Distinguish mounted public weights from private files and other links."""
     try:
         if ready:
-            return "public" if path.resolve(strict=True).is_relative_to(PUBLIC_ROOT) else "local"
+            resolved = path.resolve(strict=True)
+            if resolved.is_relative_to(PUBLIC_ROOT):
+                return "public"
+            if path.is_symlink():
+                for root in public_roots():
+                    if resolved.is_relative_to(root) and (
+                        re.search(r"public|shared?|commons?|公盘|共享", str(root), re.I) or
+                        os.statvfs(resolved).f_flag & os.ST_RDONLY
+                    ):
+                        return "public"
+                if resolved.parent != path.parent.resolve():
+                    return "external"
+            return "local"
         if path.is_symlink():
             return "broken_link"
+        if path.exists():
+            return "invalid"
         source = PUBLIC_MODELS.get(path.name)
         if source and not path.exists() and complete(PUBLIC_ROOT / "krea" / source, minimum):
             return "public_available"
@@ -894,7 +910,7 @@ def create_app(repo_root: Path) -> FastAPI:
             atexit.unregister(state.cleanup_all)
             state.cleanup_all()
 
-    app = FastAPI(title="Krea 2 LoRA 小白训练助手", lifespan=lifespan)
+    app = FastAPI(title="出图工作台", lifespan=lifespan)
 
     @app.exception_handler(OSError)
     async def file_error(_request: Request, exc: OSError) -> JSONResponse:
@@ -2019,7 +2035,7 @@ num_repeats = {plan["num_repeats"]}
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Krea 2 LoRA 小白 WebUI")
+    parser = argparse.ArgumentParser(description="出图工作台")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=6006)
     parser.add_argument("--alias-port", type=int, help="兼容旧 SSH 转发的本机端口")

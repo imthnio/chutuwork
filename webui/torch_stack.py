@@ -1,8 +1,10 @@
 """Fetch pinned CUDA wheels separately so their dependencies can use the local PyPI mirror."""
 
 import hashlib
+import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -40,28 +42,59 @@ def fetch(cache, spec, digest):
         raise ValueError("临时文件不能是链接")
     url = "https://download-r2.pytorch.org/whl/cu128/" + wheel.name.replace("+", "%2B")
     print("[PyTorch] 分段下载 " + spec, flush=True)
-    subprocess.run(
-        [
-            "aria2c",
-            "--no-conf",
-            "-c",
-            "-x16",
-            "-s16",
-            "-k8M",
-            "--file-allocation=none",
-            "--auto-file-renaming=false",
-            "--max-tries=3",
-            "--connect-timeout=12",
-            "--timeout=45",
-            "--retry-wait=3",
-            "--summary-interval=15",
-            "--console-log-level=warn",
-            "--dir=" + str(cache),
-            "--out=" + part.name,
-            url,
-        ],
-        check=True,
-    )
+    cmd = [
+        "aria2c",
+        "--no-conf",
+        "-c",
+        "-x16",
+        "-s16",
+        "-k8M",
+        "--file-allocation=none",
+        "--auto-file-renaming=false",
+        "--max-tries=3",
+        "--connect-timeout=12",
+        "--timeout=45",
+        "--retry-wait=3",
+        "--summary-interval=3",
+        "--human-readable=false",
+        "--console-log-level=warn",
+        "--dir=" + str(cache),
+        "--out=" + part.name,
+        url,
+    ]
+    folder = os.getenv("KREA2_PROGRESS_DIR")
+    if not folder:
+        subprocess.run(cmd, check=True)
+    else:
+        with subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, text=True, errors="replace"
+        ) as proc:
+            for line in proc.stdout:
+                m = re.search(r"\s(\d+)B/(\d+)B\(\d+%\).*?DL:(\d+)B", line)
+                if m:
+                    loaded, total, speed = map(int, m.groups())
+                    if not total:
+                        continue
+                    eta = max(0, total - loaded) // speed if speed else None
+                    remaining = (
+                        f"约 {eta // 60} 分 {eta % 60} 秒"
+                        if eta is not None
+                        else "估算中"
+                    )
+                    percent = round(100 * loaded / total, 1)
+                    detail = f"{percent}% · {loaded / 1048576:.1f} / {total / 1048576:.1f} MiB · {speed / 1048576:.2f} MiB/s · 剩余{remaining}"
+                    (Path(folder) / "file").write_text(
+                        json.dumps(
+                            {
+                                "phase": "正在下载 " + spec,
+                                "detail": detail,
+                                "percent": percent,
+                            }
+                        )
+                    )
+                    print(detail, flush=True)
+        if proc.returncode:
+            raise subprocess.CalledProcessError(proc.returncode, cmd)
     if not valid(part, digest):
         part.unlink(missing_ok=True)
         raise ValueError("PyTorch 文件校验失败")

@@ -11,13 +11,15 @@ import sys
 import tempfile
 import time
 import traceback
+import zipfile
 from pathlib import Path
 from typing import Literal
 
 from fastapi import HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 if __package__:
     from .gem_setup import configured
@@ -25,9 +27,18 @@ else:
     from gem_setup import configured
 
 HERE = Path(__file__).resolve().parent
-VALID = re.compile(r"(?:verify-v1|studio-[a-f0-9]{16})_\d+_\.png")
+VALID = re.compile(r"(?:[\w -]{1,60}--)?(?:verify-v1|studio-[a-f0-9]{16})_\d+_\.png")
 LORA = re.compile(r"[A-Za-z0-9_-]{1,48}-[a-f0-9]{12}\.safetensors")
 SIZES = {"1024x1024", "896x1152", "1152x896", "832x1216", "1216x832"}
+
+
+class Selection(BaseModel):
+    filenames: list[str] = Field(..., min_items=1, max_items=1000)
+
+
+class Rename(BaseModel):
+    old_name: str
+    new_name: str
 
 
 class Upload(BaseModel):
@@ -121,32 +132,81 @@ def install(app, state):
                 "Denoise": 0.5,
             }
 
+    def files(folder, pattern):
+        entries = []
+        for path in folder.glob("*"):
+            try:
+                if (
+                    pattern.fullmatch(path.name)
+                    and not path.is_symlink()
+                    and path.is_file()
+                ):
+                    entries.append((path.stat().st_mtime_ns, path.name))
+            except FileNotFoundError:
+                continue
+        return [name for _, name in sorted(entries, reverse=True)]
+
     @app.get("/api/gem/status")
-    def status():
+    def status(all_images: bool = False):
         with state.lock:
             data = dict(state.gem_status)
             data["busy"] = state.busy()
-        info = configured(root)
-        data["ready"] = bool(info)
-        data["images"] = []
-        data["loras"] = []
-        if info:
-            for key, folder, pattern, limit in (
-                ("images", output(), VALID, 16),
-                ("loras", loras, LORA, 200),
-            ):
-                items = [
-                    p
-                    for p in folder.glob("*")
-                    if pattern.fullmatch(p.name) and not p.is_symlink() and p.is_file()
-                ]
-                data[key] = [
-                    p.name
-                    for p in sorted(
-                        items, key=lambda p: p.stat().st_mtime, reverse=True
-                    )[:limit]
-                ]
+        data["ready"] = bool(configured(root))
+        items = files(output(), VALID) if data["ready"] else []
+        data["images"] = items if all_images else items[:1]
+        data["count"] = len(items)
+        data["loras"] = files(loras, LORA)[:200] if data["ready"] else []
         return data
+
+    @app.post("/api/gem/images/batch_delete")
+    @state.idle_files
+    def remove(payload: Selection):
+        directory = output()
+        paths = [
+            checked(directory, VALID, name) for name in dict.fromkeys(payload.filenames)
+        ]
+        for path in paths:
+            path.unlink()
+        return {"deleted": len(paths)}
+
+    @app.post("/api/gem/images/rename")
+    @state.idle_files
+    def rename(payload: Rename):
+        src = checked(output(), VALID, payload.old_name)
+        stem = payload.new_name.strip().removesuffix(".png")
+        if not re.fullmatch(r"[\w -]{1,60}", stem) or "--" in stem:
+            raise HTTPException(
+                422, "名称限 1 到 60 个汉字、字母、数字、空格、下划线或单个短横线"
+            )
+        dst = src.with_name(stem + "--" + src.name.split("--")[-1])
+        if dst != src:
+            if dst.exists() or dst.is_symlink():
+                raise HTTPException(409, "文件已存在")
+            src.rename(dst)
+        return {"name": dst.name}
+
+    @app.post("/api/gem/images/zip")
+    def archive(payload: Selection):
+        directory = output()
+        stream = tempfile.TemporaryFile()  # noqa: SIM115
+        try:
+            with state.files_lock, zipfile.ZipFile(stream, "w") as archive:
+                for name in dict.fromkeys(payload.filenames):
+                    archive.write(checked(directory, VALID, name), name)
+            size = stream.tell()
+            stream.seek(0)
+            return StreamingResponse(
+                iter(lambda: stream.read(1024**2), b""),
+                media_type="application/zip",
+                headers={
+                    "Content-Length": str(size),
+                    "Content-Disposition": 'attachment; filename="Anima-Gem.zip"',
+                },
+                background=BackgroundTask(stream.close),
+            )
+        except Exception:
+            stream.close()
+            raise
 
     @app.post("/api/gem/upload")
     def upload(payload: Upload):
@@ -242,8 +302,18 @@ def install(app, state):
                             with state.lock:
                                 if current["state"] != "running":
                                     continue
-                                if line.startswith("GEM:"):
+                                if mode == "install" and line.startswith(
+                                    "GEM_TRANSFER:"
+                                ):
+                                    stats = json.loads(line.partition(":")[2])
+                                    current.update(
+                                        progress=stats["progress"],
+                                        message=stats["message"],
+                                    )
+                                elif line.startswith("GEM:"):
                                     current["message"] = line[4:].strip()
+                                    if mode == "install":
+                                        current["progress"] = 0
                                 elif line.startswith("FAIL:"):
                                     error = line[5:].strip()
                                 elif line.startswith(("PNG:", "LORA:")):

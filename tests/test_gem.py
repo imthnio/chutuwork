@@ -175,3 +175,60 @@ class GemTests(unittest.TestCase):
             gem_setup.prepare_asset(self.root, self.root / "managed", entry)
             self.assertTrue((self.root / "managed/vae" / src.name).samefile(src))
             fetch.assert_not_called()
+
+    def test_manage_images(self):
+        import zipfile
+
+        output = self.root / "output/Anima-Gem"
+        output.mkdir(parents=True)
+        name = "studio-0123456789abcdef_00001_.png"
+        sample = output / name
+        Image.new("RGB", (8, 8), "blue").save(sample)
+        other = output / "unrelated.png"
+        other.write_bytes(b"keep")
+        with patch(
+            "webui.gem_backend.configured", return_value={"comfy": str(self.root)}
+        ):
+            url = "/api/gem/images/"
+            self.assertEqual(
+                self.client.get("/api/gem/status?all_images=true").json()["images"],
+                [name],
+            )
+            self.assertEqual(
+                self.client.post(
+                    url + "rename", json={"old_name": name, "new_name": "../x"}
+                ).status_code,
+                422,
+            )
+            renamed = self.client.post(
+                url + "rename", json={"old_name": name, "new_name": "星空"}
+            ).json()["name"]
+            self.assertTrue(renamed.startswith("星空--"))
+            selected = {"filenames": [renamed]}
+            response = self.client.post(url + "zip", json=selected)
+            with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+                self.assertEqual(archive.namelist(), [renamed])
+            self.assertEqual(
+                self.client.post(
+                    url + "batch_delete", json={"filenames": [renamed, other.name]}
+                ).status_code,
+                404,
+            )
+            self.assertTrue((output / renamed).exists())
+            self.assertEqual(
+                self.client.post(url + "batch_delete", json=selected).json()["deleted"],
+                1,
+            )
+            self.assertFalse((output / renamed).exists())
+            self.assertEqual(other.read_bytes(), b"keep")
+
+    def test_navigation(self):
+        html = self.client.get("/").text
+        self.assertIn("<title>出图工作台</title>", html)
+        nav = html.split('<nav role="tablist"')[1].split("</nav>")[0]
+        self.assertEqual(nav.count('role="tab"'), 3)
+        self.assertNotIn("tabBtnGen", nav)
+        self.assertIn('id="kreaModes"', html)
+        self.assertNotIn('id="genGallery"', html)
+        self.assertIn('id="mgrImgGallery"', html)
+        self.assertIn('id="installPercent"', html)

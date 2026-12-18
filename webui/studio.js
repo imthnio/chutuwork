@@ -190,7 +190,7 @@ function bindImagePrompts() {
       if (id === version) setText("promptState","无法读取提示词，"+error.message);
     }
   }
-  for (const grid of ["genGallery","mgrImgGallery"]) byId(grid).addEventListener("click",view);
+  for (const grid of ["kreaPreview","mgrImgGallery"]) byId(grid).addEventListener("click",view);
   byId("copyImagePrompt").onclick = async()=>{
     const id = version;
     let copied = false;

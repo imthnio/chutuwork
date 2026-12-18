@@ -16,7 +16,7 @@
     el("View").href=el("Save").href=el("Preview").src=imageURL(name);
     el("Save").download=name;
     el("Info").textContent=name.startsWith("verify-")?"示例 · 海边小猫":"点击图片查看原图";
-    el("Gallery").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.name===name));
+
   }
   el("Reuse").onclick=async()=>{
     try {
@@ -30,16 +30,24 @@
   async function poll() {
     clearTimeout(timer);
     const v=++version;
-    if(uploading||byId("paneGem").hidden) return;
+    if(uploading||(byId("paneGem").hidden&&byId("installBanner").hidden)) return;
     let wait=7000;
     try {
       const data=await (await request("/api/gem/status",{cache:"no-store"})).json();
       if(v!==version) return;
+      gemFileCount=data.count||0;updateFileCount();
       ready=data.ready;display();listModels(data.loras);disable(data.busy);
       const active=["running","stopping"].includes(data.state);
+      const installing=active&&data.mode==="install";
+      byId("installBanner").hidden=!installing;
+      if(installing){
+        byId("installDetail").textContent=data.message;
+        if(data.progress) byId("installPercent").value=data.progress;
+        else byId("installPercent").removeAttribute("value");
+      }
       el("Start").hidden=active; el("Start").disabled=data.busy;
       el("Stop").hidden=!active; el("Stop").disabled=data.state==="stopping";
-      el("Progress").hidden=!active;
+      el("Progress").hidden=!active||installing;
       if(data.progress) el("Progress").value=data.progress; else el("Progress").removeAttribute("value");
       el("Msg").textContent=data.busy&&!active?"请等待工作台中的其他任务结束":data.message+(data.seed!=null?" · 种子 "+data.seed:"");
       el("Msg").style.color=data.state==="error"?"var(--danger)":"";
@@ -47,12 +55,7 @@
       const key=data.images.join(",");
       if(key!==sig&&!active) {
         sig=key;
-        el("Gallery").replaceChildren(...data.images.map((name,i)=>{
-          const b=document.createElement("button"),img=new Image();
-          b.dataset.name=name; b.onclick=()=>show(name); img.alt="查看第 "+(i+1)+" 张图";img.loading="lazy";img.src=imageURL(name);b.append(img);
-          return b;
-        }));
-        if(data.images.length) show(data.images.includes(data.image)?data.image:data.images[0]);
+        if(data.images.length) show(data.images[0]);
         else el("View").hidden=el("Save").hidden=el("Reuse").hidden=true;
       }
     } catch(e){el("Msg").textContent=e.message}
@@ -199,6 +202,47 @@
     });
   };
   el("Stop").onclick=async()=>{el("Stop").disabled=true;try{await postJSON("/api/gem/stop",{});poll()}catch(e){el("Msg").textContent=e.message;el("Stop").disabled=false}};
+  let filesSig="",filesVersion=0;
+  window.refreshGemFiles=async()=>{
+    const version=++filesVersion;
+    try {
+      const row=await (await request("/api/gem/status?all_images=true",{cache:"no-store"})).json();
+      if(version!==filesVersion)return;
+      if(row.mode==="install"&&row.state==="running"&&byId("installBanner").hidden){byId("installBanner").hidden=false;poll()}
+      byId("gemPictures").hidden=!row.ready;
+      gemFileCount=row.count||0;updateFileCount();
+      if(!row.ready)return;
+      const key=JSON.stringify(row.images);
+      if(key===filesSig)return;
+      filesSig=key;
+      el("FileCount").textContent=gemFileCount+" 张";
+      const grid=el("FileImages");grid.replaceChildren();
+      if(!gemFileCount)grid.innerHTML=empty("还没有 Anima-Gem 图片","去生成","gem");
+      for(const name of row.images) {
+        const card=document.createElement("div"),url=imageURL(name);
+        card.className="gal-item";
+        const title=name.includes("--")?name.split("--")[0]+".png":name;
+        card.innerHTML=`${pickBox("gemimg",name)}
+          <a target="_blank" rel="noopener" href="${url}"><img loading="lazy" src="${url}" alt="${escapeHtml(title)}"></a>
+          <div class="gal-foot"><strong>${escapeHtml(title)}</strong>
+          <div class="line"><button class="btn btn-soft btn-sm" data-reuse>复用参数</button>${downloadLink(url,title)}
+          <button class="btn btn-sm" data-rename>重命名</button><button class="btn btn-sm btn-danger" data-delete>删除</button></div></div>`;
+        card.querySelector("[data-reuse]").onclick=async()=>{
+          training=false;switchTab("gem");show(name);await el("Reuse").onclick();
+        };
+        card.querySelector("[data-rename]").onclick=()=>renameFile("gemimg",name);
+        card.querySelector("[data-delete]").onclick=async()=>{
+          if(!await ask("永久删除图片「"+title+"」？请先保存需要的文件。"))return;
+          try {await postJSON("/api/gem/images/batch_delete",{filenames:[name]});await window.refreshGemFiles()}
+          catch(e){showToast(e.message)}
+        };
+        grid.append(card);
+      }
+      reconcile("gemimg",row.images.map(name=>({name})));
+    }catch(e){if(!byId("paneFiles").hidden) showToast(e.message)}
+  };
+  new MutationObserver(()=>{if(!byId("paneFiles").hidden)window.refreshGemFiles()}).observe(byId("paneFiles"),{attributes:true,attributeFilter:["hidden"]});
+  window.refreshGemFiles();
   const pane=byId("paneGem");
   new MutationObserver(poll).observe(pane,{attributes:true,attributeFilter:["hidden"]});
   if(location.protocol==="https:"&&location.port!=="6006") byId("proLink").hidden=true;

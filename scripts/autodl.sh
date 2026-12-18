@@ -60,7 +60,7 @@ krea2_start_installed() {
   mkdir -p "$(dirname "$log")"
   nohup bash "$start" </dev/null >>"$log" 2>&1 &
   pid=$!
-  echo "[AutoDL] 正在启动小白训练台，日志保存到 $log"
+  echo "[AutoDL] 正在启动出图工作台，日志保存到 $log"
   for ((i=0; i<60; i++)); do
     kill -0 "$pid" 2>/dev/null || break
     # 更新时旧进程可能还在响应。等新启动器完成端口检查并拉起自己的网页进程。
@@ -71,7 +71,7 @@ krea2_start_installed() {
       else
         echo "[提示] 无法自动配置此镜像的开机命令。下次开机可运行 bash $start" >&2
       fi
-      echo "✅ 训练台已就绪，请在 AutoDL 的「应用实例」点击 WebUI-6008。可以关闭终端。"
+      echo "✅ 出图工作台已就绪，请在 AutoDL 的「应用实例」点击 WebUI-6008。可以关闭终端。"
       return 0
     fi
     sleep 1

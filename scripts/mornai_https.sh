@@ -48,7 +48,7 @@ http {
         ssl_certificate /opt/krea-gateway/server.pem;
         ssl_certificate_key /opt/krea-gateway/key.pem;
         ssl_protocols TLSv1.2 TLSv1.3;
-        auth_basic "Krea 2 Studio";
+        auth_basic "出图工作台";
         auth_basic_user_file /opt/krea-gateway/htpasswd;
         client_max_body_size 2100m;
         add_header X-Frame-Options DENY always;

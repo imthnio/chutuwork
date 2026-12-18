@@ -34,47 +34,6 @@ _file_size() {
   stat -Lc%s "$p" 2>/dev/null || stat -Lf%z "$p" 2>/dev/null || echo "0"
 }
 
-# 优先检测并零拷贝软链接 AutoDL 公共模型库中的 Krea 2 模型（不占系统盘/数据盘空间）
-_link_autodl_models() {
-  local autodl_krea="/.autodl-model/data/krea"
-  [[ -d "$autodl_krea" ]] || return 0
-
-  local linked=0
-  _try_link() {
-    local src="$1"
-    local dst="$2"
-    local min_b="${3:-1024}"
-    if [[ -f "$src" && ! -e "$dst" ]]; then
-      local sz
-      sz=$(_file_size "$src")
-      if [[ "$sz" -ge "$min_b" ]]; then
-        ln -sfn "$src" "$dst"
-        echo "[复用] 已秒级软链接 AutoDL 公共模型: $(basename "$dst")"
-        linked=$((linked + 1))
-      fi
-    fi
-  }
-
-  local raw_dir="$autodl_krea/Krea-2-Raw"
-  local turbo_dir="$autodl_krea/Krea-2-Turbo"
-  if [[ -d "$raw_dir" ]]; then
-    _try_link "$raw_dir/raw.safetensors" "$MODELS_DIR/krea2_raw_bf16.safetensors" 10000000000
-    _try_link "$raw_dir/text_encoder/model.safetensors" "$MODELS_DIR/qwen3_vl_4b.safetensors" 1000000000
-    _try_link "$raw_dir/vae/diffusion_pytorch_model.safetensors" "$MODELS_DIR/qwen_image_vae.safetensors" 100000000
-    if [[ -d "$raw_dir/tokenizer" ]]; then
-      for tf in "$raw_dir/tokenizer/"*; do
-        [[ -f "$tf" ]] && _try_link "$tf" "$MODELS_DIR/qwen3-vl-tokenizer/$(basename "$tf")" 10
-      done
-    fi
-  fi
-  if [[ -d "$turbo_dir" ]]; then
-    _try_link "$turbo_dir/turbo.safetensors" "$MODELS_DIR/krea2_turbo_bf16.safetensors" 10000000000
-  fi
-  if [[ "$linked" -gt 0 ]]; then
-    echo "[模型] 已从 AutoDL 公共模型库零拷贝链接 ${linked} 个文件（0 字节本地占用）"
-  fi
-}
-
 # 生成指定下载源的 URL
 hub_file_url_for() {
   local hub="$1"
@@ -190,7 +149,7 @@ echo " 开始下载 Krea 2 训练所需模型到: $MODELS_DIR"
 echo " 首选下载源: ${MODEL_HUB:-按需测速} | 精度模式: ${VARIANT}"
 echo "============================================================"
 
-_link_autodl_models
+"$PYTHON" "$(dirname "$CHECKER")/shared_models.py" "$MODELS_DIR"
 
 # 1. VAE (必选, ~254MB)
 fast_download "Comfy-Org/Krea-2" "vae/qwen_image_vae.safetensors" "$MODELS_DIR/qwen_image_vae.safetensors" 100000000

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Krea 2 LoRA 训练环境 一键全自动部署 & 增量更新脚本 (Musubi-Tuner + 小白训练 WebUI)
+# 出图工作台 一键全自动部署 & 增量更新脚本 (Musubi-Tuner + 小白训练 WebUI)
 # 适配: AutoDL / RunPod / Vast.ai / 阿里云 / 腾讯云 / 纯净 Ubuntu GPU 实例
 #
 # 特性:
@@ -189,6 +189,7 @@ _net_rx_bytes() {
 # 工具函数：运行耗时下载/安装命令，每 5 秒打印实时下载速度、已下载量与预计剩余时间 (ETA)
 _run_with_speed_eta() {
   local label="$1"
+  _setup_phase "$label"
   local est_mb="$2"
   shift 2
 
@@ -238,6 +239,7 @@ _run_with_speed_eta() {
             printf "整机接收 %.0f MiB (本阶段估计 %.0f MiB) | 整机网速 %.2f MiB/s (均速 %.2f MiB/s) | 仅供参考 %s", dl_mb, est, cur_mb, avg_mb, eta;
           }')
         echo "  [进度] ${label} | ${status_line}"
+        if [[ -n "${KREA2_PROGRESS_DIR:-}" ]]; then printf '%s\n' "$status_line" >"$KREA2_PROGRESS_DIR/network"; fi
       else
         echo "  [进度] ${label} | 已耗时 ${total_dt}秒（正在解析/安装依赖）..."
       fi
@@ -277,37 +279,6 @@ _read_hw_field() {
   echo "$fallback"
 }
 
-# 工具函数：自动软链接 AutoDL 公共模型库中的 Krea 2 模型（零磁盘占用，不覆盖已有文件）
-_try_link_autodl_krea2_models() {
-  local target_dir="$1"
-  local autodl_krea="/.autodl-model/data/krea"
-  [[ -d "$autodl_krea" ]] || return 0
-  mkdir -p "$target_dir/qwen3-vl-tokenizer"
-  local raw_dir="$autodl_krea/Krea-2-Raw"
-  local turbo_dir="$autodl_krea/Krea-2-Turbo"
-  local linked=0
-  if [[ -d "$raw_dir" ]]; then
-    [[ -f "$raw_dir/raw.safetensors" && ! -e "$target_dir/krea2_raw_bf16.safetensors" ]] && ln -sfn "$raw_dir/raw.safetensors" "$target_dir/krea2_raw_bf16.safetensors" && linked=$((linked + 1))
-    [[ -f "$raw_dir/text_encoder/model.safetensors" && ! -e "$target_dir/qwen3_vl_4b.safetensors" ]] && ln -sfn "$raw_dir/text_encoder/model.safetensors" "$target_dir/qwen3_vl_4b.safetensors" && linked=$((linked + 1))
-    [[ -f "$raw_dir/vae/diffusion_pytorch_model.safetensors" && ! -e "$target_dir/qwen_image_vae.safetensors" ]] && ln -sfn "$raw_dir/vae/diffusion_pytorch_model.safetensors" "$target_dir/qwen_image_vae.safetensors" && linked=$((linked + 1))
-    if [[ -d "$raw_dir/tokenizer" ]]; then
-      for tf in "$raw_dir/tokenizer/"*; do
-        if [[ -f "$tf" && ! -e "$target_dir/qwen3-vl-tokenizer/$(basename "$tf")" ]]; then
-          ln -sfn "$tf" "$target_dir/qwen3-vl-tokenizer/$(basename "$tf")"
-          linked=$((linked + 1))
-        fi
-      done
-    fi
-  fi
-  if [[ -d "$turbo_dir" && -f "$turbo_dir/turbo.safetensors" && ! -e "$target_dir/krea2_turbo_bf16.safetensors" ]]; then
-    ln -sfn "$turbo_dir/turbo.safetensors" "$target_dir/krea2_turbo_bf16.safetensors"
-    linked=$((linked + 1))
-  fi
-  if [[ "$linked" -gt 0 ]]; then
-    echo "  - 已自动秒级软链接 AutoDL 公共 Krea 2 模型 (${linked} 项，0 字节本地占用)"
-  fi
-}
-
 # 同目录临时文件，避免安装中断留下半份程序。
 _install_file() {
   local tmp
@@ -342,7 +313,7 @@ _sync_easy_ui_and_scripts() {
 }
 
 echo "============================================================"
-echo "   Krea 2 LoRA 一键全自动部署与更新 (Musubi-Tuner + 小白 WebUI)"
+echo "   出图工作台 (Musubi-Tuner + 小白 WebUI)"
 echo "============================================================"
 
 # ------------------------------------------------------------------------------
@@ -416,12 +387,9 @@ _prepare_models() {
     ln -sT "$MODELS_ROOT" "$REPO_ROOT/sd-models"
   fi
   [[ -d "$REPO_ROOT/sd-models" ]] || { echo "[错误] 模型目录不可用" >&2; return 1; }
-  _try_link_autodl_krea2_models "$REPO_ROOT/sd-models/krea2"
-  local vae=/public/models/vae/qwen_image_vae.safetensors dest="$MODELS_ROOT/krea2/qwen_image_vae.safetensors"
-  if [[ -f "$vae" && ! -e "$dest" && ! -L "$dest" ]] && echo "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f  $vae" | sha256sum -c --status -; then
-    ln -s "$vae" "$dest"
-    echo "[模型] 已复用公盘 Qwen Image VAE"
-  fi
+  # The training Python is available before the quick update. On first install
+  # activate the newly created environment before running the same discovery.
+  python "$SCRIPT_DIR/webui/shared_models.py" "$REPO_ROOT/sd-models/krea2"
 }
 DISK_FREE_GB=$(_clean_int "$(df -BG "$DATA_DIR" 2>/dev/null | awk 'NR==2{gsub(/G/,"",$4); print $4}' || df -k "$DATA_DIR" 2>/dev/null | awk 'NR==2{printf "%d", $4/1024/1024}' || echo 0)")
 
@@ -531,7 +499,7 @@ EOF
   UI_VER_TXT=$(cat "$REPO_ROOT/krea2_easy_ui/VERSION" 2>/dev/null || echo "latest")
   echo ""
   echo "============================================================"
-  echo " ✅ Krea 2 小白训练台同步完成 (版本: ${UI_VER_TXT})"
+  echo " ✅ 出图工作台同步完成 (版本: ${UI_VER_TXT})"
   echo "============================================================"
   echo " - 已更新: WebUI 网页与后端、下载/网络脚本、一键启动脚本"
   echo " - 已保留: 所有已下载模型、训练图片与已生成的 LoRA 文件"
@@ -556,6 +524,34 @@ fi
 # ------------------------------------------------------------------------------
 # 2. 安装基础系统工具 (git / curl / aria2) 并检测最快网络源
 # ------------------------------------------------------------------------------
+# Show only stage names and numerical statistics. Never expose the install log.
+unset KREA2_PROGRESS_DIR
+setup_pid=""
+_setup_phase() {
+  if [[ -n "${KREA2_PROGRESS_DIR:-}" ]]; then printf '%s\n' "$1" >"$KREA2_PROGRESS_DIR/phase"; fi
+}
+_close_setup_view() {
+  if [[ -n "$setup_pid" ]]; then
+    kill "$setup_pid" 2>/dev/null || true
+    wait "$setup_pid" 2>/dev/null || true
+    setup_pid=""
+    rm -rf -- "$KREA2_PROGRESS_DIR"
+    unset KREA2_PROGRESS_DIR
+  fi
+}
+if [[ "$AUTO_START" == 1 ]] && krea2_use_autodl; then
+  view_python="${CONDA_SH%/etc/profile.d/conda.sh}/bin/python"
+  if [[ -x "$view_python" ]]; then
+    KREA2_PROGRESS_DIR=$(mktemp -d)
+    export KREA2_PROGRESS_DIR
+    _setup_phase "正在检测下载线路"
+    "$view_python" "$SCRIPT_DIR/webui/install_view.py" 6008 "$KREA2_PROGRESS_DIR" "$$" &
+    setup_pid=$!
+    trap _close_setup_view EXIT
+    echo "[AutoDL] 可在 WebUI-6008 查看安装进度，已有服务保持运行。"
+  fi
+fi
+
 echo "[2/6] 正在检查基础工具与网络测速..."
 if command -v apt-get >/dev/null 2>&1; then
   NEED_APT=()
@@ -578,6 +574,7 @@ detect_best_network
 # ------------------------------------------------------------------------------
 # 3. 准备 Conda 环境
 # ------------------------------------------------------------------------------
+_setup_phase "正在准备 Python 运行环境"
 echo "[3/6] 正在准备 Conda 环境..."
 if [[ -z "$CONDA_SH" ]]; then
   echo "  - 未检测到 Conda，正在自动极速安装 Miniconda3..."
@@ -601,6 +598,7 @@ echo "  - Conda 已就绪: $(command -v conda)"
 # ------------------------------------------------------------------------------
 # 4. 克隆 lora-scripts-next 并配置双 Python 环境 (按部署手册)
 # ------------------------------------------------------------------------------
+_setup_phase "正在获取训练项目"
 echo "[4/6] 正在拉取主项目 lora-scripts-next 与 musubi-tuner..."
 if [[ ! -d "$REPO_ROOT/.git" ]]; then
   fast_git_clone "https://github.com/wochenlong/lora-scripts-next.git" "$REPO_ROOT"
@@ -642,9 +640,8 @@ cat > "$REPO_ROOT/config/krea2_hardware.json" <<EOF
 }
 EOF
 
-# 只在目标路径不存在时创建链接，已有目录及挂载保持原样。
-_prepare_models
 
+_setup_phase "正在复用已有模型并安装依赖"
 echo "[5/6] 正在配置双 Python 环境 (lora-next + musubi_tuner/.venv)..."
 # 5.1 WebUI 环境: lora-next (Python 3.11)
 set +u
@@ -653,6 +650,7 @@ if ! conda env list | awk '$1 == "lora-next" {found=1} END {exit !found}'; then
 fi
 conda activate lora-next
 set -u
+_prepare_models
 
 pip install -U pip uv -i "$PIP_INDEX_URL"
 _install_torch() {
@@ -698,9 +696,11 @@ python -c "import fastapi, uvicorn, PIL, psutil, torch, torchaudio, torchvision"
 "$MUSUBI_PY" -c "import accelerate, torch, torchaudio, torchvision, transformers, musubi_tuner; torch.cuda.init()"
 # 6. 安装小白训练 WebUI 与一键启动脚本
 # ------------------------------------------------------------------------------
+_setup_phase "正在同步工作台文件"
 echo "[6/6] 正在安装小白训练 WebUI 与启动脚本..."
 _sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
 
+_setup_phase "正在核对模型与工作台文件"
 if [[ "$WITH_MODELS" == "1" ]]; then
   export KREA2_MODELS_DIR="$REPO_ROOT/sd-models/krea2"
   bash "$REPO_ROOT/krea2_easy_scripts/download_models.sh" auto 0
@@ -708,7 +708,7 @@ fi
 
 echo ""
 echo "============================================================"
-echo " ✅ Krea 2 LoRA 训练环境全部部署完成！"
+echo " ✅ 出图工作台全部部署完成！"
 echo "============================================================"
 echo " 1. 启动命令: bash $START_SCRIPT"
 echo " 2. 训练台入口请看启动时显示的端口，Anima-Gem 可在页面单独安装"
@@ -716,6 +716,7 @@ echo " 3. 模型存放目录: $REPO_ROOT/sd-models/krea2 (可在 WebUI 内一键
 echo " 4. 后续更新界面: 再次运行同一条安装命令即可秒级增量更新"
 echo "============================================================"
 
+_close_setup_view
 if [[ "$AUTO_START" == "1" ]]; then
   krea2_start_installed "$REPO_ROOT" "$START_SCRIPT"
 fi

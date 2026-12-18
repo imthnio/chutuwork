@@ -70,81 +70,49 @@ _detect_github() {
 }
 
 detect_best_network() {
+  local tmp i pid pids=() cu="${CUDA_EXTRA:-cu128}"
+  local pip_sources=(https://pypi.org/simple https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple https://mirrors.aliyun.com/pypi/simple https://pypi.mirrors.ustc.edu.cn/simple)
+  local torch_sources=("https://download.pytorch.org/whl/$cu" "https://mirrors.tuna.tsinghua.edu.cn/pytorch-wheels/$cu" "https://mirrors.aliyun.com/pytorch-wheels/$cu" "https://mirror.nju.edu.cn/pytorch-wheels/$cu")
+  local hubs=(huggingface hf-mirror modelscope)
+  local hosts=(https://huggingface.co https://hf-mirror.com https://modelscope.cn)
+  local paths=(Comfy-Org/Krea-2/resolve/main/README.md Comfy-Org/Krea-2/resolve/main/README.md models/Comfy-Org/Krea-2/resolve/master/README.md)
+  tmp=$(mktemp -d) || return 1
+  for i in "${!pip_sources[@]}"; do
+    _probe_url_ms "${pip_sources[i]}/pip/" 4 >"$tmp/pip$i" &
+    pids+=("$!")
+  done
+  for i in "${!torch_sources[@]}"; do
+    _probe_url_ms "${torch_sources[i]}/torch/" 4 >"$tmp/torch$i" &
+    pids+=("$!")
+  done
+  for i in "${!hosts[@]}"; do
+    _probe_url_ms "${hosts[i]}/${paths[i]}" 4 >"$tmp/hub$i" &
+    pids+=("$!")
+  done
   _detect_github
-  # --- B. PyPI 镜像测速 ---
-  local direct_pypi_ms
-  direct_pypi_ms=$(_probe_url_ms "https://pypi.org/simple/pip/" 3)
-  if [[ "$direct_pypi_ms" -lt 1200 && "${NET_REGION:-global}" == "global" ]]; then
-    export PIP_INDEX_URL="https://pypi.org/simple"
-    echo "[网络] PyPI 使用官方源 (${direct_pypi_ms}ms)"
-  else
-    local best_pypi="https://pypi.org/simple"
-    local best_pypi_ms="$direct_pypi_ms"
-    local pypi_mirrors=(
-      "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
-      "https://mirrors.aliyun.com/pypi/simple/"
-      "https://pypi.mirrors.ustc.edu.cn/simple/"
-    )
-    for pm in "${pypi_mirrors[@]}"; do
-      local ms
-      ms=$(_probe_url_ms "${pm%/}/pip/" 3)
-      if [[ "$ms" -lt "$best_pypi_ms" ]]; then
-        best_pypi_ms="$ms"
-        best_pypi="$pm"
-      fi
-    done
-    export PIP_INDEX_URL="$best_pypi"
-    echo "[网络] 已选定最快 PyPI 源: ${PIP_INDEX_URL} (${best_pypi_ms}ms)"
-  fi
-  export UV_DEFAULT_INDEX="$PIP_INDEX_URL"
-  export UV_CONCURRENT_DOWNLOADS=16
+  for pid in "${pids[@]}"; do wait "$pid" || :; done
+  local ms pip_ms=99999 torch_ms=99999 hub_ms=99999
+  export PIP_INDEX_URL="${pip_sources[0]}" PYTORCH_INDEX_URL="${torch_sources[0]}"
+  export MODEL_HUB=hf-mirror HF_ENDPOINT=https://hf-mirror.com
+  for i in "${!pip_sources[@]}"; do
+    ms=$(cat "$tmp/pip$i")
+    if ((ms<pip_ms)); then pip_ms="$ms"; PIP_INDEX_URL="${pip_sources[i]}"; fi
+  done
+  for i in "${!torch_sources[@]}"; do
+    ms=$(cat "$tmp/torch$i")
+    if ((ms<torch_ms)); then torch_ms="$ms"; PYTORCH_INDEX_URL="${torch_sources[i]}"; fi
+  done
+  for i in "${!hosts[@]}"; do
+    ms=$(cat "$tmp/hub$i")
+    if ((ms<hub_ms)); then hub_ms="$ms"; MODEL_HUB="${hubs[i]}"; fi
+  done
+  if [[ "$MODEL_HUB" == huggingface ]]; then HF_ENDPOINT=https://huggingface.co; fi
+  rm -rf -- "$tmp"
+  export UV_DEFAULT_INDEX="$PIP_INDEX_URL" UV_CONCURRENT_DOWNLOADS="${UV_CONCURRENT_DOWNLOADS:-16}"
   export PIP_DEFAULT_TIMEOUT=120
-
-  # --- C. PyTorch Wheel 镜像测速 ---
-  local cu="${CUDA_EXTRA:-cu128}"
-  local official_pt="https://download.pytorch.org/whl/${cu}"
-  local pt_ms
-  pt_ms=$(_probe_url_ms "${official_pt}/torch/" 3)
-  if [[ "$pt_ms" -lt 1500 && "${NET_REGION:-global}" == "global" ]]; then
-    export PYTORCH_INDEX_URL="$official_pt"
-  else
-    local best_pt="$official_pt"
-    local best_pt_ms="$pt_ms"
-    local pt_mirrors=(
-      "https://mirrors.tuna.tsinghua.edu.cn/pytorch-wheels/${cu}"
-      "https://mirrors.aliyun.com/pytorch-wheels/${cu}"
-      "https://mirror.nju.edu.cn/pytorch-wheels/${cu}"
-    )
-    for ptm in "${pt_mirrors[@]}"; do
-      local ms
-      ms=$(_probe_url_ms "${ptm}/torch/" 3)
-      if [[ "$ms" -lt "$best_pt_ms" ]]; then
-        best_pt_ms="$ms"
-        best_pt="$ptm"
-      fi
-    done
-    export PYTORCH_INDEX_URL="$best_pt"
-  fi
-  echo "[网络] 已选定 PyTorch 源: ${PYTORCH_INDEX_URL}"
-
-  # --- D. 模型下载源 (HuggingFace vs ModelScope) ---
-  local hf_ms ms_ms
-  hf_ms=$(_probe_url_ms "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/README.md" 4)
-  ms_ms=$(_probe_url_ms "https://modelscope.cn/models/Comfy-Org/Krea-2/resolve/master/README.md" 4)
-
-  if [[ "$hf_ms" -lt 1500 && "$hf_ms" -le "$ms_ms" ]]; then
-    export MODEL_HUB="huggingface"
-    export HF_ENDPOINT="https://huggingface.co"
-    echo "[网络] 模型下载源: HuggingFace 直连 (${hf_ms}ms)"
-  elif [[ "$ms_ms" -lt 99999 ]]; then
-    export MODEL_HUB="modelscope"
-    export HF_ENDPOINT="https://hf-mirror.com"
-    echo "[网络] 模型下载源: ModelScope 魔搭国内高速源 (${ms_ms}ms)"
-  else
-    export MODEL_HUB="hf-mirror"
-    export HF_ENDPOINT="https://hf-mirror.com"
-    echo "[网络] 模型下载源: hf-mirror.com 镜像"
-  fi
+  echo "[网络] PyPI 源 $PIP_INDEX_URL"
+  echo "[网络] PyTorch 备用源 $PYTORCH_INDEX_URL"
+  echo "[网络] 模型优先源 $MODEL_HUB"
 }
 
 # 将 GitHub URL 转换为镜像 URL（若需要）
@@ -182,7 +150,15 @@ fast_git_clone() {
     routes=("")
   fi
   tmp=$(mktemp -d "${target_dir}.tmp.XXXXXX") || return 1
+  # A genuinely low-bandwidth instance may have no route above the cutoff.
+  local last=-1 attempt=0
+  if [[ "$repo_url" == https://github.com/* ]]; then
+    last=${#routes[@]}
+    routes+=("${routes[0]}")
+  fi
   for prefix in "${routes[@]}"; do
+    if ((attempt == last)); then opts=(-c http.lowSpeedLimit=16384 -c http.lowSpeedTime=45); fi
+    attempt=$((attempt+1))
     echo "[Git] 仅下载所需版本 ${prefix}${repo_url}"
     ok=0
     if [[ -n "$commit" ]]; then

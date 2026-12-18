@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Krea 2 Studio · LoRA 训练台</title>
+  <title>出图工作台</title>
   <style>
     /* Lucian UX/UI Prompt · #015 #032 #075 #083 #416 #424 #432–440 #454
        https://lucianlabs.dev/uxui-prompt/ · MIT (c) 2026 Seokwoooo */
@@ -34,7 +34,7 @@
     .line,.tool-bar,.bulk-bar,.out-row,.card-title,.tools {flex-wrap:wrap}
     header,.heading,.card-title,.bulk-bar,.out-row,.model-row {justify-content:space-between}
     header {display:grid;grid-template-columns:1fr auto 1fr;padding:15px var(--edge);background:white;border-bottom:1px solid var(--border)}
-    .brand {font-size:21px;font-weight:760;letter-spacing:-.055em;white-space:nowrap;gap:10px}
+    .brand {font-size:21px;font-weight:760;letter-spacing:.01em;white-space:nowrap;gap:10px}
     .brand span {font-weight:500;letter-spacing:-.04em;margin-left:-5px;color:var(--muted)}
     nav {position:relative;padding:4px;gap:0;border-radius:14px;background:#f2f2f7;box-shadow:inset 0 0 0 1px #17132d08}
     nav button {position:relative;justify-content:center;min-height:36px;padding:0 clamp(14px,1.65vw,34px);font-weight:550;gap:7px;white-space:nowrap;color:var(--sub);border-radius:10px}
@@ -170,12 +170,19 @@
     #modelCard p {text-wrap:pretty}
     .model-row {font-size:13px;margin:10px 0;flex-wrap:wrap;gap:2px 6px}
     .model-row b {font-weight:550;margin-left:auto}
-    .model-row small {font-size:12px;margin-right:6px}
+    .model-row small {font-size:12px;font-variant-numeric:tabular-nums}
+    .model-row {display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 0;margin:0;border-bottom:1px solid var(--border)}
+    .model-row b {text-align:right;font-size:12px;line-height:1.55}
+    .model-row b small {display:block;color:var(--muted);font-weight:450}
+    .model-row b[data-ready=true] {color:var(--ok)}
+    .model-row b[data-ready=false] {color:var(--warn)}
+    .model-row b[data-ready=true]::before {content:"✓ ";font-weight:700}
+    .model-row span {overflow-wrap:anywhere}
     @media(max-width:380px) {
       .resource-stats {font-size:12px;grid-template-columns:1fr;gap:2px}
       .resource-stats dd {text-align:left;margin-bottom:4px}
     }
-    #modelDetails .line,#dlBox,#verBadge,#presetModal .btn-soft {margin-top:14px}
+    #modelDetails .line,#dlBox,#presetModal .btn-soft {margin-top:14px}
     #modelDetails .line .btn {flex:auto}
     #paneGen {grid-template-columns:minmax(370px,1fr) 1.85fr}
     #paneFiles {grid-template-columns:minmax(360px,1fr) 1.4fr}
@@ -460,10 +467,17 @@
     #gemProgress{width:100%;accent-color:var(--primary);height:7px}
     #gemView{display:block;border-radius:12px;background:var(--surface);overflow:hidden;cursor:zoom-in}
     #gemPreview{width:100%;max-height:58vh;object-fit:contain;display:block}
-    #gemGallery{display:flex;gap:9px;overflow-x:auto;padding:5px;margin:12px -5px}
-    #gemGallery button{width:70px;flex-shrink:0;border-radius:10px;overflow:hidden}
-    #gemGallery button[aria-pressed=true]{outline:2px solid var(--primary);outline-offset:2px}
-    #gemGallery img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+    .workspace-title,#kreaModes,#kreaModes button {display:flex;align-items:center}
+    .workspace-title {gap:20px;flex-wrap:wrap}
+    #kreaModes {padding:4px;gap:3px;background:#e9e9f2;border-radius:12px}
+    #kreaModes button {gap:6px;padding:8px 15px;border-radius:9px;color:var(--sub);font-weight:550}
+    #kreaModes button[aria-pressed=true] {color:var(--primary-hover);background:white;box-shadow:0 1px 5px #20184615}
+    #kreaPreview img {display:block;width:100%;max-height:62vh;object-fit:contain;background:var(--surface);border-radius:12px}
+    #kreaPreview .empty {min-height:45vh}
+    #kreaPreview .line {justify-content:center;margin-top:12px}
+    #gemFileImages .gal-foot .line {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    #gemFileImages strong {overflow-wrap:anywhere}
+    @media(max-width:720px){.heading{flex-wrap:wrap}.workspace-title{gap:10px}#kreaModes button{padding:7px 9px;font-size:13px}}
     @media(min-width:851px) and (max-width:1180px){header nav button{padding:0 10px}header .tools{gap:7px}.brand span{display:none}header{grid-template-columns:auto 1fr auto}header nav{justify-self:center}}
     @media(max-width:850px){#paneGem .workspace{grid-template-columns:1fr}}
     @media(max-width:510px){header nav button svg:not([viewBox]){display:none}header nav button{font-size:12px}.gemExamples .btn{padding:6px 7px}}
@@ -486,6 +500,10 @@
     #gemDrawing #gemForm details{margin-top:10px}
     #gemForm progress{margin-top:6px}
     #gemForm #gemWeight,#gemForm #gemLora{margin-top:5px}
+    #installBanner {padding:14px var(--edge);background:#eeebff;color:#4937bb}
+    #installBanner .line {justify-content:space-between;font-size:14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+    #installPercent {display:block;width:100%;height:9px;margin:9px 0 0;accent-color:var(--primary)}
+    #kreaPreview .line {flex-wrap:wrap}
   </style>
 </head>
 <body>
@@ -514,11 +532,10 @@
   </defs>
 </svg>
 <header>
-  <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#6954ef"/><path fill="#fff" d="M8 8h6v20H8zm6 10L23 8h7L20 19l10 9h-8z"/><path fill="#c6bbff" d="M14 18l6 1 10 9h-8z"/></svg>Krea 2 <span>Studio</span></div>
+  <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#6954ef"/><rect x="7.5" y="8" width="21" height="20" rx="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="2.4" fill="#fff"/><path d="m8 24 6-5 4 3 6-7 4 5v4a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4Z" fill="#fff"/></svg>出图工作台</div>
   <nav role="tablist" aria-label="工作区">
     <i id="tabTrack"></i>
-    <button role="tab" id="tabBtnTrain" aria-controls="paneTrain" aria-selected="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
-    <button role="tab" id="tabBtnGen" aria-controls="paneGen" aria-selected="false"><svg><use href="#photo"/></svg>图像生成</button>
+    <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true"><svg><use href="#layers"/></svg>Krea 2</button>
     <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false"><svg><use href="#photo"/></svg>Anima-Gem</button>
     <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false"><svg><use href="#folder"/></svg>文件管理 <small id="filesCountBadge">0</small></button>
   </nav>
@@ -527,10 +544,20 @@
     <a class="btn" id="proLink" target="_blank" rel="noopener noreferrer">专业版 <svg><use href="#arrow"/></svg></a>
   </div>
 </header>
+<div id="installBanner" role="status" hidden>
+  <div class="line"><strong>正在安装 Anima-Gem</strong><span id="installDetail"></span></div>
+  <progress id="installPercent" max="100" aria-label="当前文件下载进度"></progress>
+</div>
 
 <main>
   <div class="heading">
-    <h1 id="pageTitle">LoRA 训练台</h1>
+    <div class="workspace-title">
+      <h1 id="pageTitle">Krea 2</h1>
+      <div id="kreaModes" role="group" aria-label="Krea 2 功能">
+        <button id="tabBtnTrain" onclick="switchTab('train')" aria-controls="paneTrain" aria-pressed="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
+        <button id="tabBtnGen" onclick="switchTab('gen')" aria-controls="paneGen" aria-pressed="false"><svg><use href="#photo"/></svg>图像生成</button>
+      </div>
+    </div>
     <div class="tools" id="trainTools">
       <button class="btn" onclick="openHistoryModal()"><svg><use href="#history"/></svg>训练历史</button>
       <button class="btn" onclick="openPresetModal()"><svg><use href="#folder"/></svg>参数方案</button>
@@ -538,7 +565,8 @@
     <button class="btn" id="envBtn" hidden onclick="openEnvironment()"><svg><use href="#cpu"/></svg>运行环境</button>
   </div>
   <div id="offline" role="alert" hidden>连接中断，正在重试。显示的是上次同步的状态。</div>
-  <div id="paneTrain" class="workspace" role="tabpanel" aria-labelledby="tabBtnTrain">
+  <div id="paneKrea" role="tabpanel" aria-labelledby="tabBtnKrea">
+  <div id="paneTrain" class="workspace" role="region" aria-labelledby="tabBtnTrain">
     <div class="column">
       <section>
         <div class="card-title"><h2><i class="num">1</i>训练图片</h2><span class="badge" id="imgCount">已上传 0 张</span></div>
@@ -948,7 +976,7 @@
           <p id="gpuHelp"></p>
           <details id="modelDetails">
             <summary>模型检查与下载</summary>
-            <p>公盘模型只显示文件大小，不占个人盘。已就绪的文件会跳过。</p>
+            <p id="modelSummary" role="status">正在核对本机文件和公盘链接…</p>
             <div id="modelList"></div>
             <div class="turbo-info">
               <label class="chk-label" hidden><input type="checkbox" id="includeTurbo" aria-describedby="turboNote"> 同时下载 Turbo（可选，可加快出图）</label>
@@ -962,7 +990,6 @@
               <summary><span id="dlMsg"></span><small class="expand-log">查看下载日志</small><small class="collapse-log">收起日志</small></summary>
               <pre class="log-box" id="dlLogs"></pre>
             </details>
-            <p id="verBadge"></p>
           </details>
         </section>
       </div>
@@ -973,7 +1000,7 @@
       </section>
     </aside>
   </div>
-  <div id="paneGen" class="workspace" role="tabpanel" aria-labelledby="tabBtnGen" hidden>
+  <div id="paneGen" class="workspace" role="region" aria-labelledby="tabBtnGen" hidden>
     <div class="column">
       <section>
         <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 模型</h2>
@@ -1076,10 +1103,11 @@
       </section>
     </div>
     <section class="canvas">
-      <div class="card-title"><h2><svg><use href="#photo"/></svg>生成画廊</h2><p>点击图片查看原图</p></div>
+      <div class="card-title"><h2><svg><use href="#photo"/></svg>出图预览</h2><button class="plain" onclick="openPictures('krea')">查看全部图片</button></div>
       <div id="genActivity" class="line" hidden><svg aria-hidden="true"><use href="#spark"/></svg><span id="genActivityText"></span></div>
-      <div id="galleryBulk"></div><div class="gallery" id="genGallery"></div>
+      <div id="kreaPreview"></div>
     </section>
+  </div>
   </div>
   <div id="paneGem" role="tabpanel" aria-labelledby="tabBtnGem" hidden>
     <section id="gemInstall" hidden>
@@ -1166,8 +1194,7 @@
       <div class="card-title"><h2>出图预览</h2><div class="line"><button class="plain" id="gemReuse" hidden>复用参数</button><a class="btn btn-sm" id="gemSave" download hidden>下载 PNG</a></div></div>
       <a id="gemView" target="_blank" rel="noopener" hidden><img alt="Anima-Gem 出图预览" id="gemPreview"></a>
       <p id="gemInfo">生成后可点击图片查看原图</p>
-      <div id="gemGallery" aria-label="最近生成"></div>
-      <p>最近 16 张 · 原图保存在 ComfyUI/output/Anima-Gem，包含生成参数。</p>
+      <button class="plain" onclick="openPictures('gem')">在文件管理中查看全部图片</button>
     </section>
   </div>
   </div>
@@ -1188,12 +1215,18 @@
         <p>先核对本训练台全部项目的数据，再确认永久删除。保留底模、分词器和运行环境。</p>
       </section>
     </div>
-    <section>
-      <div class="card-title"><h2><svg><use href="#photo"/></svg>生成图片</h2><small id="mgrImgSummary"></small></div>
+    <div class="column">
+    <section id="kreaPictures">
+      <div class="card-title"><h2><svg><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
       <p>点击查看原图。删除前请下载需要保留的作品。</p>
       <div id="mgrBulk"></div>
       <div class="gallery" id="mgrImgGallery"></div>
     </section>
+    <section id="gemPictures" hidden>
+      <div class="card-title"><h2><svg><use href="#photo"/></svg>Anima-Gem · 生成图片</h2><small id="gemFileCount"></small></div>
+      <div id="gemFileBulk"></div><div class="gallery" id="gemFileImages"></div>
+    </section>
+    </div>
   </div>
 </main>
 <dialog id="imagePromptDialog" aria-labelledby="imagePromptTitle">
@@ -1580,7 +1613,7 @@
     } catch (e) { msg.textContent = e.message; job.finish(e.message,true); }
     finally { uploadingLora = byId("uploadLora").disabled = false; overview(); }
   }
-  const fileRoutes={lora:"outputs",uploaded:"uploaded",train:"images",genimg:"gen_images"};
+  const fileRoutes={lora:"outputs",uploaded:"uploaded",train:"images",genimg:"gen_images",gemimg:"gem/images"};
   const picks={},groups={};
   function bulk(id,kind,label) {
     picks[kind] ||= new Set();
@@ -1589,18 +1622,18 @@
     groups[kind].push(el);
     el.className="bulk-bar";
     el.innerHTML=`<label><input type="checkbox"> 全选${label} <small></small></label>
-      <div class="line">${kind==="genimg"?'<button class="btn btn-soft btn-sm">下载所选 ZIP</button>':""}
+      <div class="line">${kind.endsWith("img")?'<button class="btn btn-soft btn-sm">下载所选 ZIP</button>':""}
       <button class="btn btn-danger btn-sm">删除所选</button></div>`;
     el.querySelector("input").onchange=e=>{
       picks[kind]=new Set(e.target.checked?groupNames(kind):[]);
       syncPicks(kind);
     };
     el.querySelector(".btn-danger").onclick=()=>removePicked(kind);
-    if(kind==="genimg") el.querySelector(".btn-soft").onclick=e=>{
+    if(kind.endsWith("img")) el.querySelector(".btn-soft").onclick=e=>{
       const btn=e.currentTarget;
       if(btn.hasAttribute("aria-busy")) return;
-      btn.href="/api/gen_images/zip"; btn.download="Krea2-images.zip";
-      downloadFile(btn,JSON.stringify({filenames:[...picks.genimg]}));
+      btn.href="/api/"+fileRoutes[kind]+"/zip"; btn.download=kind==="gemimg"?"Anima-Gem.zip":"Krea2-images.zip";
+      downloadFile(btn,JSON.stringify({filenames:[...picks[kind]]}));
     };
   }
   function pickBox(kind,name,overlay=true) {
@@ -1638,17 +1671,18 @@
   bulk("trainBulk","train","训练图");
   bulk("modelBulk","lora","模型");
   bulk("uploadedBulk","uploaded","上传模型");
-  bulk("galleryBulk","genimg","图片");
+  bulk("gemFileBulk","gemimg","图片");
   bulk("mgrBulk","genimg","图片");
   const postJSON=(url,data)=>request(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}).then(r=>r.json());
   async function removePicked(kind) {
     const filenames=[...picks[kind]], project=currentProject;
     if (!filenames.length) return;
-    const label={lora:"训练模型",uploaded:"上传的模型",train:"「"+project+"」的训练图及对应描述、缓存",genimg:"生成图片"}[kind];
+    const label={lora:"训练模型",uploaded:"上传的模型",train:"「"+project+"」的训练图及对应描述、缓存",genimg:"Krea 2 生成图片",gemimg:"Anima-Gem 生成图片"}[kind];
     if(!await ask("将永久删除 "+filenames.length+" 个"+label+"。请先保存需要的文件。"))return;
     try {
       const result=await postJSON("/api/"+fileRoutes[kind]+"/batch_delete",{filenames,project});
       picks[kind].clear();
+      if(kind==="gemimg") window.refreshGemFiles();
       showToast("已删除 "+result.deleted+" 个文件");
     } catch(e){showToast(e.message)}
     await refreshStatus(true);
@@ -1769,8 +1803,8 @@
   }
 
   async function renameFile(kind, oldName) {
-    const stem = oldName.replace(/\.[^.]+$/, "");
-    const label = kind === "genimg" ? "图片" : "LoRA 文件";
+    const stem = (kind==="gemimg"?oldName.split("--")[0]:oldName).replace(/\.[^.]+$/, "");
+    const label = kind.endsWith("img") ? "图片" : "LoRA 文件";
     const input = await ask(`请输入新的${label}名称（无需手动写后缀名）：`, stem, "重命名");
     if (!input || !input.trim() || input.trim() === stem || input.trim() === oldName) return;
     const url = "/api/"+fileRoutes[kind]+"/rename";
@@ -1780,6 +1814,7 @@
         body: JSON.stringify({ old_name: oldName, new_name: input.trim() })
       });
       const data = await resp.json().catch(() => ({}));
+      if(kind==="gemimg") window.refreshGemFiles();
       showToast(`已重命名为 ${data.name}`);
       refreshStatus(true);
     } catch (e) { showToast("重命名失败：" + e); }
@@ -2196,14 +2231,18 @@
   }
 
   const tabs = Array.from(document.querySelectorAll("nav button"));
-  const names = ["train","gen","gem","files"];
+  const names = ["krea","gem","files"];
+  let kreaMode = "train";
   function positionTab() {
     const active = tabs.find(el => el.getAttribute("aria-selected")==="true");
     byId("tabTrack").style.left = active.offsetLeft + "px";
     byId("tabTrack").style.right = (active.parentNode.clientWidth-active.offsetLeft-active.offsetWidth) + "px";
   }
   function switchTab(tab) {
-    const next = names.indexOf(tab);
+    if (tab==="train" || tab==="gen") kreaMode=tab;
+    if (tab==="krea") tab=kreaMode;
+    const krea=tab==="train" || tab==="gen";
+    const next = names.indexOf(krea ? "krea" : tab);
     const previous = tabs.findIndex(el=>el.getAttribute("aria-selected")==="true");
     if (next < 0) return;
     if (next !== previous) {
@@ -2212,14 +2251,19 @@
       feedback(byId("pageTitle"),[{opacity:.4,transform:"translateY(5px)"},{opacity:1,transform:"none"}]);
     }
     tabs.forEach((el,i) => {
-      const active = tab === names[i];
+      const active = i === next;
       el.setAttribute("aria-selected",active);
       el.tabIndex = active ? 0 : -1;
       byId(el.getAttribute("aria-controls")).hidden = !active;
     });
+    byId("kreaModes").hidden=!krea;
+    byId("paneTrain").hidden=tab!=="train";
+    byId("paneGen").hidden=tab!=="gen";
+    byId("tabBtnTrain").setAttribute("aria-pressed",kreaMode==="train");
+    byId("tabBtnGen").setAttribute("aria-pressed",kreaMode==="gen");
     byId("trainTools").hidden = tab !== "train";
     byId("envBtn").hidden = tab === "train" || tab === "gem";
-    setText("pageTitle", {train:"LoRA 训练台",gen:"图像生成",gem:"Anima-Gem · 动漫出图",files:"文件管理"}[tab]);
+    setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem · 动漫出图",files:"文件管理"}[tab]);
     positionTab();
     window.scrollTo(0,0);
   }
@@ -2359,7 +2403,7 @@
       setText("genMsg", training ? "请等训练结束再生成。" : downloading ? "请等底模下载完成再生成。" : "请等上传完成再生成。");
     } else setText("genMsg",data.generate?.message || "等待生成");
     byId("btnTrain").disabled = busy || uploading || !count || !data.models?.ready;
-    byId("btnDownloadModels").disabled = busy;
+    byId("btnDownloadModels").disabled = busy || !!(data.models?.ready && data.models?.turbo_bf16?.exists);
     byId("btnTrain").hidden = training;
     byId("btnGen").hidden = generating;
     byId("btnStop").hidden = data.train?.state !== "running";
@@ -2451,21 +2495,44 @@
     switchTab("gen");
     byId("genPrompt").focus();
   }
-  function imageCard(im, manage) {
-    const name = escapeHtml(im.name);
+  function openPictures(model) {
+    switchTab("files");
+    const panel=byId(model+"Pictures");
+    if(model==="gem" && panel.hidden){ window.refreshGemFiles().then(()=>panel.scrollIntoView({block:"start"}));return; }
+    if (!panel.hidden) panel.scrollIntoView({block:"start"});
+  }
+  function previewResult(images,index=0) {
+    const box=byId("kreaPreview"), im=images[index];
+    if(!im) {
+      box.innerHTML='<div class="empty"><svg class="art"><use href="#photo"/></svg><strong>生成后在这里预览图片</strong><p>历史作品保存在文件管理中。</p></div>';
+      return;
+    }
+    const url=escapeHtml(im.url),name=escapeHtml(im.name);
+    box.innerHTML=`<a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="${name}"></a>
+      <div class="line"><button class="btn btn-sm" data-back>上一张</button><small>${index+1} / ${images.length}</small>
+      <button class="btn btn-sm" data-next>下一张</button>
+      <button class="btn btn-soft btn-sm" data-image-prompt="${name}">查看提示词</button>${downloadLink(im.download_url,im.name)}</div>`;
+    const back=box.querySelector("[data-back]"), next=box.querySelector("[data-next]");
+    back.disabled=index===0; next.disabled=index===images.length-1;
+    back.onclick=()=>previewResult(images,index-1);
+    next.onclick=()=>previewResult(images,index+1);
+  }
+  function imageCard(im) {
+    const name=escapeHtml(im.name);
     return `<div class="gal-item">
       ${pickBox("genimg", im.name)}
       <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" loading="lazy" alt="${name}"></a>
-      <div class="gal-foot"><strong title="${name}">${manage ? name : escapeHtml(im.mtime)}</strong>
+      <div class="gal-foot"><strong title="${name}">${name}</strong>
         <div class="line"><button class="btn btn-soft btn-sm view-prompt" data-image-prompt="${name}">查看提示词</button>
-          ${downloadLink(im.download_url,im.name)}${manage ? fileActions("genimg",im.name) :
-          `<button class="btn btn-danger btn-sm" onclick='deleteSingleGenImg(${escapeHtml(JSON.stringify(im.name))})'>删除</button>`}</div>
+          ${downloadLink(im.download_url,im.name)}${fileActions("genimg",im.name)}</div>
       </div></div>`;
   }
+  let kreaFileCount=0,gemFileCount=0;
+  function updateFileCount(){setText("filesCountBadge",kreaFileCount+gemFileCount)}
   function renderFiles(data) {
     const outs = data.outputs || [], images = data.gen_images || [], loras = data.loras || [];
     const uploads=loras.filter(o=>o.source==="uploaded");
-    setText("filesCountBadge",outs.length + images.length + uploads.length);
+    kreaFileCount=outs.length+images.length+uploads.length;updateFileCount();
     setText("mgrLoraSummary",outs.length + " 个 · " + outs.reduce((s,o)=>s+Number(o.size_mb),0).toFixed(1) + " MB");
     setText("mgrImgSummary",images.length + " 张");
     const outsSig = JSON.stringify(outs);
@@ -2490,12 +2557,11 @@
       const hasPrevious = !!lastGenGallerySig;
       lastGenGallerySig = sig;
 
-      byId("genGallery").innerHTML = images.length ? images.map(im=>imageCard(im,false)).join("") :
-        '<div class="empty"><svg class="art"><use href="#stack"/></svg><strong>在这里查看生成的图片</strong><p>先写一段画面描述，再点击「生成图片」。</p></div>';
-      byId("mgrImgGallery").innerHTML = images.length ? images.map(im=>imageCard(im,true)).join("") : empty("还没有生成图片","去生成","gen");
+      previewResult(images);
+      byId("mgrImgGallery").innerHTML = images.length ? images.map(imageCard).join("") : empty("还没有生成图片","去生成","gen");
       reconcile("genimg",images);
       if (hasPrevious && !reducedMotion.matches) {
-        const cards = document.querySelectorAll(".workspace:not([hidden]) .gal-item");
+        const cards = document.querySelectorAll("#mgrImgGallery .gal-item");
         for (const card of cards) {
           if (!known.has(card.querySelector("input").dataset.name)) {
             feedback(card,[{opacity:.35,transform:"translateY(8px)"},{opacity:1,transform:"none"}],320);
@@ -2552,9 +2618,11 @@
     if (check.parentElement.hidden) check.checked = false;
     note.classList.remove("caution");
     if (source === "public") {
-      note.textContent = "Turbo 已引用 AutoDL 公盘文件，不占个人盘空间。出图时会自动使用，无需下载。";
+      note.textContent = "Turbo 已引用公盘文件，不占个人盘空间。出图时会自动使用，无需下载。";
     } else if (source === "local" && item?.exists) {
       note.textContent = "Turbo 已保存在个人盘，占用约 " + item.size_gb + " GiB，无需重复下载。";
+    } else if (source==="external" && item?.exists) {
+      note.textContent="Turbo 已从现有目录引用，无需重复下载。";
     } else if (available) {
       note.textContent = "公盘有可用的 Turbo。点击「下载缺失模型」将直接引用公盘文件，不占个人盘空间。";
     } else if (blocked || item?.exists) {
@@ -2579,14 +2647,19 @@
     byId("modelBadge").className = "badge " + (missing ? "warn" : "ok");
     if ((missing && lastStatusData?.models?.ready !== false) || (dl.state==="error" && lastStatusData?.download?.state!=="error")) byId("modelDetails").open = true;
     const items = [["主底模 · Krea 2 BF16",m.dit_bf16],["文本编码器 · Qwen3-VL",m.text_encoder],["图像编解码器 · VAE",m.vae],["分词器",{exists:m.tokenizer_ready,storage:m.tokenizer_storage}],["Turbo 出图模型（可选）",m.turbo_bf16]];
-    byId("modelList").innerHTML = items.map(([name,item]) => {
-      const ok = item?.exists;
-      const source = {public:"公盘", local:"个人盘"}[item?.storage] || "";
-      const desc = ok ? (item.size_gb ? item.size_gb + " GiB" : "已就绪") :
-        item?.storage === "public_available" ? "公盘可用" : item?.storage === "broken_link" ? "链接失效" :
-        item?.downloading ? "部分文件" : "未下载";
-      return `<div class="model-row"><span>${name}</span><b style="color:var(--${ok ? "ok" : "warn"})"><small>${source}</small>${escapeHtml(desc)}</b></div>`;
+    const count=items.filter(([,item])=>item?.exists).length;
+    const shared=items.filter(([,item])=>item?.exists&&item.storage==="public").length;
+    setText("modelSummary","本机可用 "+count+" / "+items.length+" 项，含可选 Turbo。"+(shared?shared+" 项引用公盘，无需重复下载。":""));
+    byId("modelList").innerHTML=items.map(([name,item])=>{
+      const ok=!!item?.exists;
+      const status=ok ? ({public:"已就绪 · 公盘引用",local:"已下载 · 本机保存",external:"已就绪 · 外部引用"}[item.storage]||"已就绪") :
+        item?.downloading ? (dl.state==="running"?"下载中":"下载未完成") :
+        ({public_available:"公盘可用 · 未接入",broken_link:"链接已失效",unknown:"暂时无法读取",invalid:"文件校验失败"}[item?.storage]||"未下载");
+      const size=ok&&item.size_gb ? item.size_gb+" GiB" : "";
+      return `<div class="model-row"><span>${name}</span><b data-ready="${ok}">${status}<small>${escapeHtml(size)}</small></b></div>`;
     }).join("");
+    const allReady=m.ready&&m.turbo_bf16?.exists;
+    byId("btnDownloadModels").textContent=allReady?"全部已就绪":dl.state==="running"?"下载中…":"下载缺失模型";
     const logPanel = byId("dlBox");
     logPanel.hidden = !dl.state || dl.state === "idle";
     if (dl.state !== lastStatusData?.download?.state) {
@@ -2608,7 +2681,6 @@
       online = true;
       byId("offline").hidden = true;
       updateProLink(data.pro_port);
-      setText("verBadge","版本 " + data.ui_version);
       renderModels(data);
       const changed = currentProject !== project || lastStatusData?.images?.length !== data.images.length;
       currentProject = project;
