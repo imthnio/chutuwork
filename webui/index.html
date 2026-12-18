@@ -372,12 +372,13 @@
     @media(max-width:850px) {#paneFiles {grid-template-columns:1fr}}
     @media(max-width:520px) {#cutGrid {grid-template-columns:1fr 1fr}.bulk-bar {padding:8px}}
     /* Lucian #039, #032, #083, #424, #433, #435–438 · 仅在状态变化时反馈 */
-    .meter {position:relative;margin-top:10px;border-radius:20px;background:#ececf3;overflow:hidden}
+    .meter {position:relative;margin-top:10px;border-radius:20px;background:#dbeafe;overflow:hidden}
     .meter progress {margin:0}
     .meter:has(progress[value]) progress {opacity:0}
     .meter:has(progress[value])::after {
       content:"";position:absolute;inset:0;border-radius:inherit;
-      background:var(--fill,linear-gradient(100deg,#6250df,#927aff));transform-origin:left;
+      background:var(--fill,linear-gradient(90deg,#004cff 0%,#00b8ff 50%,#004cff 100%));
+      background-size:200% 100%;transform-origin:left;
       transform:scaleX(var(--fraction,0));transition:transform .28s var(--ease);
     }
     .done .meter,[data-state=done] .meter {--fill:var(--ok)}
@@ -397,7 +398,7 @@
     #dropzone.drag:not(:disabled) {border-color:transparent;background-color:var(--tint)}
     #dropzone.drag .drop-frame {opacity:1}
     .thumb img,.gal-item {outline:3px solid transparent;outline-offset:-3px}
-    .out-row:has(:checked) {background:#f6f4ff;box-shadow:8px 0 #f6f4ff,-8px 0 #f6f4ff}
+    .out-row:has(:checked) {background:#e3f0ff;box-shadow:8px 0 #e3f0ff,-8px 0 #e3f0ff}
     @media(prefers-reduced-motion:no-preference) {
       #tabTrack {transition:left .31s var(--ease) .04s,right .31s var(--ease)}
       #tabTrack.backward {transition-delay:0s,.04s}
@@ -408,7 +409,7 @@
       @keyframes slide-in {from {opacity:0;transform:translate(var(--from,0),6px)}}
       @keyframes pop {from {scale:.72} 65% {scale:1.09} to {scale:1}}
       @keyframes draw-check {from {stroke-dashoffset:24} to {stroke-dashoffset:0}}
-      @keyframes pulse {0%,100% {box-shadow:0 0 0 0 #7157ea4a} 65% {box-shadow:0 0 0 5px #7157ea00}}
+      @keyframes pulse {0%,100% {box-shadow:0 0 0 0 #0066ff66} 65% {box-shadow:0 0 0 6px #0066ff00}}
       @keyframes march {to {stroke-dashoffset:-24}}
       @keyframes spark {50% {transform:rotate(12deg) scale(1.14)}}
       @keyframes arrive {from {opacity:0;transform:translateY(12px) scale(.98)}}
@@ -563,6 +564,36 @@
       #paneGen > section, #gemForm > section, #paneTrain > aside {position:sticky;top:82px}
     }
     .kbd-hint {font-size:12px;color:var(--muted);text-align:right;margin-top:6px}
+
+    /* Lucian Kinetic Motion · Spotlight, Flowing Beam, Liquid Progress & Breathing Aura */
+    section::after {
+      content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;
+      background:radial-gradient(420px circle at var(--mx,50%) var(--my,0%),rgba(0,132,255,.11),transparent 62%);
+      transition:opacity .28s var(--ease);
+    }
+    section:hover::after {opacity:1}
+    section > * {position:relative;z-index:1}
+    .card-title h2 svg {transition:transform .28s var(--spring),box-shadow .28s var(--ease)}
+    section:hover .card-title h2 svg {transform:translateY(-1px) scale(1.06) rotate(-3deg);box-shadow:inset 0 1px 0 #ffffff,0 6px 14px -2px rgba(0,87,255,.32)}
+    @media(prefers-reduced-motion:no-preference) {
+      @keyframes flow-beam {0%{background-position:0% 50%} 100%{background-position:200% 50%}}
+      @keyframes cta-glow {0%,100%{box-shadow:inset 0 1px 0 #ffffff55,0 8px 22px -4px rgba(255,26,71,.42)} 50%{box-shadow:inset 0 1px 0 #ffffff66,0 10px 30px -2px rgba(255,26,71,.62)}}
+      @keyframes float-aura {0%,100%{transform:translate3d(0,0,0) scale(1)} 50%{transform:translate3d(1.5%,1.5%,0) scale(1.04)}}
+      body::before {
+        content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;
+        background:
+          radial-gradient(38vw 34vh at 16% 18%,rgba(0,102,255,.16),transparent 70%),
+          radial-gradient(34vw 30vh at 86% 24%,rgba(0,194,255,.15),transparent 70%),
+          radial-gradient(30vw 28vh at 78% 86%,rgba(255,26,71,.12),transparent 72%);
+        animation:float-aura 16s ease-in-out infinite;
+      }
+      header::before {background:linear-gradient(90deg,#004cff 0%,#00c6ff 35%,#ff1a47 55%,#00c6ff 80%,#004cff 100%);background-size:200% 100%;animation:flow-beam 7s linear infinite}
+      .meter:has(progress[value])::after {animation:flow-beam 1.8s linear infinite}
+      .btn.btn-primary:not(:disabled) {animation:cta-glow 3.2s ease-in-out infinite}
+      #gemFeedback::before {animation:pulse 2s ease-out infinite}
+      .workspace>.column>section,.workspace>section,#environmentSlot {animation:slide-in .38s var(--spring) backwards}
+      @keyframes slide-in {from {opacity:0;transform:translate(var(--from,0),10px) scale(.988)}}
+    }
   </style>
 </head>
 <body>
@@ -2363,6 +2394,13 @@
       tabs[next].focus();
     };
   });
+  document.addEventListener("pointermove", e => {
+    const card = e.target.closest && e.target.closest("section");
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", (e.clientX - r.left) + "px");
+    card.style.setProperty("--my", (e.clientY - r.top) + "px");
+  }, {passive: true});
   byId("genPrompt").addEventListener("keydown", e => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !byId("btnGen").disabled) {
       e.preventDefault();
