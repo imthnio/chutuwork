@@ -21,7 +21,7 @@ h1{font-size:24px;margin-top:0}p{font-size:14px;color:#68687c}
 </style><header>出图工作台</header><main><section>
 <h1 id="phase">正在准备安装环境</h1>
 <progress id="meter" aria-label="当前文件下载进度" max="100"></progress>
-<p id="stats"></p><p>下载时间只计算当前文件。依赖安装与显卡检测完成后会自动打开工作台。</p>
+<p id="stats"></p><p>剩余时间只计算当前文件。安装期间暂不能上传。工作台会在准备好后自动打开，届时即可选择文件上传。</p>
 </section></main>
 <script>
 async function poll(){

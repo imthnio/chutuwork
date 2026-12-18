@@ -236,6 +236,7 @@
     #envDialog #transfers {position:static;width:auto;box-shadow:none;margin:0 12px 12px}
     #transfers summary {margin:0;color:var(--ink)}
     #transferCount {color:var(--primary-hover);font-size:12px}
+    #transferCount.error {color:var(--danger)}
     #transferList {max-height:41dvh;overflow:auto}
     .transfer {padding:10px 1px;border-top:1px solid var(--border);margin-top:6px}
     .transfer .line {flex-wrap:nowrap;font-size:13px}
@@ -1397,9 +1398,12 @@
   const jobs = new Set();
   function updateTransfers() {
     const active = [...jobs].filter(job => !job.finished);
+    const failed = [...jobs].filter(job => job.failed).length;
     byId("transfers").hidden = !jobs.size;
     const single = active.length === 1 && !byId("transfers").open;
-    setText("transferCount", single ? active[0].compact || "正在连接" : active.length ? active.length + " 项进行中" : "已结束");
+    const running = single ? active[0].compact || "正在连接" : active.length ? active.length + " 项进行中" : "";
+    byId("transferCount").classList.toggle("error",failed>0);
+    setText("transferCount",[running,failed ? failed+" 项未完成" : ""].filter(Boolean).join(" · ") || "已完成");
   }
 
   byId("transfers").ontoggle = updateTransfers;
@@ -1473,6 +1477,7 @@
     }
     finish(message, failed=false) {
       this.finished = true;
+      this.failed = failed;
       this.el.classList.add(failed ? "error" : "done");
       setProgress(this.bar,failed ? this.bar.value : 100);
       this.percent.textContent = failed ? "未完成" : "100%";
