@@ -110,7 +110,8 @@
 
   const targets=[];
   function mode(train) {
-    el("Form").hidden=train;
+    el("Storyboard").hidden=el("Preview").hidden=train;
+    if (train) el("Video").pause();
     el("TrainForm").hidden=el("Targets").hidden=!train;
     el("Adapter").hidden=train;
     el("TrainTab").setAttribute("aria-pressed",String(train));
@@ -160,6 +161,7 @@
       row.querySelector("span").textContent=name;
       const url=api+"lora/"+encodeURIComponent(name);
       row.querySelector("a").href=url;
+      row.querySelector("a").download=name;
       const [use,del]=row.querySelectorAll("button");
       use.onclick=()=>{
         switchTab("h3"); mode(false); el("Adapter").querySelector("details").open=true;
@@ -183,12 +185,12 @@
     signature = key;
 
     el("Count").textContent = names.length+" 条";
-    el("Result").hidden = !names.length;
     el("Video").pause();
     if (names.length) {
       el("Current").textContent=cadenceLabel(names[0])+" · 全部视频可在文件管理中查看";
       el("Video").src = api+"video/"+names[0];
       el("Download").href = el("Video").src+"?download=true";
+      el("Download").download = names[0];
     } else el("Video").removeAttribute("src");
     el("History").replaceChildren();
     if (!names.length) el("History").textContent = "暂无视频";
@@ -200,6 +202,7 @@
       const url = api+"video/"+encodeURIComponent(name);
       row.querySelector("video").dataset.src = url;
       row.querySelector("a").href = url+"?download=true";
+      row.querySelector("a").download = name;
       row.querySelector("small").textContent = cadenceLabel(name)+" · "+name.slice(3,11);
       if (!name.includes("-x")) {
         const choices=document.createElement("div");
@@ -264,7 +267,11 @@
       el("Enable").textContent = data.engine ? "启用 MINIMAX-H3" : "安装 H3 运行环境";
       el("TrainStart").hidden = el("Start").hidden = !ready;
       el("TrainStart").disabled = el("Start").disabled = locked || data.busy;
-      el("Live").hidden = !active || !data.preview;
+      const live = active && !!data.preview;
+      el("Live").hidden = !live;
+      el("Empty").hidden = live || !!data.videos.length;
+      el("Result").hidden = el("Download").hidden = live || !data.videos.length;
+      if (live) el("Video").pause();
       if (data.preview && el("Loop").dataset.key!==data.preview) {
         el("Loop").dataset.key=data.preview;
         el("Loop").src=api+"preview/"+data.preview;

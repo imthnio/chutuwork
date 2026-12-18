@@ -21,9 +21,11 @@ from pydantic import BaseModel, Field
 
 if __package__:
     from . import gem_setup, h3_training
+    from .chunks import downloadable
     from .gem_backend import checked, LORA
 else:
     import gem_setup, h3_training
+    from chunks import downloadable
     from gem_backend import checked, LORA
 
 HERE = Path(__file__).resolve().parent
@@ -175,8 +177,8 @@ def install(app, state):
                     videos=[name for _, name in videos], loras=names)
 
     @app.get("/api/h3/lora/{name}")
-    def lora(name: str):
-        return FileResponse(checked(loras, LORA, name), filename=name)
+    def lora(name: str, start: int | None = None, version: str = ""):
+        return downloadable(checked(loras, LORA, name), start, version)
 
     @app.delete("/api/h3/lora/{name}")
     @state.idle_files
@@ -185,8 +187,11 @@ def install(app, state):
         return {"ok": True}
 
     @app.get("/api/h3/video/{name}")
-    def video(request: Request, name: str, download: bool = False):
+    def video(request: Request, name: str, download: bool = False,
+              start: int | None = None, version: str = ""):
         path = checked(output, VIDEO, name)
+        if download and start is not None:
+            return downloadable(path, start, version)
         header = request.headers.get("range")
         if not header:
             return FileResponse(path, media_type="video/mp4", headers={"Accept-Ranges": "bytes"},

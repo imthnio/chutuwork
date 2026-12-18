@@ -653,6 +653,9 @@
     #h3Picker button:hover img {outline:2px solid #3475ff}
     #h3ModelList .out-row,#h3ModelList .line {flex-wrap:wrap;overflow-wrap:anywhere}
     #h3TargetList {max-height:430px;overflow:auto}
+    @media(min-width:851px){#h3Monitor:has(#h3Preview:not([hidden])) {position:sticky;top:82px}}
+    #h3Monitor .line:has(#h3State) {margin-top:12px}
+    #h3Empty {border-radius:12px;background:#eff7ff;color:var(--muted)}
     #h3Live {margin-top:16px}
     #h3Loop {display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#081530;border-radius:12px;margin:8px 0}
     #h3Video {width:100%;max-height:58vh;background:#081530;border-radius:12px}
@@ -1492,13 +1495,47 @@
             <label>上传 .safetensors，最大 2 GB<input type="file" id="h3Upload" accept=".safetensors"></label>
           </details>
         </section>
-        <section id="h3Result" hidden>
-          <div class="card-title"><h2><svg><use href="#play"/></svg>视频预览</h2><a class="btn btn-soft btn-sm" id="h3Download" download>下载 MP4</a></div>
-          <video id="h3Video" controls playsinline preload="metadata"></video>
-          <small id="h3Current"></small>
+        <section id="h3Storyboard">
+          <form id="h3Form">
+            <div class="card-title"><h2><svg><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
+            <div class="line"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
+            <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="描写人物做什么、镜头如何移动、能听到什么。可直接用中文，系统会自动关联每张设定图。"></textarea>
+            <label class="chk-label"><input type="checkbox" checked id="h3Anime">日漫风格 · 细线稿与赛璐璐上色</label>
+            <div class="pair">
+              <label>画幅<select id="h3Size">
+                <option value="640x352">横屏预览 · 640×352</option><option value="352x640">竖屏预览 · 352×640</option>
+                <option value="512x512">方形 · 512×512</option><option value="832x480">横屏 · 832×480</option><option value="480x832">竖屏 · 480×832</option>
+                <option value="1344x768">高清横屏 · 1344×768</option><option value="768x1344">高清竖屏 · 768×1344</option>
+              </select></label>
+              <label>时长（秒）<input type="number" id="h3Duration" min="4" max="15" step="any" value="5" required aria-describedby="h3Timing"></label>
+            </div>
+            <p id="h3Timing" aria-live="polite"></p>
+            <label>动画节奏 · 24 fps<select id="h3Hold">
+              <option value="1">原始流畅 · 每秒 24 张</option>
+              <option value="2">一拍二 · 每秒 12 张</option>
+              <option value="3" selected>一拍三 · 每秒 8 张</option>
+              <option value="4">一拍四 · 每秒 6 张</option>
+            </select></label>
+            <small>整帧分拍，运镜与背景同步变化。文件管理保留原片，可随时换节奏，无需重新生成。</small>
+            <label class="chk-label"><input type="checkbox" checked id="h3Audio">保留模型生成的声音</label>
+            <details><summary>高级设置</summary>
+              <div class="pair"><label>采样步数<input id="h3Steps" type="number" min="12" max="35" value="20" required></label>
+                <label>随机种子<input id="h3Seed" type="number" min="0" max="4294967295" placeholder="留空随机"></label></div>
+              <p>建议先用 20 步预览。高清或长视频会增加耗时和显存占用。</p>
+            </details>
+            <button class="btn btn-primary btn-lg" id="h3Start" disabled><svg><use href="#play"/></svg>生成视频</button>
+          </form>
         </section>
       </div>
-      <section>
+      <section id="h3Monitor">
+        <div id="h3Preview">
+          <div class="card-title"><h2><svg><use href="#play"/></svg>视频预览</h2><a class="btn btn-soft btn-sm" id="h3Download" download hidden>下载 MP4</a></div>
+          <div id="h3Result" hidden>
+            <video id="h3Video" controls playsinline preload="metadata"></video>
+            <small id="h3Current"></small>
+          </div>
+          <div id="h3Empty" class="empty">开始生成后，这里会显示实时预览。</div>
+        </div>
         <form id="h3TrainForm" hidden>
           <div class="card-title"><h2><svg><use href="#layers"/></svg>训练角色 LoRA</h2><span class="badge">Ref2VA · 实验性</span></div>
           <p>使用图 1 作为固定人设。另加同一角色不同表情、角度和姿势的目标图，学习角色外观。此模式只接收图片。</p>
@@ -1516,35 +1553,6 @@
           </details>
           <p>首次训练会按需安装约 6 MB 脚本。训练结束自动清理临时图片和特征缓存。Rank 4 成品约 36 MB。</p>
           <button class="btn btn-primary btn-lg" id="h3TrainStart" disabled>开始训练</button>
-        </form>
-        <form id="h3Form">
-          <div class="card-title"><h2><svg><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
-          <div class="line"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
-          <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="描写人物做什么、镜头如何移动、能听到什么。可直接用中文，系统会自动关联每张设定图。"></textarea>
-          <label class="chk-label"><input type="checkbox" checked id="h3Anime">日漫风格 · 细线稿与赛璐璐上色</label>
-          <div class="pair">
-            <label>画幅<select id="h3Size">
-              <option value="640x352">横屏预览 · 640×352</option><option value="352x640">竖屏预览 · 352×640</option>
-              <option value="512x512">方形 · 512×512</option><option value="832x480">横屏 · 832×480</option><option value="480x832">竖屏 · 480×832</option>
-              <option value="1344x768">高清横屏 · 1344×768</option><option value="768x1344">高清竖屏 · 768×1344</option>
-            </select></label>
-            <label>时长（秒）<input type="number" id="h3Duration" min="4" max="15" step="any" value="5" required aria-describedby="h3Timing"></label>
-          </div>
-          <p id="h3Timing" aria-live="polite"></p>
-          <label>动画节奏 · 24 fps<select id="h3Hold">
-            <option value="1">原始流畅 · 每秒 24 张</option>
-            <option value="2">一拍二 · 每秒 12 张</option>
-            <option value="3" selected>一拍三 · 每秒 8 张</option>
-            <option value="4">一拍四 · 每秒 6 张</option>
-          </select></label>
-          <small>整帧分拍，运镜与背景同步变化。文件管理保留原片，可随时换节奏，无需重新生成。</small>
-          <label class="chk-label"><input type="checkbox" checked id="h3Audio">保留模型生成的声音</label>
-          <details><summary>高级设置</summary>
-            <div class="pair"><label>采样步数<input id="h3Steps" type="number" min="12" max="35" value="20" required></label>
-              <label>随机种子<input id="h3Seed" type="number" min="0" max="4294967295" placeholder="留空随机"></label></div>
-            <p>建议先用 20 步预览。高清或长视频会增加耗时和显存占用。</p>
-          </details>
-          <button class="btn btn-primary btn-lg" id="h3Start" disabled><svg><use href="#play"/></svg>生成视频</button>
         </form>
         <button class="btn btn-primary btn-lg" id="h3Enable" hidden>启用 MINIMAX-H3</button>
         <div id="h3Live" hidden>
@@ -1967,13 +1975,14 @@
   }
 
   async function downloadFile(button, body=null) {
-    const job = new Transfer("下载 · " + button.download);
+    const filename = button.download;
+    const job = new Transfer("下载 · " + filename);
     button.setAttribute("aria-busy","true");
     try {
       const blob = await transferRequest(job,{url:button.href,body});
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = button.download;
+      a.download = filename;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       job.finish(formatBytes(blob.size) + " · 已交给浏览器保存");
@@ -2828,7 +2837,8 @@
         job.finish(rec.note || "已完成", !!rec.failed);
       } else {
         const partial = rec.total ? `（已传 ${formatBytes(rec.loaded || 0)} / ${formatBytes(rec.total)}）` : "";
-        job.finish(`页面刷新导致中断${partial}，请重新选择文件上传`, true);
+        const action = rec.title.startsWith("下载 ·") ? "请重新点击下载" : "请重新选择文件上传";
+        job.finish(`页面刷新导致中断${partial}，${action}`, true);
       }
     }
     if (saved.length) byId("transfers").open = false;

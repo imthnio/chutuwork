@@ -92,6 +92,26 @@ class H3Tests(unittest.TestCase):
         self.client.delete(url)
         self.assertFalse(path.exists())
 
+    @patch("webui.chunks.PART", 2)
+    def test_h3_transfer_worker_downloads(self):
+        for name in ("h3-1234567890abcdef.mp4", "h3-1234567890abcdef-x3.mp4", "角色.safetensors"):
+            with self.subTest(name=name):
+                video = name.endswith(".mp4")
+                path = self.file(("output_h3/" if video else "output_h3_loras/") + name)
+                url = ("/api/h3/video/" if video else "/api/h3/lora/") + name
+                params = {"download": "true"} if video else {}
+                self.assertEqual(self.client.get(url, params=params).content, path.read_bytes())
+                first = self.client.get(url, params=dict(params, start=0, version=""))
+                self.assertEqual(first.headers["x-file-size"], "10")
+                self.assertEqual(first.headers["x-file-offset"], "0")
+                self.assertEqual(first.content, b"01234567")
+                rest = dict(params, start=8, version=first.headers["x-file-version"])
+                last = self.client.get(url, params=rest)
+                self.assertEqual(last.headers["x-file-offset"], "8")
+                self.assertEqual(first.content + last.content, path.read_bytes())
+                path.write_bytes(b"replacement")
+                self.assertEqual(self.client.get(url, params=rest).status_code, 409)
+
     def test_uninstall_gem(self):
         public = self.file("public/gem")
         link = self.root / "sd-models/anima-gem/diffusion_models/Anima-Gem-2.9B-v1.safetensors"
