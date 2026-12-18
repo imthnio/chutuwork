@@ -11,6 +11,7 @@ import secrets
 import sys
 import tempfile
 import traceback
+import zipfile
 from pathlib import Path
 from typing import Literal
 
@@ -18,6 +19,7 @@ from fastapi import HTTPException, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 if __package__:
     from . import gem_setup, h3_training
@@ -37,6 +39,10 @@ FILES = {
     "audio": ("vae/minimax_h3_audio_vae_fp32.safetensors", 605254808),
 }
 SIZES = {"640x352", "352x640", "512x512", "832x480", "480x832", "1344x768", "768x1344"}
+
+
+class Selection(BaseModel):
+    filenames: list[str] = Field(..., min_items=1, max_items=500)
 
 
 class Training(BaseModel):
@@ -279,6 +285,36 @@ def install(app, state):
     def delete(name: str):
         checked(output, VIDEO, name).unlink()
         return {"ok": True}
+
+    @app.post("/api/h3/videos/batch_delete")
+    @state.idle_files
+    def batch_delete_videos(payload: Selection):
+        paths = [checked(output, VIDEO, name) for name in dict.fromkeys(payload.filenames)]
+        for path in paths:
+            path.unlink()
+        return {"deleted": len(paths)}
+
+    @app.post("/api/h3/videos/zip")
+    def zip_videos(payload: Selection):
+        stream = tempfile.TemporaryFile()  # noqa: SIM115
+        try:
+            with state.files_lock, zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as archive:
+                for name in dict.fromkeys(payload.filenames):
+                    archive.write(checked(output, VIDEO, name), name)
+            size = stream.tell()
+            stream.seek(0)
+            return StreamingResponse(
+                iter(lambda: stream.read(1024**2), b""),
+                media_type="application/zip",
+                headers={
+                    "Content-Length": str(size),
+                    "Content-Disposition": 'attachment; filename="MiniMax-H3-videos.zip"',
+                },
+                background=BackgroundTask(stream.close),
+            )
+        except Exception:
+            stream.close()
+            raise
 
     @app.post("/api/h3/stop")
     def stop():

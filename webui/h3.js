@@ -208,7 +208,7 @@
       const row = document.createElement("div");
       row.className = "out-row";
       row.dataset.video=name;
-      row.innerHTML = '<video controls preload="none" playsinline></video><div class="line"><small></small><a class="btn btn-sm" download>下载 MP4</a><button class="btn btn-danger btn-sm">删除</button></div>';
+      row.innerHTML = `${pickBox("h3vid",name)}<video controls preload="none" playsinline></video><div class="line"><small></small><a class="btn btn-sm" download>下载 MP4</a><button class="btn btn-danger btn-sm">删除</button></div>`;
       const url = api+"video/"+encodeURIComponent(name);
       row.querySelector("video").dataset.src = url;
       row.querySelector("a").href = url+"?download=true";
@@ -248,7 +248,9 @@
       };
       el("History").append(row);
     }
+    reconcile("h3vid",names.map(name=>({name})));
   }
+  window.refreshH3Files=poll;
 
   async function poll() {
     const current = ++version;

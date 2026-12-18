@@ -674,7 +674,9 @@
     #fileModes button[aria-pressed=true] small {background:#ffffff38;color:white}
     #gemLorasSection[hidden]+#gemPictures {grid-column:1/-1}
     #h3History {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr));gap:16px}
-    #h3History .out-row {flex-direction:column;justify-content:flex-start;align-items:stretch;gap:10px;padding:12px;border:1px solid #d5e6ff;border-radius:14px;background:#f6faff;margin:0}
+    #h3History .out-row {position:relative;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:10px;padding:12px;border:1px solid #d5e6ff;border-radius:14px;background:#f6faff;margin:0}
+    #h3History .out-row:has(:checked) {border-color:var(--primary);background:#e3f0ff;box-shadow:0 0 0 2px rgba(0,87,255,.18)}
+    #h3History .out-row .gal-chk {top:18px;left:18px;right:auto}
     #h3Files video {width:100%;aspect-ratio:16/9;object-fit:contain;background:#081530;border-radius:9px}
     #h3Files small {margin-right:auto}
     @media(max-width:1000px){#fileModes button{padding:7px 9px;font-size:13px}}
@@ -1614,6 +1616,7 @@
       <section id="h3Models" hidden><div class="card-title"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
       <section id="h3Files">
         <div class="card-title"><h2><svg><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
+        <div id="h3VideoBulk"></div>
         <div id="h3History"></div>
       </section>
     </div>
@@ -2098,7 +2101,7 @@
       overview();
     }
   }
-  const fileRoutes={lora:"outputs",uploaded:"uploaded",train:"images",genimg:"gen_images",gemimg:"gem/images",gemlora:"gem/loras"};
+  const fileRoutes={lora:"outputs",uploaded:"uploaded",train:"images",genimg:"gen_images",gemimg:"gem/images",gemlora:"gem/loras",h3vid:"h3/videos"};
   const picks={},groups={};
   function bulk(id,kind,label) {
     picks[kind] ||= new Set();
@@ -2107,17 +2110,17 @@
     groups[kind].push(el);
     el.className="bulk-bar";
     el.innerHTML=`<label><input type="checkbox"> 全选${label} <small></small></label>
-      <div class="line">${kind.endsWith("img")?'<button class="btn btn-xfer btn-sm">下载所选 ZIP</button>':""}
+      <div class="line">${(kind.endsWith("img")||kind==="h3vid")?'<button class="btn btn-xfer btn-sm">下载所选 ZIP</button>':""}
       <button class="btn btn-danger btn-sm">删除所选</button></div>`;
     el.querySelector("input").onchange=e=>{
       picks[kind]=new Set(e.target.checked?groupNames(kind):[]);
       syncPicks(kind);
     };
     el.querySelector(".btn-danger").onclick=()=>removePicked(kind);
-    if(kind.endsWith("img")) el.querySelector(".btn-xfer").onclick=e=>{
+    if(kind.endsWith("img")||kind==="h3vid") el.querySelector(".btn-xfer").onclick=e=>{
       const btn=e.currentTarget;
       if(btn.hasAttribute("aria-busy")) return;
-      btn.href="/api/"+fileRoutes[kind]+"/zip"; btn.download=kind==="gemimg"?"Anima-Gem.zip":"Krea2-images.zip";
+      btn.href="/api/"+fileRoutes[kind]+"/zip"; btn.download=kind==="gemimg"?"Anima-Gem.zip":kind==="h3vid"?"MiniMax-H3-videos.zip":"Krea2-images.zip";
       downloadFile(btn,JSON.stringify({filenames:[...picks[kind]]}));
     };
   }
@@ -2158,17 +2161,19 @@
   bulk("uploadedBulk","uploaded","上传模型");
   bulk("gemFileBulk","gemimg","图片");
   bulk("gemLoraBulk","gemlora","Anima LoRA");
+  bulk("h3VideoBulk","h3vid","视频");
   bulk("mgrBulk","genimg","图片");
   const postJSON=(url,data)=>request(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}).then(r=>r.json());
   async function removePicked(kind) {
     const filenames=[...picks[kind]], project=currentProject;
     if (!filenames.length) return;
-    const label={lora:"训练模型",uploaded:"上传的模型",train:"「"+project+"」的训练图及对应描述、缓存",genimg:"Krea 2 生成图片",gemimg:"Anima-Gem 生成图片"}[kind];
+    const label={lora:"训练模型",uploaded:"上传的模型",train:"「"+project+"」的训练图及对应描述、缓存",genimg:"Krea 2 生成图片",gemimg:"Anima-Gem 生成图片",gemlora:"Anima-Gem LoRA",h3vid:"MINIMAX-H3 生成视频"}[kind];
     if(!await ask("将永久删除 "+filenames.length+" 个"+label+"。请先保存需要的文件。"))return;
     try {
       const result=await postJSON("/api/"+fileRoutes[kind]+"/batch_delete",{filenames,project});
       picks[kind].clear();
       if(kind==="gemimg"||kind==="gemlora") window.refreshGemFiles();
+      if(kind==="h3vid"&&window.refreshH3Files) window.refreshH3Files();
       showToast("已删除 "+result.deleted+" 个文件");
     } catch(e){showToast(e.message)}
     await refreshStatus(true);
