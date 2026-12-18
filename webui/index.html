@@ -520,6 +520,41 @@
     #installBanner {padding:14px var(--edge);background:var(--blue-soft-grad);color:#1e40af;border-bottom:1px solid #bfdbfe}
     #installBanner .line {justify-content:space-between;font-size:14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
     #installPercent {display:block;width:100%;height:9px;margin:9px 0 0;accent-color:var(--primary)}
+
+    /* Visual Polish · Luminous Red-Blue Studio Aesthetic */
+    ::selection {background:#0066ff26;color:#0033a8}
+    ::-webkit-scrollbar {width:8px;height:8px}
+    ::-webkit-scrollbar-track {background:transparent}
+    ::-webkit-scrollbar-thumb {background:#99c4ff;border-radius:99px;border:2px solid transparent;background-clip:content-box}
+    ::-webkit-scrollbar-thumb:hover {background:#0066ff;background-clip:content-box}
+    section {position:relative;overflow:hidden;background:rgba(255,255,255,.90);border:1px solid rgba(0,102,255,.15);box-shadow:inset 0 1px 0 #ffffff,0 2px 4px rgba(7,25,66,.03),0 14px 34px -14px rgba(0,82,255,.18)}
+    section::before {content:"";position:absolute;inset:0 0 auto 0;height:2px;background:linear-gradient(90deg,transparent 0%,#0057ff 35%,#00b8ff 70%,#ff1a47 100%);opacity:.42;transition:opacity .25s var(--ease)}
+    section:hover {border-color:rgba(0,102,255,.32);box-shadow:inset 0 1px 0 #ffffff,0 4px 10px rgba(7,25,66,.04),0 18px 40px -12px rgba(0,82,255,.26)}
+    section:hover::before {opacity:.95}
+    .card-title h2 svg {width:32px;height:32px;padding:7px;border-radius:10px;background:var(--blue-soft-grad);color:var(--primary);box-shadow:inset 0 1px 0 #ffffff,0 2px 6px rgba(0,87,255,.16)}
+    .heading {padding-bottom:2px}
+    .heading h1 {font-weight:820;letter-spacing:-.045em;filter:drop-shadow(0 2px 10px rgba(0,95,255,.16))}
+    input:not([type=checkbox],[type=range],[type=file]),select,textarea {border:1px solid #c2dcff;border-radius:12px;background:rgba(255,255,255,.96);box-shadow:inset 0 1px 2px rgba(0,45,128,.05)}
+    input:not([type=checkbox],[type=range],[type=file]),select {height:44px}
+    textarea {padding:12px 14px;line-height:1.6}
+    input:not([type=checkbox]):hover,select:hover,textarea:hover {border-color:#78b4ff}
+    input:not([type=checkbox]):focus,select:focus,textarea:focus {border-color:var(--primary);background:#ffffff;box-shadow:0 0 0 4px rgba(0,102,255,.16),0 2px 8px rgba(0,87,255,.1)}
+    input[type=file] {width:100%;padding:12px 14px;border:1.5px dashed #78b4ff;border-radius:12px;background:linear-gradient(135deg,#f4f9ff 0%,#e7f3ff 100%);color:var(--sub);font-size:13px;transition:border-color .2s,background .2s,box-shadow .2s}
+    input[type=file]:hover {border-color:var(--primary);background:linear-gradient(135deg,#ebf5ff 0%,#daf0ff 100%);box-shadow:0 4px 14px -4px rgba(0,102,255,.2)}
+    input[type=file]::file-selector-button {margin-right:12px;padding:7px 14px;border:0;border-radius:9px;background:var(--blue-grad);color:white;font-weight:600;font-size:13px;cursor:pointer;box-shadow:0 3px 10px -2px rgba(0,87,255,.45);transition:transform .18s var(--spring),box-shadow .18s}
+    input[type=file]::file-selector-button:hover {transform:translateY(-1px);box-shadow:0 5px 14px -2px rgba(0,87,255,.55)}
+    details:not(#profile) {border:1px solid #c8e0ff;border-radius:12px;padding:8px 14px;background:linear-gradient(180deg,rgba(244,249,255,.85) 0%,rgba(232,243,255,.65) 100%);transition:border-color .2s,background .2s}
+    details:not(#profile)[open] {border-color:#8cc4ff;background:linear-gradient(180deg,#f5faff 0%,#ecf5ff 100%);padding-bottom:14px}
+    .btn.btn-primary {background:linear-gradient(135deg,#ff244f 0%,#e60030 55%,#c70028 100%);letter-spacing:.02em;font-weight:700}
+    .btn.btn-primary:not(:disabled):hover {background:linear-gradient(135deg,#ff0a3b 0%,#cc0029 55%,#ad0022 100%)}
+    .gal-item {border:1px solid rgba(0,102,255,.16);border-radius:16px;background:rgba(255,255,255,.95);box-shadow:0 4px 14px -6px rgba(0,70,204,.16);transition:transform .24s var(--ease),border-color .24s,box-shadow .24s}
+    .gal-item:hover {transform:translateY(-3px);border-color:#4da0ff;box-shadow:0 14px 28px -10px rgba(0,87,255,.28)}
+    .gal-item>a {display:block;overflow:hidden;background:linear-gradient(145deg,#eaf3ff,#f5f9ff)}
+    .gal-item img {transition:transform .38s var(--ease)}
+    .gal-item:hover img {transform:scale(1.03)}
+    #transfers {background:rgba(255,255,255,.92);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(0,102,255,.22);box-shadow:0 18px 46px -12px rgba(0,60,180,.28)}
+    dialog {background:rgba(255,255,255,.96);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(0,102,255,.22);box-shadow:0 24px 70px -16px rgba(0,45,140,.35)}
+    .badge {border:1px solid rgba(0,102,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
   </style>
 </head>
 <body>
