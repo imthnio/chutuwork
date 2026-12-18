@@ -2,7 +2,44 @@
   const el=id=>document.getElementById("gem"+id);
   el("Neg").value="worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
   const imageURL=name=>"/api/gem/image/"+encodeURIComponent(name);
-  let sig="",timer,version=0;
+  let sig="",timer,version=0,stepTrack={total:0,samples:[]};
+  function formatStepEta(sec){
+    sec=Math.max(0,Math.round(sec));
+    const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60;
+    if(h) return `${h} 小时 ${m} 分`;
+    if(m) return `${m} 分 ${s} 秒`;
+    return `${s} 秒`;
+  }
+  function stepMetrics(active,msg){
+    if(!active){stepTrack={total:0,samples:[]};return ""}
+    const match=String(msg||"").match(/(\d+)\s*\/\s*(\d+)\s*步/);
+    if(!match) return "";
+    const cur=Number(match[1]),total=Number(match[2]),now=Date.now();
+    if(!total) return "";
+    if(stepTrack.total!==total||(stepTrack.samples.length&&cur<stepTrack.samples[stepTrack.samples.length-1].cur)){
+      stepTrack={total,samples:[]};
+    }
+    const last=stepTrack.samples[stepTrack.samples.length-1];
+    if(!last||cur>last.cur){
+      stepTrack.samples.push({cur,t:now});
+      if(stepTrack.samples.length>10) stepTrack.samples.shift();
+    }
+    if(stepTrack.samples.length<2) return " · 计算速度中…";
+    const first=stepTrack.samples[0],end=stepTrack.samples[stepTrack.samples.length-1];
+    const dt=(end.t-first.t)/1000,ds=end.cur-first.cur;
+    if(dt<=0||ds<=0) return "";
+    const rate=ds/dt;
+    const speed=rate>=1?`${rate.toFixed(2)} 步/秒`:`${(1/rate).toFixed(2)} 秒/步`;
+    const remSec=(total-cur)/rate;
+    let eta="即将完成";
+    if(cur<total){
+      const endDate=new Date(Date.now()+1000*remSec);
+      const clock=endDate.toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false});
+      const dayPrefix=endDate.getDate()!==new Date().getDate()?"明天 ":"";
+      eta=`预计还需 ${formatStepEta(remSec)}（约 ${dayPrefix}${clock} 完成）`;
+    }
+    return ` · 速度 ${speed} · ${eta}`;
+  }
   async function reuseSettings(name) {
     try {
       const row=await (await request("/api/gem/settings/"+encodeURIComponent(name))).json();
@@ -34,7 +71,8 @@
       el("Stop").hidden=!active; el("Stop").disabled=data.state==="stopping";
       el("Progress").hidden=!active||installing;
       if(data.progress) el("Progress").value=data.progress; else el("Progress").removeAttribute("value");
-      el("Msg").textContent=data.busy&&!active?"请等待工作台中的其他任务结束":data.message+(data.seed!=null?" · 种子 "+data.seed:"");
+      const metrics=stepMetrics(active,data.message);
+      el("Msg").textContent=data.busy&&!active?"请等待工作台中的其他任务结束":data.message+metrics+(data.seed!=null?" · 种子 "+data.seed:"");
       el("Msg").style.color=data.state==="error"?"var(--danger)":"";
       el("Feedback").classList.toggle("idle",!active&&!data.busy&&data.state==="idle"&&data.ready);
       if(active) wait=1200;
