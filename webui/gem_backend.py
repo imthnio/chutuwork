@@ -22,9 +22,11 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 if __package__:
+    from .artists import artist_tags, load_artists, normalize_artists
     from .chunks import downloadable
     from .gem_setup import configured
 else:
+    from artists import artist_tags, load_artists, normalize_artists
     from chunks import downloadable
     from gem_setup import configured
 
@@ -462,13 +464,21 @@ def install(app, state):
     def setup():
         return launch("install", {})
 
+    @app.get("/api/gem/artists")
+    def artists():
+        """Bundled Anima @artist style tags for prompt autocomplete."""
+        return {"artists": list(load_artists())}
+
     @app.post("/api/gem/start")
     def start(job: Job):
+        job.prompt = normalize_artists(job.prompt)
         if job.size not in SIZES or not job.prompt.strip():
             raise HTTPException(422, "请填写提示词并选择画幅")
         if job.seed < 0:
             job.seed = secrets.randbits(32)
-        return launch("gen", job.dict())
+        data = job.dict()
+        data["artists"] = artist_tags(job.prompt)
+        return launch("gen", data)
 
     @app.post("/api/gem/train")
     def train(job: Training):

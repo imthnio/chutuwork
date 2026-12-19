@@ -519,6 +519,36 @@
     #gemDrawing #gemForm details{margin-top:10px}
     #gemForm progress{margin-top:6px}
     #gemForm #gemWeight,#gemForm #gemLora{margin-top:5px}
+    /* @艺术家画风标签 */
+    .artist-wrap{position:relative}
+    #gemForm .artist-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+    .artist-note{font-size:12px;color:var(--muted);line-height:1.45}
+    .artist-menu{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:9;max-height:212px;overflow:auto;padding:4px;border:1px solid #8cc4ff;border-radius:12px;background:rgba(255,255,255,.98);box-shadow:0 16px 36px -12px rgba(0,60,180,.35)}
+    .artist-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:7px 10px;border-radius:8px;text-align:left;cursor:pointer}
+    .artist-opt>span{display:flex;flex-direction:column;min-width:0}
+    .artist-opt strong{font-size:13px;font-weight:650;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .artist-opt code{justify-self:start;padding:0;background:transparent;font-size:12px;font-weight:600;color:var(--primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .artist-opt small{flex:none;font-size:11px;color:var(--muted);white-space:nowrap}
+    .artist-opt:hover,.artist-opt[aria-selected=true]{background:var(--tint)}
+    .artist-opt:hover code,.artist-opt[aria-selected=true] code{color:var(--primary-hover)}
+    .artist-panel{margin-top:8px;padding:12px;border:1px solid #b9d8ff;border-radius:14px;background:rgba(255,255,255,.92);box-shadow:inset 0 1px 0 #fff,0 10px 26px -16px rgba(0,60,180,.28)}
+    .artist-panel input[type=search]{width:100%;height:38px;margin:0 0 8px;border-radius:10px}
+    .artist-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:6px;max-height:204px;overflow:auto;padding-right:2px}
+    .artist-list button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 9px;border:1px solid #d5e6ff;border-radius:9px;background:#f6faff;text-align:left;cursor:pointer}
+    .artist-list button:hover,.artist-list button:focus-visible{border-color:var(--primary);background:var(--tint)}
+    .artist-list button b{font-size:12.5px;font-weight:700;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .artist-list button span{font-size:12px;color:var(--primary);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .artist-list button small{font-size:11px;color:var(--muted)}
+    .artist-empty{grid-column:1/-1;padding:10px 4px;font-size:12.5px;color:var(--muted)}
+    .artist-foot{margin:8px 0 0;font-size:12px;color:var(--muted)}
+    .artist-foot code{font-size:12px;color:var(--primary);background:var(--tint);padding:1px 5px;border-radius:5px}
+    .artist-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+    .artist-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:3px 5px 3px 10px;border:1px solid #f5a3b5;border-radius:999px;background:#fff1f4;color:#b4002e;font-size:12px;font-weight:650}
+    .artist-chip code{padding:0;background:transparent;color:inherit;font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #gemForm .artist-chip select{width:auto;height:24px;margin:0;padding:0 4px;border-radius:7px;border-color:#f5a3b5;font-size:11px;color:#b4002e;background:#fff}
+    .artist-chip button{width:19px;height:19px;min-height:0;padding:0;border-radius:50%;background:#ffd6e0;color:#b4002e;font-size:13px;line-height:1;cursor:pointer;box-shadow:none}
+    .artist-chip button:hover{background:#e0002d;color:#fff}
+    @media(max-width:720px){.artist-list{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
     #installBanner {padding:14px var(--edge);background:var(--blue-soft-grad);color:#1e40af;border-bottom:1px solid #bfdbfe}
     #installBanner .line {justify-content:space-between;font-size:14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
     #installPercent {display:block;width:100%;height:9px;margin:9px 0 0;accent-color:var(--primary)}
@@ -1433,7 +1463,20 @@
         <section>
           <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
           <label for="gemPrompt">正向提示词</label>
-          <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
+          <div class="artist-wrap">
+            <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风；输入 @ 可搜索艺术家画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
+            <div id="gemArtistMenu" class="artist-menu" role="listbox" aria-label="艺术家候选" hidden></div>
+          </div>
+          <div class="artist-tools">
+            <button type="button" class="btn btn-soft btn-sm" id="gemArtistBtn" aria-expanded="false" aria-controls="gemArtistPanel">@ 艺术家画风</button>
+            <span class="artist-note" id="gemArtistNote">在提示词里输入 @ 也能搜索；画师标签必须带 @ 才生效</span>
+          </div>
+          <div id="gemArtistPanel" class="artist-panel" hidden>
+            <input type="search" id="gemArtistSearch" placeholder="搜索艺术家英文名或标签，例如 ebifurya、wlop" maxlength="40" autocomplete="off" aria-label="搜索艺术家">
+            <div id="gemArtistList" class="artist-list" role="listbox" aria-label="艺术家列表"></div>
+            <p class="artist-foot">点选即插入提示词；建议 1–2 位，权重 0.7–1.2 效果较稳。也可在提示词里直接写 <code>@艺术家名</code>。</p>
+          </div>
+          <div id="gemArtistChips" class="artist-chips" aria-label="已选艺术家" hidden></div>
           <label class="chk-label" style="margin-top:10px"><input type="checkbox" id="gemAutoQuality" checked> 自动补齐完稿画质与上色词（避免出线稿 / 白底草图）</label>
           <div class="pair" style="margin-top:12px">
             <label>画幅与比例<select id="gemSize">

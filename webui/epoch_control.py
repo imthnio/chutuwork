@@ -58,7 +58,13 @@ def enable_epoch_stop(trainer, flag: Path):
         return False
 
     def stop_requested(completed):
-        return completed > 0 and flag.exists() and int(flag.read_text()) <= completed
+        if completed <= 0 or not flag.exists():
+            return False
+        # 标记文件可能尚在写入或为空，不能让它中断训练。
+        try:
+            return int(flag.read_text().strip()) <= completed
+        except (OSError, ValueError):
+            return False
 
     # Keep Musubi's optimizer, scheduler, sampling, state and checkpoint logic intact.
     guard = """
