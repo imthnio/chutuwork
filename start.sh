@@ -52,6 +52,7 @@ fi
 cd "$REPO_ROOT"
 # shellcheck disable=SC1091
 source "$REPO_ROOT/krea2_easy_scripts/autodl.sh"
+# shellcheck source=scripts/platform.sh
 source "$REPO_ROOT/krea2_easy_scripts/platform.sh"
 krea_instance_defaults "$(krea_platform)"
 export KREA2_FALLBACK=0

@@ -113,7 +113,7 @@ class GemTests(unittest.TestCase):
         for captions in ([], ["", ""], ["cat", "cat"]):
             self.assertEqual(gem_worker.training_conditions(dict(job, captions=captions), encode), [["cat"]])
         for bad in (["x", "y"], ["x" * 501]):
-            payload = dict(name="test", trigger="cat", images=["x"], captions=bad)
+            payload = {"name": "test", "trigger": "cat", "images": ["x"], "captions": bad}
             self.assertEqual(self.client.post("/api/gem/train", json=payload).status_code, 422)
 
     def test_upload_and_training(self):
@@ -205,6 +205,7 @@ class GemTests(unittest.TestCase):
             "webui.gem_backend.configured", return_value={"comfy": str(self.root)}
         ):
             url = "/api/gem/images/"
+            self.assertEqual(self.client.get("/api/gem/settings/" + name).status_code, 422)
             self.assertEqual(
                 self.client.get("/api/gem/status?all_images=true").json()["images"],
                 [name],

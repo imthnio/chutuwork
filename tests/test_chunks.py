@@ -35,6 +35,24 @@ class TransferTests(unittest.TestCase):
     def finish(self):
         return self.client.post(self.base + "/finish", json={})
 
+    def test_update_waits_for_upload(self):
+        self.assertEqual(self.client.get("/api/update-status").status_code, 204)
+        self.start()
+        self.assertEqual(self.client.get("/api/update-status").status_code, 409)
+        self.client.delete(self.base)
+        self.assertEqual(self.client.get("/api/update-status").status_code, 204)
+
+    def test_uppercase_lora_checked_and_listed(self):
+        self.spec.update(kind="h3_lora", name="Hero.SAFETENSORS")
+        self.start()
+        self.part(0, bytes(len(self.data)))
+        self.assertEqual(self.finish().status_code, 400)
+        self.client.delete(self.base)
+        self.start()
+        self.part(0, self.data)
+        self.assertEqual(self.finish().status_code, 200)
+        self.assertIn(self.spec["name"], self.client.get("/api/h3/status").json()["loras"])
+
     def test_ack_replay_and_commit(self):
         self.assertEqual(self.start().json()["received"], 0)
         self.assertEqual(self.part(0, self.data[:512]).json()["received"], 512)

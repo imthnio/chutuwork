@@ -11,9 +11,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 if __package__:
-    from . import gem_setup, gem_backend, h3_backend, h3_training, shared_models
+    from . import gem_backend, gem_setup, h3_backend, h3_training, shared_models
 else:
-    import gem_setup, gem_backend, h3_backend, h3_training, shared_models
+    import gem_backend
+    import gem_setup
+    import h3_backend
+    import h3_training
+    import shared_models
 
 KEY = secrets.token_bytes(32)
 NAMES = {"krea": "Krea 2", "gem": "Anima-Gem", "h3": "MINIMAX-H3"}
@@ -118,6 +122,7 @@ def plan(state, options):
             selected(comfy / "output/Anima-Gem", "Anima 成品图", gem_backend.VALID.fullmatch)
     elif model == "h3":
         add(config / "h3.enabled", "启用记录")
+        selected(config / "h3-refs", "临时参考视频", h3_backend.REF_VIDEO.fullmatch)
         tree(h3_training.source(root), "H3 训练脚本及缓存", True)
         add(store / "minimax-h3/taeh3.safetensors", "实时预览解码器", store)
         for name, _ in h3_backend.FILES.values():
@@ -153,8 +158,8 @@ def plan(state, options):
             raise HTTPException(409, "运行环境仍需使用或已移除，请重新预览")
         tree(runtime, "独立 Python 运行环境", True)
     digest.update(repr([str(p) for p in dirs]).encode())
-    return files, dirs, dict(groups=groups, notes=list(dict.fromkeys(notes)), runtime=can_remove,
-                             name=NAMES[model], token=digest.hexdigest())
+    return files, dirs, {"groups": groups, "notes": list(dict.fromkeys(notes)), "runtime": can_remove,
+                         "name": NAMES[model], "token": digest.hexdigest()}
 
 
 def install(app, state):
@@ -178,10 +183,10 @@ def install(app, state):
                     else:
                         ready = state.check_models()["ready"]
                     status = "已启用" if ready else ("有本地文件" if present else "未安装")
-                    rows.append(dict(model=model, name=name, status=status, present=present,
-                                     bytes=sum(g["bytes"] for g in groups.values())))
+                    rows.append({"model": model, "name": name, "status": status, "present": present,
+                                 "bytes": sum(g["bytes"] for g in groups.values())})
                 except HTTPException as exc:
-                    rows.append(dict(model=model, name=name, error=exc.detail))
+                    rows.append({"model": model, "name": name, "error": exc.detail})
         return rows
 
     @app.post("/api/uninstall/preview")

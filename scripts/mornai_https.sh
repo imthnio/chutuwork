@@ -83,10 +83,12 @@ fi
 grep -Fq "command=$src" "$cfg"
 grep -q -- '--listen 0.0.0.0 --port 8001' "$src"
 [[ -s /root/ComfyUI/login/PASSWORD ]] || { echo "请先为原 ComfyUI 设置密码"; exit 1; }
-ss -Hltn | grep -Eq '127[.]0[.]0[.]1:6006[[:space:]]'
-if ss -Hltn | grep -Eq ':(8188|16443)[[:space:]]'; then echo "网关端口冲突"; exit 1; fi
-curl -fsS --noproxy '*' http://127.0.0.1:6006/api/gem/status >/dev/null
+listeners=$(ss -Hltn)
+grep -Eq '127[.]0[.]0[.]1:6006[[:space:]]' <<< "$listeners"
+if grep -Eq ':(8188|16443)[[:space:]]' <<< "$listeners"; then echo "网关端口冲突"; exit 1; fi
+curl -fsS --max-time 10 --noproxy '*' http://127.0.0.1:6006/api/gem/status >/dev/null
 work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 apt-get update -qq
 apt-get download nginx-core libnginx-mod-stream
@@ -138,7 +140,7 @@ supervisorctl reread
 supervisorctl update comfyui
 supervisorctl update krea-gateway
 sleep 3
-status=$(curl --noproxy '*' --cacert server.pem --connect-to "$host:$port:127.0.0.1:8001" -sS -o /dev/null -w '%{http_code}' "https://$host:$port/")
+status=$(curl --max-time 10 --noproxy '*' --cacert server.pem --connect-to "$host:$port:127.0.0.1:8001" -sS -o /dev/null -w '%{http_code}' "https://$host:$port/")
 [[ "$status" == 401 ]]
 trap - ERR
 echo "工作台 https://$host:$port/#anima  账号 studio"

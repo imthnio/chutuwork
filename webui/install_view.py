@@ -26,7 +26,7 @@ h1{font-size:24px;margin-top:0}p{font-size:14px;color:#68687c}
 <script>
 async function poll(){
  try{
-  const res=await fetch('/api/install-progress',{cache:'no-store'});
+  const res=await fetch('/api/install-progress',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(res.status===404){location.reload();return}
   if(!res.ok)throw Error();
   const s=await res.json();
@@ -35,8 +35,9 @@ async function poll(){
   if(s.percent!=null)bar.value=s.percent;else bar.removeAttribute('value');
   document.getElementById('stats').textContent=s.detail;
  }catch(e){document.getElementById('stats').textContent='正在等待服务启动…'}
+  setTimeout(poll,2000);
 }
-poll();setInterval(poll,2000);
+poll();
 </script>""".encode()
 
 

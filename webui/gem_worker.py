@@ -1,12 +1,14 @@
 """Run in the selected ComfyUI interpreter, never inside the web server."""
 
 import json
+import logging
 import math
 import os
 import secrets
 import sys
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
 
 
@@ -194,9 +196,13 @@ def render(job):
                     if p.is_file() and p.suffix.lower() in {".pth", ".safetensors", ".pt", ".ckpt"}
                 ) if upscale_dir.is_dir() else []
                 if models:
-                    from comfy_extras.nodes_upscale_model import ImageUpscaleWithModel, UpscaleModelLoader
+                    from comfy_extras.nodes_upscale_model import (
+                        ImageUpscaleWithModel,
+                        UpscaleModelLoader,
+                    )
                     (up_model,) = UpscaleModelLoader().load_model(models[0].name)
             except Exception:
+                logger.exception("加载放大模型失败，改用图像缩放")
                 up_model = None
 
         base_seed, _, steps, cfg, sampler, schedule, denoise = val(7)
@@ -219,6 +225,8 @@ def render(job):
                         (upscaled,) = ImageUpscaleWithModel().upscale(up_model, image)
                         (upscaled,) = nodes.ImageScale().upscale(upscaled, "lanczos", target_w, target_h, "disabled")
                     except Exception:
+                        logger.exception("模型放大失败，改用图像缩放")
+                        up_model = None
                         upscaled = None
                 if upscaled is None:
                     import numpy as np

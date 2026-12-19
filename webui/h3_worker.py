@@ -2,12 +2,17 @@
 
 import gc
 import json
+import logging
 import os
 import sys
 from pathlib import Path
 
-from h3_cadence import export
+if __package__:
+    from .h3_cadence import export
+else:
+    from h3_cadence import export
 
+logger = logging.getLogger(__name__)
 
 def report(percent, message):
     print(f"H3:{percent}:{message}", flush=True)
@@ -16,9 +21,9 @@ def report(percent, message):
 def previewer(job):
     """Decode sparse time positions of the current denoised prediction."""
     import torch
-    from PIL import Image
     from comfy.latent_formats import MiniMaxH3Video
     from comfy.taesd.taehv import TAEHV
+    from PIL import Image
     from safetensors.torch import load_file
 
     tiny = None
@@ -27,8 +32,8 @@ def previewer(job):
             tiny = TAEHV(24, parallel=True)
             tiny.load_state_dict(load_file(job["decoder"]))
             tiny = tiny.eval().half().cuda()
-        except Exception as exc:
-            print("H3 preview fallback:", exc)
+        except Exception:
+            logger.exception("H3 轻量预览不可用，改用低清预览")
             tiny = None
 
     def write(x0, index):
@@ -61,25 +66,77 @@ def previewer(job):
     return write
 
 
+def reference_frames(path, limit, width, height):
+    """Sample by presentation time so low frame rates keep their original speed."""
+    import av
+    import numpy as np
+
+    target_area = max(352 * 352, min(width * height, 640 * 352))
+    kind = "matroska" if Path(path).suffix.lower() == ".webm" else "mov"
+    with av.open(path, format=kind, options={"protocol_whitelist": "file"}) as container:
+        if not container.streams.video:
+            raise ValueError("Missing video stream")
+        stream = container.streams.video[0]
+        fps = float(stream.average_rate or 24)
+        if not 0 < fps <= 1000:
+            raise ValueError("Invalid video rate")
+        frames = []
+        first_time = None
+        for index, frame in enumerate(container.decode(video=0)):
+            if not index:
+                first_time = frame.time
+                scale = min(1.0, (target_area / (frame.width * frame.height)) ** 0.5)
+                rw = max(32, round(frame.width * scale / 32) * 32)
+                rh = max(32, round(frame.height * scale / 32) * 32)
+                if rw * rh > 2 * target_area:
+                    raise ValueError("Unsupported aspect ratio")
+            elapsed = index / fps if first_time is None or frame.time is None else frame.time - first_time
+            slot = round(elapsed * 24)
+            if slot < len(frames):
+                continue
+            if frames:
+                frames.extend([frames[-1]] * (min(limit, slot) - len(frames)))
+            if len(frames) >= limit:
+                break
+            frames.append(frame.reformat(width=rw, height=rh, format="rgb24").to_ndarray())
+            if len(frames) == limit:
+                break
+        if frames:
+            duration = (elapsed + 1 / fps) * 24
+            count = max(0, min(limit, round(duration)))
+            frames.extend([frames[-1]] * max(0, count - len(frames)))
+            del frames[count:]
+        if len(frames) < 5:
+            raise ValueError("Reference video too short")
+        result = np.stack(frames).astype(np.float32)
+        result /= 255.0
+        return result
+
+
 def render(job):
     os.chdir(job["comfy"])
     sys.path.insert(0, os.getcwd())
     import comfy.options
     comfy.options.enable_args_parsing()
     import nodes
+
+    # isort: split
     import av
     import comfy.model_management as mm
     import comfy.sd
     import comfy.utils
     import numpy as np
     import torch
-    from PIL import Image, ImageOps
-    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
-    from comfy_extras.nodes_custom_sampler import (
-        BasicScheduler, BasicGuider, RandomNoise, KSamplerSelect,
-    )
     from comfy_extras.nodes_audio import VAEDecodeAudio
+    from comfy_extras.nodes_custom_sampler import (
+        BasicGuider,
+        BasicScheduler,
+        KSamplerSelect,
+        RandomNoise,
+    )
+    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
     from comfy_extras.nodes_video import CreateVideo
+    from PIL import Image, ImageOps
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA unavailable")
@@ -103,8 +160,8 @@ def render(job):
         if preview is not None:
             try:
                 preview(x0, value)
-            except Exception as exc:
-                print("Preview disabled:", exc)
+            except Exception:
+                logger.exception("H3 预览异常，本次继续生成原片")
                 preview = None
 
     with torch.inference_mode():
@@ -119,32 +176,13 @@ def render(job):
         ref_videos = {}
         if job.get("ref_video"):
             report(5, "抽取参考视频 24 fps 帧")
-            max_frames = min(job["frames"], 124)
-            target_area = max(352 * 352, min(w * h, 640 * 352))
-            sampled = []
-            with av.open(job["ref_video"]) as container:
-                stream = container.streams.video[0]
-                src_fps = float(stream.average_rate or 24)
-                step_ratio = max(src_fps / 24.0, 1e-3)
-                next_pos = 0.0
-                for idx, frame in enumerate(container.decode(video=0)):
-                    if idx + 1e-6 < next_pos:
-                        continue
-                    next_pos += step_ratio
-                    im = frame.to_image().convert("RGB")
-                    scale = min(1.0, (target_area / float(im.width * im.height)) ** 0.5)
-                    rw = max(32, round(im.width * scale / 32) * 32)
-                    rh = max(32, round(im.height * scale / 32) * 32)
-                    if (rw, rh) != im.size:
-                        im = im.resize((rw, rh), Image.Resampling.LANCZOS)
-                    sampled.append(np.array(im, dtype=np.float32) / 255.0)
-                    if len(sampled) >= max_frames:
-                        break
-            if len(sampled) < 5:
-                print("FAIL:参考视频有效帧太少（至少需要 5 帧）")
-                raise ValueError("Reference video too short")
-            # Resize all frames to first frame size in case container changed dimensions mid-stream.
-            ref_videos["ref_video_0"] = torch.from_numpy(np.stack(sampled, axis=0))
+            try:
+                frames = reference_frames(job["ref_video"], min(job["frames"], 124), w, h)
+            except (OSError, ValueError, av.error.FFmpegError) as exc:
+                print("FAIL:无法读取参考视频，请选择至少 5 帧的有效 MP4、WebM 或 MOV 视频", flush=True)
+                raise ValueError("Invalid reference video") from exc
+            ref_videos["ref_video_0"] = torch.from_numpy(frames)
+            del frames
         report(6, "加载 Qwen3-VL，理解人设与分镜" if (refs or ref_videos) else "加载 Qwen3-VL，理解视频分镜")
         clip = comfy.sd.load_clip(ckpt_paths=[paths["clip"]], clip_type=comfy.sd.CLIPType.MINIMAX)
         pos, latent = MiniMaxH3ReferenceToVideo.execute(

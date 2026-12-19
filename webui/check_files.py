@@ -9,7 +9,7 @@ from pathlib import Path
 @lru_cache(maxsize=96)
 def _complete(path: Path, name: str, size: int, mtime_ns: int, inode: int) -> bool:
     # 缓存键包含文件版本。轮询时不反复解析分词器或读取大型权重。
-    if name.endswith(".safetensors"):
+    if name.lower().endswith(".safetensors"):
         with path.open("rb") as stream:
             length = int.from_bytes(stream.read(8), "little")
             if not 2 <= length <= min(size - 8, 32 * 1024 * 1024):
@@ -20,7 +20,7 @@ def _complete(path: Path, name: str, size: int, mtime_ns: int, inode: int) -> bo
         offsets = sorted(t["data_offsets"] for k, t in header.items() if k != "__metadata__")
         end = 0
         for start, stop in offsets:
-            if start != end or type(stop) is not int or stop < start:
+            if type(start) is not int or start != end or type(stop) is not int or stop < start:
                 return False
             end = stop
         return end > 0 and end + length + 8 == size

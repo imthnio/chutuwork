@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import uvicorn
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel, Field
@@ -39,7 +39,6 @@ from starlette.responses import StreamingResponse
 
 if TYPE_CHECKING or __package__:
     from .check_files import complete
-    from .shared_models import public_roots
     from .chunks import Manifest, Uploads, downloadable
     from .epoch_control import update_progress
     from .gallery import publish_image, read_prompt, remove_image, rename_image
@@ -53,10 +52,10 @@ if TYPE_CHECKING or __package__:
     from .privacy import clear_private, inventory
     from .prompts import PromptSettings
     from .resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
+    from .shared_models import public_roots
     from .transfers import ModelTransfer
 else:
     from check_files import complete
-    from shared_models import public_roots
     from chunks import Manifest, Uploads, downloadable
     from epoch_control import update_progress
     from gallery import publish_image, read_prompt, remove_image, rename_image
@@ -70,6 +69,7 @@ else:
     from privacy import clear_private, inventory
     from prompts import PromptSettings
     from resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
+    from shared_models import public_roots
     from transfers import ModelTransfer
 
 
@@ -142,7 +142,7 @@ def model_storage(path: Path, ready: bool, minimum: int) -> str:
             if path.is_symlink():
                 for root in public_roots():
                     if resolved.is_relative_to(root) and (
-                        re.search(r"public|shared?|commons?|公盘|共享", str(root), re.I) or
+                        re.search(r"public|shared?|commons?|公盘|共享", str(root), re.IGNORECASE) or
                         os.statvfs(resolved).f_flag & os.ST_RDONLY
                     ):
                         return "public"
@@ -886,6 +886,7 @@ class UploadLimit:
 
 def create_app(repo_root: Path) -> FastAPI:
     state = AppState(repo_root)
+    running_version = state.ui_version()
 
     def sweep_parts():
         with state.files_lock:
@@ -923,7 +924,9 @@ def create_app(repo_root: Path) -> FastAPI:
     if __package__:
         from . import gem_backend, h3_backend, uninstall
     else:
-        import gem_backend, h3_backend, uninstall
+        import gem_backend
+        import h3_backend
+        import uninstall
     gem_backend.install(app, state)
     h3_backend.install(app, state)
     uninstall.install(app, state)
@@ -980,6 +983,12 @@ def create_app(repo_root: Path) -> FastAPI:
             state.parts.items.clear()
             return result
 
+    @app.get("/api/update-status")
+    def update_status():
+        with state.files_lock, state.lock:
+            busy = state.busy() or state.uploads or state.parts.active() or state.download_status["state"] == "running"
+            return Response(status_code=409 if busy else 204, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/status")
     def get_status(project: str = "my_krea2_lora") -> JSONResponse:
         with state.lock:
@@ -1014,7 +1023,7 @@ def create_app(repo_root: Path) -> FastAPI:
         free = disks[0]["free"]
         hardware["disk_free_gb"] = round(free / 1024**3, 2) if free is not None else None
         return JSONResponse({
-            "ui_version": state.ui_version(),
+            "ui_version": running_version,
             "pro_port": state.pro_port(),
             "hardware": hardware,
             "resources": {
@@ -1224,6 +1233,8 @@ def create_app(repo_root: Path) -> FastAPI:
             if image and state.busy():
                 raise HTTPException(409, "请等待训练或生成结束后再上传图片")
             if not image:
+                if spec.kind in {"gem_lora", "h3_lora"} and len(Path(spec.name).stem) > 180:
+                    raise HTTPException(400, "LoRA 文件名过长，请缩短后重试")
                 lora_dir = upload_directory(spec.kind)
                 lora_dir.mkdir(parents=True, exist_ok=True)
                 if safe_child_path(lora_dir, spec.name).exists():

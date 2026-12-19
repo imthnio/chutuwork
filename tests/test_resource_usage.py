@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -21,7 +22,7 @@ class ResourceTests(unittest.TestCase):
 
     @patch("webui.resource_usage.shutil.disk_usage")
     def test_disk_updates_with_static_install_report(self, usage):
-        with TestClient(create_app(self.root)) as client:
+        with closing(TestClient(create_app(self.root))) as client:
             (self.root / "config/krea2_hardware.json").write_text(
                 '{"gpu_name":"GPU","vram_mb":30000,"disk_free_gb":999}'
             )

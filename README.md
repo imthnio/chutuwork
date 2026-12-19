@@ -2,9 +2,11 @@
 
 在 Linux GPU 实例上安装 Next Trainer、Musubi 和中文训练台。上传图片，选日漫角色、通用人物、画风或物体预设，即可训练 LoRA、预览进度、下载成品和出图。
 
+**首次运行一键命令会安装工作台，同一实例再次运行同一条命令就会更新。** 日常开机只需启动工作台。更新前请等训练、生成和文件传输结束。
+
 ## 在 AutoDL.Art 打开出图工作台
 
-1. 新建带 **WebUI-6008** 按钮的应用实例，例如「ComfyUI 纯净版」。在该实例的 **JupyterLab → 终端** 运行一次下面的命令。
+1. 新建带 **WebUI-6008** 按钮的应用实例，例如「ComfyUI 纯净版」。在该实例的 **JupyterLab → 终端** 运行下面的命令。
 
    ```bash
    curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/chutuwork/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
@@ -36,6 +38,8 @@ Krea 2、Anima-Gem 和 MINIMAX-H3 的 LoRA 训练页都可勾选「用文件名�
 3. 描写场景、动作、运镜、对白与声音。有设定图时系统按顺序加入 `<Picture 1>` 等引用。日漫风格可取消。首次建议横屏预览、5 秒、20 步。时长可输入 4–15 秒的小数，按每秒 24 帧、总帧数 17k+5 取最近值。高分辨率、长片、多图会增加显存占用和耗时。
 4. 生成后在当前页预览，或在「文件管理」下载 MP4。视频保存在工作台运行目录的 `output_h3/`，LoRA 在 `output_h3_loras/`。参考图仅在任务期间暂存。参考生成可能改变细节，建议先做短片核对。
 
+也可上传一段动作参考视频，建议 2–5 秒，支持 MP4、WebM 和 MOV，单个不超过 80 MB。按 24 fps 取样，最多取开头 124 帧且不超过生成帧数。临时视频保存在 `config/h3-refs/`，合计限 512 MB。点击「移除」会删除对应的临时视频。下次上传会清理超过 24 小时的临时视频，卸载 H3 时也会列出并清理。
+
 采用 [MiniMax H3 Ref2VA](https://github.com/MiniMax-AI/MiniMax-H3) 与 [ComfyUI R2V 工作流](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_r2v.json) 的基础采样配置。优先从 `H3_MODEL_DIR`、`sd-models/minimax-h3/` 和 AutoDL 公盘 `/.autodl/Comfy-Org/MiniMax-H3/` 读取以下 [Comfy-Org 权重](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main)，合计约 50.2 GiB。不会自动下载这些权重。没有公盘时需自行准备文件，启动前设置模型根目录。
 
 ```text
@@ -51,7 +55,7 @@ vae/minimax_h3_audio_vae_fp32.safetensors
 
 ### H3 角色 LoRA 训练（实验性）
 
-进入「MINIMAX-H3 → LoRA 训练」。图 1 是固定参考图，另上传同角色的 2–30 张目标图，可逐张写动作、表情和背景。设定模型名和触发词，建议先用 384 分辨率、Rank 4 短训，确认显存和成品再调整。训练完成后从文件管理选择「用于视频」，在分镜中写触发词，按需附上角色图。此处采用 [Musubi 单帧 Ref2VA](https://github.com/kohya-ss/musubi-tuner/blob/main/docs/minimax_h3_1f.md) 学习人物外观，尚未接入视频动作训练。
+进入「MINIMAX-H3 → LoRA 训练」。默认的纯触发词模式上传同角色的 2–30 张目标图即可，可逐张写动作、表情和背景。选择参考图一致性模式时还需上传一张固定人设图。设定模型名和触发词，建议先用 384 分辨率、Rank 4 短训，确认显存和成品再调整。训练完成后从文件管理选择「用于视频」，在分镜中写触发词，按需附上角色图。此处采用 [Musubi 单帧 Ref2VA](https://github.com/kohya-ss/musubi-tuner/blob/main/docs/minimax_h3_1f.md) 学习人物外观，尚未接入视频动作训练。
 
 首次训练按需获取独立版本的 Musubi 脚本，共用 Krea 的 Python 环境。分词器与配置来自公盘的 `MiniMax/MiniMax-H3/{processor,text_encoder}`，其他位置可设置 `H3_CONFIG_DIR` 指向包含这两个目录的根目录。训练临时目录随任务结束清理，Rank 4 成品约 36 MiB。模型与训练素材不会提交到 Git。
 
@@ -69,7 +73,7 @@ vae/minimax_h3_audio_vae_fp32.safetensors
 
 ## 安装与更新
 
-在实例的终端执行。使用有权限管理实例的账号，先确认代码来源可信。已按上方步骤安装的 AutoDL.Art 实例无需重复执行。
+在实例的终端执行。使用有权限管理实例的账号，先确认代码来源可信。已安装的实例需要更新时也使用这条命令。
 
 ```bash
 curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/chutuwork/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
@@ -87,7 +91,9 @@ bash install.sh --no-self-update --start
 curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.githubusercontent.com/imthnio/chutuwork/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start
 ```
 
-已安装的实例在仓库内执行 `bash ~/krea2xunlian/install.sh --start` 即可更新。已有环境通过检查时只同步程序文件，旧版音频包与 PyTorch 不匹配时单独修正。存在本地修改、分支不同或无法快进合并时不会强制覆盖。更新后以「运行环境 → 模型检查与下载」中的提交号为准。
+已安装的实例也可以执行 `bash ~/krea2xunlian/install.sh --start`。安装器优先从 GitHub 拉取 main，直连失败时尝试镜像。环境检查通过后进入「快速更新模式」，同步网页、后端和启动脚本，保留模型、训练图片、LoRA、成品和个人配置。旧版音频包与 PyTorch 不匹配时会单独修正。环境不完整时会尝试修复依赖。
+
+若无法拉取、代码仓库有本地修改、分支不同或无法快进合并，脚本会停止更新。发现后台任务时请等任务结束后再次运行。更新成功后刷新网页，在「运行环境 → 模型检查与下载」核对当前运行版本和终端显示的提交号。只想启动已安装的版本，可运行 `bash ~/start_lora_next.sh`。
 
 | 可选参数 | 作用 |
 | --- | --- |
@@ -217,7 +223,7 @@ ssh -N -L 16006:127.0.0.1:16006 -L 16007:127.0.0.1:16007 -p SSH端口 用户名@
 
 ### 退租前清理
 
-先下载要保留的文件，结束任务，再到「文件管理 → 退租前清理」查看清单，输入「清除隐私」并确认。清理涵盖全部训练项目、上传模型、生成图片、训练历史和保存的方案，也包括共用 `output` 目录里的权重、续训状态和图片。保留底模、分词器和运行环境。此操作不提供撤销，不处理其他应用目录、平台快照或本机备份，也不保证磁盘数据无法恢复。
+先下载要保留的文件，结束任务，再到「文件管理 → 退租前清理」查看清单，输入「清除隐私」并确认。此处清理 Krea 2 的全部训练项目、上传模型、生成图片、训练历史和保存的方案，也包括共用 `output` 目录里的权重、续训状态和图片。Anima-Gem 和 H3 的个人文件请在模型管理中分别核对卸载清单。外部 ComfyUI 目录中的图片需单独处理。Krea 2 的退租清理保留底模、分词器和运行环境。此操作不提供撤销，不处理其他应用目录、平台快照或本机备份，也不保证磁盘数据无法恢复。
 
 ## 日漫角色和画风怎么选
 
@@ -238,6 +244,7 @@ source .venv/bin/activate
 python -m pip install -r tests/requirements.txt
 python -m unittest discover -s tests
 bash tests/test_scripts.sh
+bash tests/test_update.sh
 ```
 
 `install.sh` 负责安装和更新，`start.sh` 负责启动。`webui/` 包含网页、接口和 Musubi 适配代码。`scripts/` 提供网络探测与模型下载。原始镜像的历史资料见 [部署手册](Musubi_Krea2_部署手册.md)。

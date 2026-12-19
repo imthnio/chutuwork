@@ -117,38 +117,45 @@ def install(app, state):
 
     @app.get("/api/gem/settings/{name}")
     def settings(name: str):
-        with Image.open(checked(output(), VALID, name)) as im:
-            meta = json.loads(im.info.get("gem", "{}"))
-            if "settings" in meta:
-                s = meta["settings"]
-                return {
-                    "Prompt": s["prompt"],
-                    "Neg": s["negative"],
-                    "Size": s["size"],
-                    "Seed": s["seed"],
-                    "Steps": s["steps"],
-                    "Cfg": s["cfg"],
-                    "Lora": meta["lora"],
-                    "Weight": meta["weight"],
-                    "Denoise": meta["denoise"],
-                    "Upscale": str(s.get("upscale", 1)),
-                    "hadReference": meta["reference"],
-                }
-            w = {
-                n["id"]: n["widgets_values"]
-                for n in json.loads(im.info["workflow"])["nodes"]
-            }
+        path = checked(output(), VALID, name)
+        try:
+            with Image.open(path) as im:
+                return read_settings(im)
+        except (OSError, KeyError, TypeError, IndexError, ValueError, RecursionError, Image.DecompressionBombError):
+            raise HTTPException(422, "图片未保存完整的生成参数，无法复用")
+
+    def read_settings(im):
+        meta = json.loads(im.info.get("gem", "{}"))
+        if "settings" in meta:
+            s = meta["settings"]
             return {
-                "Prompt": w[4][0],
-                "Neg": w[5][0],
-                "Size": f"{w[6][0]}x{w[6][1]}",
-                "Seed": w[7][0],
-                "Steps": w[7][2],
-                "Cfg": w[7][3],
-                "Lora": "",
-                "Weight": 0.8,
-                "Denoise": 0.5,
+                "Prompt": s["prompt"],
+                "Neg": s["negative"],
+                "Size": s["size"],
+                "Seed": s["seed"],
+                "Steps": s["steps"],
+                "Cfg": s["cfg"],
+                "Lora": meta["lora"],
+                "Weight": meta["weight"],
+                "Denoise": meta["denoise"],
+                "Upscale": str(s.get("upscale", 1)),
+                "hadReference": meta["reference"],
             }
+        w = {
+            n["id"]: n["widgets_values"]
+            for n in json.loads(im.info["workflow"])["nodes"]
+        }
+        return {
+            "Prompt": w[4][0],
+            "Neg": w[5][0],
+            "Size": f"{w[6][0]}x{w[6][1]}",
+            "Seed": w[7][0],
+            "Steps": w[7][2],
+            "Cfg": w[7][3],
+            "Lora": "",
+            "Weight": 0.8,
+            "Denoise": 0.5,
+        }
 
     def files(folder, pattern):
         entries = []
@@ -194,7 +201,7 @@ def install(app, state):
     def status(all_images: bool = False):
         with state.lock:
             data = dict(state.gem_status)
-            data["busy"] = state.busy()
+            data["busy"] = state.busy() or state.download_status["state"] == "running"
         data["ready"] = bool(configured(root))
         items = files(output(), VALID)
         data["images"] = items if all_images else items[:1]

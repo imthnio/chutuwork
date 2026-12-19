@@ -52,6 +52,21 @@ class AutoDLTests(unittest.TestCase):
             select_ports(Path("/trainer"), self.ports, False)
         ui.terminate.assert_not_called()
 
+    @patch("webui.services.HTTPConnection")
+    @patch("webui.services.psutil.Process")
+    @patch("webui.services.psutil.net_connections")
+    def test_upload_blocks_restart_without_child(self, connections, process, http):
+        connections.return_value = [listener(6008, 5)]
+        ui = process.return_value
+        ui.cmdline.return_value = ["python", "/trainer/krea2_easy_ui/app.py", "--port", "6008"]
+        ui.cwd.return_value = "/trainer"
+        ui.children.return_value = []
+        http.return_value.getresponse.return_value.__enter__.return_value.status = 409
+        with self.assertRaisesRegex(SystemExit, "上传"):
+            select_ports(Path("/trainer"), self.ports, False)
+        ui.terminate.assert_not_called()
+        http.return_value.close.assert_called_once()
+
     def test_real_webui_on_two_ports(self):
         with ExitStack() as stack:
             ports = [stack.enter_context(socket.create_server(("127.0.0.1", 0))).getsockname()[1] for _ in range(2)]

@@ -3,6 +3,7 @@
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -74,7 +75,7 @@ class TransferTests(unittest.TestCase):
             'for i in {1..100}; do test -f "$KREA2_MODELS_DIR/end" && exit 0; sleep 0.05; done\n'
             "exit 1\n"
         )
-        with TestClient(create_app(self.root)) as client:
+        with closing(TestClient(create_app(self.root))) as client:
             response = client.post("/api/download_models", json={})
             self.assertEqual(response.status_code, 200)
             for _ in range(100):

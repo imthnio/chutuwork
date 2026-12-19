@@ -1206,6 +1206,7 @@
           <p id="gpuHelp"></p>
           <details id="modelDetails">
             <summary>模型检查与下载</summary>
+            <p>当前运行版本 <code id="uiVersion">读取中…</code></p>
             <p id="modelSummary" role="status">正在核对本机文件和公盘链接…</p>
             <div id="modelList"></div>
             <div class="turbo-info">
@@ -1486,7 +1487,7 @@
       <div class="column">
         <section id="h3RefVideoCard">
           <div class="card-title"><h2><svg><use href="#play"/></svg>参考视频 <span class="badge">选填 · 动作迁移</span></h2><button type="button" class="plain" id="h3RefVideoRemove" hidden>移除</button></div>
-          <p>上传 2–5 秒 MP4 / WebM / MOV 动作参考视频，自动抽为 24 fps 帧并保持动作与镜头，将主角替换为你的角色。</p>
+          <p>建议上传 2–5 秒、80 MB 以内的 MP4、WebM 或 MOV。按 24 fps 参考动作与镜头。移除会删除实例上的临时视频。</p>
           <input type="file" id="h3RefVideoInput" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime">
           <video id="h3RefVideoPreview" controls playsinline muted style="width:100%;max-height:220px;border-radius:10px;background:#081530;margin-top:10px" hidden></video>
           <p id="h3RefVideoMsg" class="upload-hint" role="status"></p>
@@ -1557,9 +1558,9 @@
         </div>
         <form id="h3TrainForm" hidden>
           <div class="card-title"><h2><svg><use href="#layers"/></svg>训练角色 LoRA</h2><span class="badge">Ref2VA · 实验性</span></div>
-          <p>使用图 1 作为固定人设。另加同一角色不同表情、角度和姿势的目标图，学习角色外观。此模式只接收图片。</p>
+          <p>纯触发词模式只使用训练目标图。参考图一致性模式还需一张固定人设图。两种模式都只接收图片。</p>
           <div class="pair">
-            <label>模型名称<input id="h3Name" required maxlength="48" pattern="[A-Za-z0-9_\\-]+" placeholder="例如 snow01"></label>
+            <label>模型名称<input id="h3Name" required maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="例如 snow01"></label>
             <label>触发词<input id="h3Trigger" required maxlength="150" placeholder="生成视频时也写入此词"></label>
           </div>
           <div class="pair">
@@ -1567,7 +1568,7 @@
             <label>分辨率<select id="h3Resolution"><option>384</option><option>512</option><option>640</option></select></label>
           </div>
           <label>训练模式<select id="h3Task">
-            <option value="t2va" selected>纯触发词模式（推荐 · 不传人设图也能锁脸）</option>
+            <option value="t2va" selected>纯触发词模式（无需人设图）</option>
             <option value="ref2va">参考图一致性模式（配合人设图使用）</option>
           </select></label>
           <details><summary>高级设置</summary>
@@ -1683,7 +1684,7 @@
 </dialog>
 <dialog id="privacyDialog">
   <h2>清除训练机隐私数据</h2>
-  <p>以下内容来自本训练台的全部项目，包括共用 output 目录下的模型和图片。删除后无法恢复，请先下载需要保留的文件。</p>
+  <p>以下内容来自 Krea 2 的全部项目，包括共用 output 目录下的模型和图片。Anima-Gem 和 H3 文件请在卸载时另行清理。删除后无法恢复，请先下载需要保留的文件。</p>
   <div id="privacyInfo"></div>
   <p>保留运行环境、底模和硬件配置。不涉及其他应用、云平台快照或你的本机文件。普通删除不保证磁盘无法恢复。</p>
   <label for="privacyAnswer" style="margin-top:14px">输入「清除隐私」确认</label><input id="privacyAnswer" autocomplete="off">
@@ -1743,7 +1744,7 @@
   let lastStatusData = null;
 
   async function request(url, options = {}) {
-    const upload = url.includes("/upload_") || url === "/api/generate" || url.startsWith("/api/h3/");
+    const upload = url.includes("/upload_") || url === "/api/generate" || (options.method === "POST" && url.startsWith("/api/h3/"));
     const resp = await fetch(url, { ...options, signal: AbortSignal.timeout(upload ? 1800000 : 30000) });
     if (!resp.ok) {
       const {detail} = await resp.json().catch(() => ({}));
@@ -3248,6 +3249,7 @@
   }
 
   function renderModels(data) {
+    setText("uiVersion",data.ui_version || "未知");
     const m = data.models || {}, hw = data.hardware || {};
     const dl = data.download || {};
     const missing = !m.ready;

@@ -123,6 +123,7 @@
     if (!file) return;
     if (file.size > 80 * 1024**2) return showToast("参考视频不能超过 80 MB");
     uploadingRefVideo = true;
+    el("RefVideoInput").disabled = el("RefVideoRemove").disabled = true;
     el("RefVideoMsg").textContent = `正在上传参考视频 ${file.name}…`;
     try {
       const resp = await request(`${api}upload_ref_video?filename=${encodeURIComponent(file.name)}`, {
@@ -131,7 +132,9 @@
         body: file,
       });
       const data = await resp.json();
+      const oldId = refVideoId;
       refVideoId = data.id;
+      if (oldId) request(api+"ref_video/"+oldId,{method:"DELETE"}).catch(()=>showToast("旧参考视频将在过期后清理"));
       if (refVideoUrl) URL.revokeObjectURL(refVideoUrl);
       refVideoUrl = URL.createObjectURL(file);
       el("RefVideoPreview").src = refVideoUrl;
@@ -141,14 +144,26 @@
       el("RefVideoMsg").textContent = "上传失败：" + err.message;
     } finally {
       uploadingRefVideo = false;
+      el("RefVideoInput").disabled = el("RefVideoRemove").disabled = false;
     }
   };
-  el("RefVideoRemove").onclick = () => {
+  function clearVideo() {
     refVideoId = "";
     if (refVideoUrl) { URL.revokeObjectURL(refVideoUrl); refVideoUrl = ""; }
     el("RefVideoPreview").removeAttribute("src");
     el("RefVideoPreview").hidden = el("RefVideoRemove").hidden = true;
     el("RefVideoMsg").textContent = "";
+  };
+  el("RefVideoRemove").onclick = async () => {
+    if (uploadingRefVideo || !refVideoId) return;
+    uploadingRefVideo = true;
+    el("RefVideoInput").disabled = el("RefVideoRemove").disabled = true;
+    try {
+      const response = await fetch(api+"ref_video/"+refVideoId,{method:"DELETE",signal:AbortSignal.timeout(15000)});
+      if (!response.ok && response.status!==404) throw Error("暂时无法移除参考视频，请等任务结束后重试");
+      clearVideo();
+    } catch (e) { showToast(e.message); }
+    finally { uploadingRefVideo = el("RefVideoInput").disabled = el("RefVideoRemove").disabled = false; }
   };
   const targets=[];
   const generationHelp = el("RefHelp").textContent;
@@ -158,11 +173,13 @@
     el("TrainForm").hidden=el("Targets").hidden=!train;
     el("Adapter").hidden=train;
     el("RefVideoCard").hidden=train;
+    el("RefCard").hidden=train && el("Task").value==="t2va";
     el("TrainTab").setAttribute("aria-pressed",String(train));
     el("GenerateTab").setAttribute("aria-pressed",String(!train));
     el("RefRequirement").textContent=train?"必填":"选填";
     el("RefHelp").textContent=train?"训练仅用图 1 作固定参考，建议选清晰正面图。侧面、背面请放到下方训练目标图。":generationHelp;
   }
+  el("Task").onchange=()=>mode(true);
   el("TrainTab").onclick=()=>mode(true);
   el("GenerateTab").onclick=()=>mode(false);
   function paintTargets() {
@@ -189,11 +206,14 @@
   };
   el("TrainForm").onsubmit=e=>{
     e.preventDefault();
-    if (!refs.length || targets.length<2) return showToast("需要一张人设图和至少两张目标图");
-    if (el("TrainInput").disabled) return showToast("请等待图片读取完成");
-    const images=[refs[0],...targets.map(t=>t.src)].map(s=>s.split(",")[1]);
+    const targetsOnly=el("Task").value==="t2va";
+    if (!targetsOnly && !refs.length) return showToast("参考图一致性模式需要一张人设图");
+    if (targets.length<2) return showToast("请添加至少两张训练目标图");
+    if (pendingRefs || el("TrainInput").disabled) return showToast("请等待图片读取完成");
+    const images=targets.map(t=>t.src.split(",")[1]);
+    if (!targetsOnly) images.unshift(refs[0].split(",")[1]);
     if (images.reduce((n,x)=>n+x.length,0)>31*1024**2) return showToast("图片总量太大，请减少目标图");
-    submit("train",{images,captions:targets.map(t=>t.caption),name:el("Name").value,
+    submit("train",{images,targets_only:targetsOnly,captions:targets.map(t=>t.caption),name:el("Name").value,
       trigger:el("Trigger").value.trim(),rank:Number(el("Rank").value),resolution:Number(el("Resolution").value),
       steps:Number(el("TrainSteps").value),lr:Number(el("LR").value),task:el("Task").value});
   };
@@ -287,7 +307,9 @@
   }
   window.refreshH3Files=poll;
 
+  let polling = false;
   async function poll() {
+    polling = true;
     const current = ++version;
     try {
       const data = await get(api+"status");
@@ -337,7 +359,12 @@
       if (data.seed != null) el("State").textContent += " · 种子 "+data.seed;
       byId("tabBtnH3").title = active ? data.message : "文字或人物参考图生成视频";
       if (!byId("paneFiles").hidden && !byId("filesManage").hidden) await manager();
-    } catch(e) { el("State").textContent=e.message; el("Start").disabled=true; }
+    } catch(e) {
+      if (version === current) {
+        el("State").textContent=e.message;
+        el("TrainStart").disabled=el("Start").disabled=true;
+      }
+    } finally { if (version === current) polling=false; }
   }
   window.refreshH3=poll;
   async function submit(action, payload={}) {
@@ -429,6 +456,7 @@
     try {
       const d=await postJSON("/api/uninstall/confirm",{...options(),token,confirm:answer.value});
       dialog.close();
+      if (model==="h3") clearVideo();
       showToast(d.name+" 已卸载，移除 "+d.removed+" 项");
       await poll();
       window.refreshGemFiles?.();
@@ -436,5 +464,5 @@
     } catch(e) { showToast(e.message); await preview(); }
   };
   poll();
-  setInterval(()=>{if (!document.hidden && (active||!byId("paneH3").hidden||!byId("paneFiles").hidden)) poll();},2500);
+  setInterval(()=>{if (!polling && !document.hidden && (active||!byId("paneH3").hidden||!byId("paneFiles").hidden)) poll();},2500);
 })();

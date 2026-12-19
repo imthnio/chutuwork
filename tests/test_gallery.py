@@ -4,6 +4,7 @@ import io
 import tempfile
 import unittest
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
@@ -33,7 +34,7 @@ class GalleryTests(unittest.TestCase):
         res = self.client.post("/api/gen_images/rename", json={"old_name": self.src.name, "new_name": renamed})
         self.assertEqual(res.status_code, 200)
         self.assertFalse(record_path(self.target).exists())
-        with TestClient(create_app(self.root)) as restarted:
+        with closing(TestClient(create_app(self.root))) as restarted:
             url = "/api/gen_images/" + quote(renamed)
             result = restarted.get(url + "/prompt")
             self.assertEqual(result.headers["cache-control"], "no-store")

@@ -3,6 +3,7 @@ import io
 import json
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,7 +23,7 @@ class H3Tests(unittest.TestCase):
         self.addCleanup(self.client.close)
         buf = io.BytesIO()
         Image.new("RGB", (64, 64), "blue").save(buf, "PNG")
-        self.job = dict(prompt="转身", images=[base64.b64encode(buf.getvalue()).decode()])
+        self.job = {"prompt": "转身", "images": [base64.b64encode(buf.getvalue()).decode()]}
 
     def file(self, name):
         path = self.root / name
@@ -54,6 +55,29 @@ class H3Tests(unittest.TestCase):
         self.assertNotIn('id="removeModelBtn"', html)
         self.assertEqual(self.client.get("/h3.js").status_code, 200)
 
+    def test_reference_video_lifecycle(self):
+        url = "/api/h3/upload_ref_video?filename=test.mp4"
+        folder = self.root / "config/h3-refs"
+        data = b"\x00\x00\x00\x18ftypisom" + bytes(1024)
+        self.assertEqual(self.client.post(url, content=bytes(1024)).status_code, 422)
+        self.assertEqual(list(folder.iterdir()), [])
+        key = self.client.post(url, content=data).json()["id"]
+        self.assertEqual((folder / key).read_bytes(), data)
+        with patch.object(h3, "REF_QUOTA", len(data)):
+            self.assertEqual(self.client.post(url, content=data).status_code, 413)
+        self.assertEqual(self.client.get("/api/update-status").status_code, 204)
+        self.assertEqual(self.client.delete("/api/h3/ref_video/" + key).status_code, 200)
+        self.assertFalse((folder / key).exists())
+        key = self.client.post(url, content=data).json()["id"]
+        other = self.file("config/h3-refs/ref-unrelated.mp4")
+        self.remove(self.preview("h3"))
+        self.assertFalse((folder / key).exists())
+        self.assertTrue(other.is_file())
+
+    def test_reference_folder_cannot_be_a_link(self):
+        (self.root / "config/h3-refs").symlink_to(self.root)
+        self.assertEqual(self.client.post("/api/h3/upload_ref_video", content=bytes(1024)).status_code, 409)
+
     def test_references_and_duration(self):
         self.assertEqual(h3.frame_count(5), 124)
         self.assertEqual(h3.frame_count(8), 192)
@@ -71,7 +95,8 @@ class H3Tests(unittest.TestCase):
     @patch.object(AppState,"run_worker")
     def test_isolation(self, worker, *_):
         self.file("config/h3.enabled")
-        for change, code in [({"lora":"../x"},404), ({"images":["bad"]},422), ({"size":"10x10"},422), ({},200)]:
+        for change, code in [({"ref_video": "missing.mp4"}, 404), ({"lora": "../x"}, 404),
+                             ({"images": ["bad"]}, 422), ({"size": "10x10"}, 422), ({}, 200)]:
             response = self.client.post("/api/h3/start", json=dict(self.job, **change))
             self.assertEqual(response.status_code, code)
         worker.assert_called_once()
@@ -93,7 +118,7 @@ class H3Tests(unittest.TestCase):
 
         for extra in ({}, {"images": [], "lora": lora.name, "anime": False}):
             with self.subTest(extra=extra), patch.object(AppState, "launch", side_effect=capture):
-                with TestClient(create_app(self.root)) as client:
+                with closing(TestClient(create_app(self.root))) as client:
                     result = client.post("/api/h3/start", json=dict(prompt="  海边日落  ", **extra))
                     self.assertEqual(result.status_code, 200, result.text)
                 job = jobs[-1]
@@ -186,7 +211,7 @@ class H3Tests(unittest.TestCase):
     def test_training(self, worker, *_):
         self.file("config/h3.enabled")
         self.file("extensions/musubi_tuner/.venv/bin/python")
-        payload = dict(name="my_hero",trigger="sora",images=self.job["images"]*3)
+        payload = {"name": "my_hero", "trigger": "sora", "images": self.job["images"] * 3}
         for override in ({"name":"../out"}, {"rank":2}, {"images":[]}, {"captions":["x"]}):
             self.assertEqual(self.client.post("/api/h3/train",json=dict(payload,**override)).status_code,422)
         self.assertEqual(self.client.post("/api/h3/train",json=payload).status_code,200)
@@ -194,10 +219,47 @@ class H3Tests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/h3/status").json()["mode"],"train")
         self.assertEqual(self.client.post("/api/h3/start",json=self.job).status_code,409)
 
+    @patch("webui.h3_training.metadata", return_value="/models")
+    @patch("webui.h3_backend.engine", return_value=("comfy", "python"))
+    @patch("webui.h3_backend.models", return_value={k:k for k in h3.FILES})
+    @patch.object(AppState, "run_worker")
+    def test_trigger_only_accepts_two_targets_without_reference(self, worker, *_):
+        self.file("config/h3.enabled")
+        self.file("extensions/musubi_tuner/.venv/bin/python")
+        payload = {"name": "hero", "trigger": "abc", "targets_only": True, "images": self.job["images"] * 2,
+                   "captions": ["正面", "背面"]}
+        url = "/api/h3/train"
+        self.assertEqual(self.client.post(url, json=dict(payload, task="ref2va")).status_code, 422)
+        self.assertEqual(self.client.post(url, json=dict(payload, captions=["正面"])).status_code, 422)
+        self.assertEqual(self.client.post(url, json=payload).status_code, 200)
+        worker.assert_called_once()
+
     def test_shared_training_environment(self):
         self.file("extensions/musubi_tuner/.venv/pyvenv.cfg")
         self.file("config/h3.enabled")
         self.assertFalse(self.client.post("/api/uninstall/preview",json={"model":"krea"}).json()["runtime"])
+
+    def test_reference_frame_rate_conversion(self):
+        import av
+        import numpy as np
+
+        from webui.h3_worker import reference_frames
+
+        for fps in (12, 24, 30, 60):
+            path = self.root / f"{fps}.mp4"
+            with av.open(str(path), "w") as out:
+                stream = out.add_stream("mpeg4", rate=fps)
+                stream.width, stream.height = 96, 64
+                for index in range(fps * 2):
+                    pixels = np.full((64, 96, 3), index * 2, dtype=np.uint8)
+                    frame = av.VideoFrame.from_ndarray(pixels, format="rgb24")
+                    for packet in stream.encode(frame):
+                        out.mux(packet)
+                for packet in stream.encode():
+                    out.mux(packet)
+            frames = reference_frames(str(path), 124, 640, 352)
+            self.assertEqual(frames.shape, (48, 64, 96, 3))
+            self.assertGreater(frames[-1].mean(), frames[0].mean())
 
     def test_animation_timing(self):
         from webui.h3_cadence import position

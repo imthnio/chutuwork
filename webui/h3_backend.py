@@ -1,16 +1,17 @@
 """Local MiniMax H3 Ref2VA jobs, isolated from the web interpreter."""
 import base64
 import hashlib
-import urllib.request
 import io
 import json
+import logging
 import math
 import os
 import re
 import secrets
 import sys
 import tempfile
-import traceback
+import time
+import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Literal
@@ -24,15 +25,19 @@ from starlette.background import BackgroundTask
 if __package__:
     from . import gem_setup, h3_training
     from .chunks import downloadable
-    from .gem_backend import checked, LORA
+    from .gem_backend import LORA, checked
 else:
-    import gem_setup, h3_training
+    import gem_setup
+    import h3_training
     from chunks import downloadable
-    from gem_backend import checked, LORA
+    from gem_backend import LORA, checked
 
+logger = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
 VIDEO = re.compile(r"h3-[0-9a-f]{16}(?:-x[234])?\.mp4")
 REF_VIDEO = re.compile(r"ref-[0-9a-f]{16}\.(?:mp4|webm|mov)")
+REF_LIMIT = 80 * 1024**2
+REF_QUOTA = 512 * 1024**2
 FILES = {
     "dit": ("diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", 20970379616),
     "clip": ("text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", 27141342152),
@@ -49,7 +54,9 @@ class Selection(BaseModel):
 class Training(BaseModel):
     name: str = Field(..., regex=r"^[a-zA-Z0-9_-]{1,48}$")
     trigger: str = Field(..., min_length=1, max_length=150)
-    images: list[str] = Field(..., min_items=3, max_items=31)
+    images: list[str] = Field(..., min_items=2, max_items=31)
+    # 老版本客户端始终把人设图放在第一位。
+    targets_only: bool = False
     captions: list[str] = Field(default_factory=list, max_items=30)
     steps: int = Field(100, ge=1, le=2000)
     lr: float = Field(0.0001, ge=0.000001, le=0.001, allow_inf_nan=False)
@@ -188,9 +195,15 @@ def install(app, state):
             data = dict(state.h3_status, busy=state.busy() or state.download_status["state"] == "running")
         found = models(root)
         missing = [v[0] for k, v in FILES.items() if k not in found]
-        videos = sorted(((p.stat().st_mtime_ns, p.name) for p in output.glob("h3-*.mp4")
-                         if VIDEO.fullmatch(p.name) and not p.is_symlink() and p.is_file()), reverse=True)
-        names = sorted(p.name for p in loras.glob("*.safetensors") if LORA.fullmatch(p.name)
+        videos = []
+        for path in output.glob("h3-*.mp4"):
+            try:
+                if VIDEO.fullmatch(path.name) and not path.is_symlink() and path.is_file():
+                    videos.append((path.stat().st_mtime_ns, path.name))
+            except FileNotFoundError:
+                continue
+        videos.sort(reverse=True)
+        names = sorted(p.name for p in loras.glob("*") if LORA.fullmatch(p.name)
                        and p.is_file() and not p.is_symlink() and not p.name.startswith("."))
         return dict(data, missing=missing, disabled=not enabled.is_file(), engine=bool(engine(root)),
                     videos=[name for _, name in videos], loras=names)
@@ -261,8 +274,8 @@ def install(app, state):
             runtime = engine(root)
             if not runtime:
                 raise HTTPException(409, "请先启用 H3 运行环境")
-            current = state.h3_status = dict(state="running", mode="cadence",
-                                             message=f"正在导出一拍{hold}", progress=0)
+            current = state.h3_status = {"state": "running", "mode": "cadence",
+                                         "message": f"正在导出一拍{hold}", "progress": 0}
             state.h3_proc = None
 
         def convert():
@@ -282,7 +295,7 @@ def install(app, state):
                             temp.replace(dest)
                             current.update(state="done", progress=100, message="分拍版已保存")
             except Exception:
-                traceback.print_exc()
+                logger.exception("H3 后台任务失败")
                 with state.lock:
                     if current["state"] == "running":
                         current.update(state="error", message="分拍导出失败，请检查原片或磁盘空间")
@@ -326,35 +339,62 @@ def install(app, state):
             stream.close()
             raise
 
+    def reference_folder():
+        if ref_videos_dir.parent.is_symlink() or ref_videos_dir.is_symlink():
+            raise HTTPException(409, "参考视频目录不能是链接")
+        return ref_videos_dir
+
+    @app.delete("/api/h3/ref_video/{key}")
+    def remove_reference(key: str):
+        with state.files_lock, state.lock:
+            if state.busy():
+                raise HTTPException(409, "请等任务结束后再移除参考视频")
+            checked(reference_folder(), REF_VIDEO, key).unlink()
+        return {"ok": True}
+
     @app.post("/api/h3/upload_ref_video")
     async def upload_ref_video(request: Request, filename: str = "ref.mp4"):
-        ext = Path(filename or "ref.mp4").suffix.lower()
+        ext = Path(filename).suffix.lower()
         if ext not in {".mp4", ".webm", ".mov"}:
             raise HTTPException(422, "仅支持上传 MP4、WebM 或 MOV 参考视频")
-        ref_videos_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        import time
-        for old in ref_videos_dir.glob("ref-*"):
-            try:
-                if not old.is_symlink() and old.stat().st_mtime < time.time() - 86400:
+        with state.lock:
+            if state.busy() or state.uploads:
+                raise HTTPException(409, "已有任务或上传进行中，请稍后再试")
+            folder = reference_folder()
+            folder.mkdir(mode=0o700, exist_ok=True)
+            used = 0
+            cutoff = time.time() - 86400
+            for old in folder.glob("ref-*"):
+                if not REF_VIDEO.fullmatch(old.name) or old.is_symlink() or not old.is_file():
+                    continue
+                stat = old.stat()
+                if stat.st_mtime < cutoff:
                     old.unlink(missing_ok=True)
-            except OSError:
-                continue
+                else:
+                    used += stat.st_size
+            state.uploads += 1
         key = f"ref-{secrets.token_hex(8)}{ext}"
-        target = ref_videos_dir / key
         written = 0
         try:
-            with target.open("xb") as f:
+            # 收齐并检查文件头后才发布，断开连接时由上下文管理器清理。
+            with tempfile.NamedTemporaryFile(dir=folder) as f:
                 async for chunk in request.stream():
                     written += len(chunk)
-                    if written > 80 * 1024**2:
+                    if written > REF_LIMIT:
                         raise HTTPException(413, "参考视频不能超过 80 MB")
+                    if written + used > REF_QUOTA:
+                        raise HTTPException(413, "临时参考视频已超过 512 MB，请先移除旧视频")
                     f.write(chunk)
-        except Exception:
-            target.unlink(missing_ok=True)
-            raise
-        if written < 1024:
-            target.unlink(missing_ok=True)
-            raise HTTPException(422, "参考视频文件无效或为空")
+                f.seek(0)
+                header = f.read(12)
+                webm = header.startswith(bytes.fromhex("1a45dfa3"))
+                movie = header[4:8] in {b"ftyp", b"moov", b"mdat", b"wide", b"free"}
+                if written < 1024 or not (webm if ext == ".webm" else movie):
+                    raise HTTPException(422, "参考视频文件无效或格式不符")
+                (folder / key).hardlink_to(f.name)
+        finally:
+            with state.lock:
+                state.uploads -= 1
         return {"id": key, "name": Path(filename).name}
 
     @app.post("/api/h3/stop")
@@ -381,12 +421,18 @@ def install(app, state):
                         raise HTTPException(409, "缺少 H3 分词器或配置，请检查公盘或 H3_CONFIG_DIR")
                     if not job.trigger.strip() or any(len(c)>500 for c in job.captions):
                         raise HTTPException(422, "请填写角色触发词，单张描述最多 500 字")
-                    if job.captions and len(job.captions) != len(job.images)-1:
+                    if job.targets_only and job.task != "t2va":
+                        raise HTTPException(422, "参考图一致性模式需要一张人设图")
+                    count = len(job.images) if job.targets_only else len(job.images) - 1
+                    if not 2 <= count <= 30:
+                        raise HTTPException(422, "请提供 2–30 张目标图")
+                    if job.captions and len(job.captions) != count:
                         raise HTTPException(422, "请为每张目标图提供一条描述")
                     loras.mkdir(exist_ok=True)
                 else:
                     if not job.prompt.strip() or job.size not in SIZES:
                         raise HTTPException(422, "请填写动作描述并选择画幅")
+                    ref_vid_path = str(checked(reference_folder(), REF_VIDEO, job.ref_video)) if job.ref_video else ""
                     if job.lora:
                         job.lora = str(checked(loras, LORA, job.lora))
                     if job.seed < 0:
@@ -394,9 +440,9 @@ def install(app, state):
                     output.mkdir(exist_ok=True)
                 images = [reference(x) for x in job.images]
             latest.clear()
-            current = state.h3_status = dict(state="running", message="正在准备", progress=0,
-                                             mode="train" if training else "enable" if setup else "video",
-                                             seed=getattr(job, "seed", None))
+            current = state.h3_status = {"state": "running", "message": "正在准备", "progress": 0,
+                                         "mode": "train" if training else "enable" if setup else "video",
+                                         "seed": getattr(job, "seed", None)}
             state.h3_proc = None
 
         def worker():
@@ -423,7 +469,6 @@ def install(app, state):
                         else:
                             dest = output / ("h3-" + secrets.token_hex(8) + ".mp4")
                             temp = Path(tmp) / "render.mp4"
-                            ref_vid_path = str(checked(ref_videos_dir, REF_VIDEO, job.ref_video)) if job.ref_video else ""
                             params.update(comfy=runtime[0], frames=frame_count(job.duration),
                                           text=prompt(job), decoder=str(decoder(root)),
                                           ref_video=ref_vid_path,
@@ -480,7 +525,7 @@ def install(app, state):
                         message = "训练完成，可在视频页选择 " + dest.name if training else "视频已生成"
                         current.update(state="done", progress=100, message="已启用 H3" if setup else message)
             except Exception:
-                traceback.print_exc()
+                logger.exception("H3 后台任务失败")
                 with state.lock:
                     if current["state"] == "running":
                         current.update(state="error", message=error)

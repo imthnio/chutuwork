@@ -55,6 +55,17 @@ class WebTests(unittest.TestCase):
             files.append({"name": name, "data_url": "data:image;base64," + data})
         return self.post("upload_images", files=files, trigger_word="cat").json()
 
+    def test_version_is_fixed_until_restart(self):
+        with patch("webui.app.UI_DIR", self.root):
+            version = self.root / "VERSION"
+            version.write_text("first")
+            client = TestClient(create_app(self.root))
+            self.addCleanup(client.close)
+            version.write_text("second")
+            self.assertEqual(client.get("/api/status").json()["ui_version"], "first")
+            self.assertEqual(AppState(self.root).ui_version(), "second")
+        self.assertIn('id="uiVersion"', self.client.get("/").text)
+
     def test_status_read_only(self):
         self.assertFalse(self.status()["models"]["ready"])
         self.assertFalse(list((self.root / "data/krea2_easy").iterdir()))

@@ -31,7 +31,7 @@ if [[ -d /.mornai && -z "${HTTPS_PROXY:-}${https_proxy:-}${ALL_PROXY:-}${all_pro
 fi
 export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-180}"
 
-# 引导阶段：拉取/更新 krea2xunlian 仓库（测速优先最快源 + 低速自动熔断切镜像，不误删旧目录）
+# 引导阶段：拉取/更新 krea2xunlian 仓库（官方优先，镜像并行测速 + 低速自动熔断切镜像，不误删旧目录）
 _bootstrap_fetch_repo() {
   local target_dir="$1"
   if [[ "${KREA2_NETWORK_TURBO:-0}" == 1 && -f /etc/network_turbo ]]; then
@@ -40,11 +40,13 @@ _bootstrap_fetch_repo() {
   fi
 
   local git_speed_args=(-c http.lowSpeedLimit=50000 -c http.lowSpeedTime=15)
-  local candidates=()
+  # 优先直连，避免最快的镜像仍在提供旧版脚本。
+  local u current incoming unchanged=0
+  local candidates=("$SELF_REPO_URL")
 
   # 引导仓库很小，同时探测各个入口，避免为离线镜像逐个等待超时。
-  local mirrors=("" https://hk.gh-proxy.com/ https://gh-proxy.com/ https://gh-proxy.org/ https://ghproxy.net/ https://ghfast.top/)
-  local probes i pid pids=() u
+  local mirrors=(https://hk.gh-proxy.com/ https://gh-proxy.com/ https://gh-proxy.org/ https://ghproxy.net/ https://ghfast.top/)
+  local probes i pid pids=()
   probes=$(mktemp -d) || return 1
   for i in "${!mirrors[@]}"; do
     (
@@ -69,22 +71,37 @@ _bootstrap_fetch_repo() {
     local changes
     changes=$(git -C "$target_dir" status --porcelain) || return 1
     if [[ -n "$changes" || "$(git -C "$target_dir" branch --show-current)" != main ]]; then
-      echo "[引导] 保留本地修改或非 main 分支，跳过自动更新。" >&2
-      return 0
+      echo "[引导] 存在本地修改或不在 main 分支，已停止更新并保留原文件。" >&2
+      return 1
     fi
+    current=$(git -C "$target_dir" rev-parse HEAD) || return 1
     for u in "${candidates[@]}"; do
       echo "[引导] 正在极速拉取最新版本: $u"
       if git "${git_speed_args[@]}" -C "$target_dir" fetch --no-tags "$u" main >/dev/null 2>&1; then
-        if git -C "$target_dir" merge --ff-only --no-overwrite-ignore FETCH_HEAD; then
-          git -C "$target_dir" update-ref refs/remotes/origin/main FETCH_HEAD
-          return 0
+        incoming=$(git -C "$target_dir" rev-parse FETCH_HEAD) || return 1
+        if [[ "$current" == "$incoming" ]]; then
+          echo "[引导] 本地版本与该来源一致 (${current:0:7})。"
+          [[ "$u" != "$SELF_REPO_URL" ]] || return 0
+          unchanged=1
+          continue
         fi
-        echo "[引导] 无法快进更新，已保留当前版本。" >&2
-        return 1
+        if ! git -C "$target_dir" merge-base --is-ancestor "$current" "$incoming"; then
+          if [[ "$u" == "$SELF_REPO_URL" ]]; then
+            echo "[错误] 不能快进到 GitHub main，已保留本地提交并停止更新。" >&2
+            return 1
+          fi
+          echo "[引导] 来源版本较旧或历史不同，保留当前版本。" >&2
+          continue
+        fi
+        git -C "$target_dir" merge --ff-only --no-overwrite-ignore "$incoming" || return 1
+        git -C "$target_dir" update-ref refs/remotes/origin/main "$incoming" || return 1
+        echo "[引导] 已更新 ${current:0:7} → ${incoming:0:7}"
+        return 0
       fi
     done
-    echo "[引导] 警告: 远程更新失败，将使用本地已有仓库继续。"
-    return 0
+    if ((unchanged)); then return 0; fi
+    echo "[错误] 无法取得可快进的版本，已停止更新。原服务保持不变，请检查网络和仓库后重试。" >&2
+    return 1
   fi
 
   if [[ -e "$target_dir" || -L "$target_dir" ]]; then
@@ -96,6 +113,7 @@ _bootstrap_fetch_repo() {
   for u in "${candidates[@]}"; do
     echo "[引导] 正在克隆仓库: $u"
     if git "${git_speed_args[@]}" clone --depth 1 --branch main "$u" "$tmp_dir/repo" >/dev/null 2>&1; then
+      git -C "$tmp_dir/repo" remote set-url origin "$SELF_REPO_URL" || return 1
       mv -T "$tmp_dir/repo" "$target_dir" || return 1
       rmdir "$tmp_dir"
       return 0
@@ -107,24 +125,6 @@ _bootstrap_fetch_repo() {
   echo "[错误] 无法从 GitHub 或任何镜像拉取 krea2xunlian 仓库，请检查网络连接。" >&2
   return 1
 }
-
-# 检测是否通过 curl | bash 或 bash <(curl ...) 单文件运行
-SCRIPT_SOURCE="${BASH_SOURCE[0]:-$0}"
-SCRIPT_DIR=""
-if [[ -f "$SCRIPT_SOURCE" ]]; then
-  SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_SOURCE")" 2>/dev/null && pwd || true)"
-fi
-
-if [[ -z "$SCRIPT_DIR" || ! -f "$SCRIPT_DIR/scripts/net_detect.sh" ]]; then
-  echo "[引导] 检测到远程单文件执行，正在同步最新 krea2xunlian 仓库到 $BOOTSTRAP_DIR ..."
-  if ! command -v git >/dev/null && command -v apt-get >/dev/null; then
-    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates
-  fi
-  _bootstrap_fetch_repo "$BOOTSTRAP_DIR"
-  [[ -f "$BOOTSTRAP_DIR/scripts/net_detect.sh" ]] || { echo "[错误] 仓库不完整" >&2; exit 1; }
-  export KREA2_SELF_UPDATED=1
-  exec bash "$BOOTSTRAP_DIR/install.sh" "$@"
-fi
 
 # 解析命令行参数
 WITH_MODELS=0
@@ -144,19 +144,36 @@ for arg in "$@"; do
   esac
 done
 
+# 检测是否通过 curl | bash 或 bash <(curl ...) 单文件运行
+SCRIPT_SOURCE="${BASH_SOURCE[0]:-$0}"
+SCRIPT_DIR=""
+if [[ -f "$SCRIPT_SOURCE" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_SOURCE")" 2>/dev/null && pwd || true)"
+fi
+
+if [[ -z "$SCRIPT_DIR" || ! -f "$SCRIPT_DIR/scripts/net_detect.sh" ]]; then
+  if ((NO_SELF_UPDATE)); then
+    echo "[错误] --no-self-update 请在完整仓库中运行。" >&2
+    exit 2
+  fi
+  echo "[引导] 检测到远程单文件执行，正在同步最新 krea2xunlian 仓库到 $BOOTSTRAP_DIR ..."
+  if ! command -v git >/dev/null && command -v apt-get >/dev/null; then
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates
+  fi
+  _bootstrap_fetch_repo "$BOOTSTRAP_DIR"
+  [[ -f "$BOOTSTRAP_DIR/scripts/net_detect.sh" ]] || { echo "[错误] 仓库不完整" >&2; exit 1; }
+  export KREA2_SELF_UPDATED=1
+  exec bash "$BOOTSTRAP_DIR/install.sh" "$@"
+fi
+
 # 若在本地仓库直接运行且未做过自更新，先尝试拉取最新代码并重入新版 install.sh
 if [[ "${KREA2_SELF_UPDATED:-0}" != "1" && "$NO_SELF_UPDATE" != "1" && -d "$SCRIPT_DIR/.git" ]]; then
-  OLD_HEAD=$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null || echo "")
-  # 若本地没有未提交改动，则自动拉取最新代码
-  if [[ -z "$(git -C "$SCRIPT_DIR" status --porcelain 2>/dev/null || true)" ]]; then
-    echo "[自检] 正在检查 krea2xunlian 是否有最新版本..."
-    _bootstrap_fetch_repo "$SCRIPT_DIR"
-    NEW_HEAD=$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null || echo "")
-    if [[ -n "$OLD_HEAD" && -n "$NEW_HEAD" && "$OLD_HEAD" != "$NEW_HEAD" ]]; then
-      echo "[自检] 发现新版本 (${OLD_HEAD:0:7} -> ${NEW_HEAD:0:7})，正在切换至最新脚本..."
-      export KREA2_SELF_UPDATED=1
-      exec bash "$SCRIPT_DIR/install.sh" "$@"
-    fi
+  OLD_HEAD=$(git -C "$SCRIPT_DIR" rev-parse HEAD)
+  echo "[自检] 正在检查出图工作台是否有最新版本..."
+  _bootstrap_fetch_repo "$SCRIPT_DIR"
+  if [[ "$OLD_HEAD" != "$(git -C "$SCRIPT_DIR" rev-parse HEAD)" ]]; then
+    export KREA2_SELF_UPDATED=1
+    exec bash "$SCRIPT_DIR/install.sh" "$@"
   fi
 fi
 
@@ -298,18 +315,21 @@ _sync_easy_ui_and_scripts() {
     _install_file "$file" "$repo_root/krea2_easy_ui/$(basename "$file")" 644
   done
 
-  # 写入版本标记，方便 WebUI 展示当前版本
-  local ui_ver="local"
-  if [[ -d "$SCRIPT_DIR/.git" ]]; then
-    ui_ver=$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo "local")
-  fi
-  printf '%s (%s)\n' "$ui_ver" "$(date '+%Y-%m-%d %H:%M')" > "$repo_root/krea2_easy_ui/VERSION"
-
   for file in "$SCRIPT_DIR/scripts/"*.sh; do
     _install_file "$file" "$repo_root/krea2_easy_scripts/$(basename "$file")" 755
   done
   _install_file "$SCRIPT_DIR/start.sh" "$start_script" 755
   _install_file "$SCRIPT_DIR/start.sh" "$repo_root/start_krea2_easy.sh" 755
+
+  # 写入版本标记，方便 WebUI 展示当前版本
+  local ui_ver="local" version_tmp
+  version_tmp=$(mktemp "$repo_root/krea2_easy_ui/VERSION.XXXXXX")
+  if [[ -d "$SCRIPT_DIR/.git" ]]; then
+    ui_ver=$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo "local")
+  fi
+  printf '%s (%s)\n' "$ui_ver" "$(date '+%Y-%m-%d %H:%M')" > "$version_tmp"
+  chmod 644 "$version_tmp"
+  mv -fT "$version_tmp" "$repo_root/krea2_easy_ui/VERSION"
 }
 
 echo "============================================================"
@@ -419,13 +439,17 @@ MUSUBI_PY="$MUSUBI_DIR/.venv/bin/python"
 
 # 检测是否属于“已安装实例”（走快速更新模式）
 IS_INSTALLED=0
-if [[ "$FORCE_REINSTALL" != "1" && -d "$REPO_ROOT/.git" && -n "$CONDA_SH" && -x "$MUSUBI_PY" ]]; then
+if [[ -d "$REPO_ROOT/.git" && -n "$CONDA_SH" ]]; then
   set +u
   # shellcheck disable=SC1090
   source "$CONDA_SH"
-  if conda env list | awk '$1 == "lora-next" {found=1} END {exit !found}'; then
-    if conda activate lora-next && [[ -x "$MUSUBI_DIR/.venv/bin/accelerate" && -f "$MUSUBI_DIR/src/musubi_tuner/krea2_train_network.py" ]] &&
-      python -c "import torch, fastapi, uvicorn, PIL, psutil" >/dev/null 2>&1 &&
+  if conda activate lora-next; then
+    if [[ -f "$REPO_ROOT/krea2_easy_ui/app.py" ]] && python -c "import psutil" 2>/dev/null; then
+      python "$SCRIPT_DIR/webui/services.py" --check-idle "$REPO_ROOT"
+    fi
+    if [[ "$FORCE_REINSTALL" != "1" && -x "$MUSUBI_PY" && -x "$MUSUBI_DIR/.venv/bin/accelerate" &&
+          -f "$MUSUBI_DIR/src/musubi_tuner/krea2_train_network.py" ]] &&
+      python -c "import torch, fastapi, uvicorn, PIL, psutil, tomllib; import pydantic; assert pydantic.VERSION.startswith('1.')" >/dev/null 2>&1 &&
       "$MUSUBI_PY" -c "import torch, accelerate, transformers, musubi_tuner" >/dev/null 2>&1; then
       IS_INSTALLED=1
     fi
@@ -669,7 +693,7 @@ _run_with_speed_eta "安装 WebUI 环境 PyTorch 2.8.0 (${CUDA_EXTRA})" 3800 \
 _run_with_speed_eta "安装 WebUI 项目依赖" 350 \
   uv pip install --python "$(command -v python)" -r "$REPO_ROOT/requirements.txt" --index-url "$PIP_INDEX_URL"
 # 确保小白 WebUI 所需基础包已安装
-uv pip install --python "$(command -v python)" fastapi uvicorn pydantic pillow psutil --index-url "$PIP_INDEX_URL"
+uv pip install --python "$(command -v python)" fastapi uvicorn "pydantic<2" pillow psutil --index-url "$PIP_INDEX_URL"
 
 # 5.2 Musubi 训练环境: extensions/musubi_tuner/.venv
 MUSUBI_COMMIT="e0cbd8f3dfe38365b10f8bc790b980f8894e8ba1"

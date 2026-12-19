@@ -91,15 +91,16 @@ cache_directory = {json.dumps(str(work / "cache"))}
     if task not in ("t2va", "ref2va"):
         task = "t2va"
     with items.open("w") as stream:
-        for i, path in enumerate(job["images"][1:]):
+        targets = job["images"] if job.get("targets_only") else job["images"][1:]
+        for i, path in enumerate(targets):
             caption = job["captions"][i] if job["captions"] else ""
             if task == "t2va":
                 # Pure trigger-word training: works without a reference image at inference time.
-                row = dict(image_path=path,
-                           caption=f"{job['trigger']}, Japanese anime. {caption} Silent still.")
+                row = {"image_path": path,
+                       "caption": f"{job['trigger']}, Japanese anime. {caption} Silent still."}
             else:
-                row = dict(image_path=path, references=[dict(type="image", path=job["images"][0])],
-                           caption=f"<Picture 1> shows the character. {job['trigger']}, Japanese anime. {caption} Silent still.")
+                row = {"image_path": path, "references": [{"type": "image", "path": job["images"][0]}],
+                       "caption": f"<Picture 1> shows the character. {job['trigger']}, Japanese anime. {caption} Silent still."}
             stream.write(json.dumps(row) + "\n")
 
     env = dict(os.environ, PYTHONPATH=str(source(root) / "src"), HF_HUB_OFFLINE="1",
@@ -129,11 +130,12 @@ cache_directory = {json.dumps(str(work / "cache"))}
         "--h3_guidance_loss_sigma_min", "0.15", "--h3_guidance_loss_uncond_cache", uncond,
         "--max_data_loader_n_workers", "0",
     ])
-    from safetensors import safe_open
     import torch
+    from safetensors import safe_open
 
     with safe_open(job["output"], framework="pt", device="cpu") as weights:
-        layers = [k for k in weights.keys() if k.endswith("lora_up.weight")]
+        names = weights.keys()
+        layers = [k for k in names if k.endswith("lora_up.weight")]
         if not layers or not all(torch.isfinite(weights.get_tensor(k)).all() for k in layers):
             raise RuntimeError("Invalid LoRA tensors")
         if not any(weights.get_tensor(k).count_nonzero().item() for k in layers):
