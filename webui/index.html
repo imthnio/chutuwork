@@ -18,7 +18,7 @@
       --surface-3:#EDEAE3;
       --ink:#17161C;
       --ink-2:#56515F;
-      --ink-3:#8B8694;
+      --ink-3:#6F6979;
       --line:#E7E2D9;
       --line-2:#D5CFC4;
       --accent:#6A57F2;
@@ -34,7 +34,7 @@
       /* 兼容旧变量名与脚本内联样式 */
       --primary:#6A57F2;
       --primary-hover:#5441DE;
-      --muted:#8B8694;
+      --muted:#6F6979;
       --sub:#56515F;
       --border:#E7E2D9;
       --tint:#EFECFE;
@@ -52,7 +52,7 @@
     }
     * { box-sizing:border-box; min-width:0; }
     [hidden] { display:none !important; }
-    html { -webkit-text-size-adjust:100%; }
+    html { -webkit-text-size-adjust:100%; scroll-padding-top:92px; }
     body {
       margin:0; min-height:100dvh; overflow-wrap:anywhere; color:var(--ink);
       background:var(--page);
@@ -74,6 +74,11 @@
     summary { cursor:pointer; }
     ::selection { background:rgba(106,87,242,.18); color:var(--ink); }
     :focus-visible { outline:2.5px solid var(--accent); outline-offset:2px; border-radius:6px; }
+    ::placeholder { color:#787281; opacity:1; }
+    .skip-link { position:fixed; top:10px; left:10px; z-index:160; padding:9px 14px; border-radius:10px; background:var(--ink); color:#fff; font-size:13px; font-weight:600; text-decoration:none; box-shadow:0 10px 28px -12px rgba(22,21,27,.5); transform:translateY(-160%); transition:transform .16s var(--ease); }
+    .skip-link:focus-visible { transform:none; color:#fff; text-decoration:none; }
+    .main:focus { outline:none; }
+    section[id], details[id], div[id].workspace { scroll-margin-top:92px; }
     ::-webkit-scrollbar { width:9px; height:9px; }
     ::-webkit-scrollbar-track { background:transparent; }
     ::-webkit-scrollbar-thumb { background:#D2CCC1; border-radius:99px; border:2px solid transparent; background-clip:content-box; }
@@ -251,6 +256,47 @@
     input[type=file]:hover { border-color:var(--accent); background:var(--surface); }
     input[type=file]::file-selector-button { margin-right:10px; padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:600 12.5px var(--font); cursor:pointer; box-shadow:0 1px 2px rgba(22,21,27,.05); transition:border-color .16s, color .16s; }
     input[type=file]::file-selector-button:hover { border-color:var(--accent); color:var(--accent-hover); }
+    /* 统一文件选择区：原生 input 透明铺满，视觉与键盘焦点都留在外层 drop 区 */
+    .field-label { display:block; font-size:12.5px; font-weight:600; color:var(--ink-2); line-height:1.45; }
+    .file-drop {
+      position:relative; display:flex; align-items:center; gap:12px; width:100%; margin-top:8px;
+      padding:13px 15px; border:1.5px dashed var(--line-2); border-radius:13px;
+      background:var(--surface-2); color:var(--ink); cursor:pointer; overflow:hidden;
+      transition:border-color .16s, background .16s, box-shadow .16s;
+    }
+    .file-drop:hover:not(:has(.file-drop-input:disabled)), .file-drop.drag:not(:has(.file-drop-input:disabled)) {
+      border-color:var(--accent); background:var(--accent-soft);
+    }
+    .file-drop.drag:not(:has(.file-drop-input:disabled)) { border-style:solid; box-shadow:0 0 0 3px rgba(106,87,242,.15); }
+    .file-drop:focus-within { outline:2.5px solid var(--accent); outline-offset:2px; }
+    .file-drop:has(.file-drop-input:disabled) { opacity:.55; }
+    .file-drop:has(.file-drop-input:disabled) .file-drop-input { cursor:not-allowed; }
+    input[type=file].file-drop-input {
+      position:absolute; inset:0; z-index:2; width:100%; height:100%; margin:0; padding:0;
+      border:0; border-radius:0; background:transparent; opacity:0; cursor:pointer; box-shadow:none;
+    }
+    input[type=file].file-drop-input::-webkit-file-upload-button { cursor:pointer; }
+    .file-drop-icon {
+      display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:11px;
+      background:var(--accent-soft); color:var(--accent-hover); transition:background .16s, color .16s;
+    }
+    .file-drop-icon svg { width:19px; height:19px; stroke-width:2; }
+    .file-drop-text { display:flex; flex-direction:column; gap:1px; min-width:0; pointer-events:none; }
+    .file-drop-text strong { font-size:13px; font-weight:650; color:var(--ink); line-height:1.5; }
+    .file-drop-text small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:var(--ink-3); line-height:1.5; }
+    .file-drop:not(.has-files) .file-drop-text small { white-space:normal; }
+    .file-drop:hover:not(:has(.file-drop-input:disabled)) .file-drop-icon { background:var(--surface); }
+    .file-drop.has-files { border-style:solid; border-color:var(--accent-line); background:var(--accent-soft); }
+    .file-drop.has-files .file-drop-icon { background:var(--accent); color:#fff; }
+    .file-drop.has-files .file-drop-text small { color:var(--accent-hover); font-weight:600; }
+    .file-drop-sm { gap:10px; padding:10px 12px; }
+    .file-drop-sm .file-drop-icon { width:32px; height:32px; border-radius:9px; }
+    .file-drop-sm .file-drop-icon svg { width:16px; height:16px; }
+    .file-drop-sm .file-drop-text strong { font-size:12.5px; }
+    #gemTrainForm .file-drop, #gemForm .file-drop, #paneH3 .file-drop { margin-top:8px; }
+    #gemTrainForm > .field-label { margin-top:14px; }
+    #h3Adapter details .file-drop { margin-top:8px; }
+    #h3Adapter details .field-label { margin-top:12px; }
     input + p, select + p, textarea + p, .upload-hint, #trainEta, #genMsg, #gemMsg { margin-top:7px; }
     input + p, select + p, textarea + p, p + p { color:var(--ink-3); font-size:12px; line-height:1.6; }
     .filename-caption { margin:14px 0 0; }
@@ -345,12 +391,17 @@
     #dropzone strong { margin-top:8px; font-size:14px; font-weight:650; color:var(--ink); }
     #dropzone strong em { font-style:normal; color:var(--accent-hover); }
     #dropzone span { margin-top:4px; font-size:12px; color:var(--ink-3); }
+    /* 已有训练图时，把大面积上传区收成一条紧凑的“继续添加”入口 */
+    #dropzone.has-files { flex-direction:row; flex-wrap:wrap; gap:4px 12px; min-height:0; padding:11px 16px; text-align:left; }
+    #dropzone.has-files .art { width:40px; height:31px; filter:drop-shadow(0 3px 6px rgba(22,21,27,.10)); }
+    #dropzone.has-files strong { margin-top:0; font-size:13px; }
+    #dropzone.has-files span { margin-top:0; }
     #captionTools { margin-top:12px; gap:8px 12px; }
     #captionTools p { flex:1 1 200px; margin:0; font-size:12px; color:var(--ink-3); }
     #captionTools label { display:inline-flex; align-items:center; gap:6px; font-weight:500; color:var(--ink-2); font-size:12.5px; }
 
     /* 缩略图 / 批量条 / 图库 */
-    .thumb-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; max-height:480px; overflow:auto; margin-top:12px; padding:2px; }
+    .thumb-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; max-height:min(68vh,680px); overflow:auto; margin-top:12px; padding:2px; }
     .thumb-grid:empty { display:none; }
     .thumb { position:relative; padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
     .thumb img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; background:var(--surface-3); }
@@ -694,6 +745,9 @@
     #h3Empty:empty { display:none; }
     #h3Monitor > .line { justify-content:space-between; margin-top:14px; gap:8px; }
     #h3State { margin:0; font-size:12.5px; line-height:1.65; color:var(--ink-2); overflow-wrap:anywhere; }
+    #h3State.has-missing { display:grid; gap:6px; }
+    #h3State .missing-list { display:grid; gap:5px; }
+    #h3State .missing-list code { display:block; padding:6px 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); font:11px/1.55 var(--mono); color:var(--ink-2); overflow-wrap:anywhere; word-break:break-all; }
     #h3Progress { height:6px; margin-top:10px; }
     #h3Monitor > small { display:block; margin-top:10px; font-size:11.5px; color:var(--ink-3); }
     #h3Live { margin-top:14px; }
@@ -720,6 +774,10 @@
     #modelManager { grid-column:1/-1; }
     #filesManage #modelManager + section { margin-top:0; }
     #filesManage > section .btn-danger { flex:none; }
+    /* 文件管理 · Krea 2：模型清单并排放在上方，生成图片铺满整行，避免长画廊旁留下整列空白 */
+    #filesKrea.workspace { grid-template-columns:minmax(0,1fr); }
+    #filesKrea > .column { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+    #kreaPictures .gallery { grid-template-columns:repeat(auto-fill,minmax(min(188px,100%),1fr)); }
     #privacyInfo { margin:12px 0; line-height:1.85; font-size:12.5px; color:var(--ink-2); }
     #privacyInfo div { padding:6px 0; border-bottom:1px solid var(--line); }
     #paneFiles .empty { padding:32px 16px; }
@@ -785,6 +843,10 @@
     dialog .out-row img { border-radius:10px; }
     #loraPickDialog .line { justify-content:space-between; }
 
+    /* ---------- 窄屏底部训练操作栏 ---------- */
+    .mobile-dock { display:none; }
+    @keyframes dock-pulse { 50% { opacity:.35; transform:scale(.86); } }
+
     /* ---------- 响应式 ---------- */
     @media (min-width:1640px) {
       .presets { grid-template-columns:repeat(4,minmax(0,1fr)); }
@@ -792,12 +854,35 @@
     @media (max-width:1240px) {
       #modelCards { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
+    @media (max-width:1180px) {
+      #filesKrea > .column { grid-template-columns:minmax(0,1fr); }
+    }
     @media (max-width:1100px) {
       .workspace, #paneGen.workspace, #paneGem #gemTraining.workspace, #gemForm.workspace, #paneH3 .workspace, #filesKrea.workspace, #filesGem.workspace { grid-template-columns:minmax(0,1fr); }
       #paneGen > section { position:static; }
       .heading { align-items:flex-start; }
       #gemFeedback, #kreaTaskDock { max-width:none; margin-left:0; }
       .adv-row { grid-template-columns:minmax(0,1fr) minmax(200px,38%); }
+      #paneTrain:not([hidden]) { padding-bottom:calc(82px + env(safe-area-inset-bottom,0px)); }
+      .mobile-dock {
+        position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:12px;
+        padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));
+        border-top:1px solid var(--line); background:rgba(255,255,255,.94);
+        box-shadow:0 -10px 30px -18px rgba(22,21,27,.38);
+        backdrop-filter:blur(16px) saturate(140%); -webkit-backdrop-filter:blur(16px) saturate(140%);
+      }
+      .dock-status { display:flex; align-items:center; gap:9px; flex:1 1 auto; min-width:0; }
+      .dock-text { display:flex; flex-direction:column; min-width:0; line-height:1.35; }
+      .dock-text strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; font-weight:680; color:var(--ink); }
+      .dock-text small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:var(--ink-2); }
+      .dock-actions { display:flex; align-items:center; gap:8px; flex:none; }
+      .dock-actions .btn { min-height:38px; border-radius:10px; }
+      .mobile-dock[data-state=running] .task-dot { background:var(--ok); animation:dock-pulse 1.4s ease-in-out infinite; }
+      .mobile-dock[data-state=error] .task-dot { background:var(--danger); }
+      .mobile-dock[data-state=done] .task-dot { background:var(--ok); }
+      .mobile-dock[data-state=done] .dock-text small { color:var(--ok); }
+      body:has(#paneTrain:not([hidden])) #transfers { bottom:calc(88px + env(safe-area-inset-bottom,0px)); }
+      body:has(#paneTrain:not([hidden])) .toast { bottom:calc(88px + env(safe-area-inset-bottom,0px)); }
     }
     @media (max-width:960px) {
       .app { display:block; }
@@ -848,6 +933,10 @@
       .gallery { grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr)); gap:10px; }
       #transfers { right:10px; bottom:10px; }
       .toast { bottom:14px; }
+      #dropzone.has-files { padding:11px 12px; gap:4px 10px; }
+      #dropzone.has-files span { display:none; }
+      .file-drop { padding:12px 13px; gap:10px; }
+      .file-drop-icon { width:36px; height:36px; border-radius:10px; }
       input:not([type=checkbox],[type=range],[type=file]), select, textarea { font-size:16px; }
       .mix .line select, #gemForm .artist-chip select { font-size:12px; }
       dialog { padding:18px 18px; border-radius:16px; }
@@ -873,6 +962,8 @@
       .btn-lg { min-height:42px; font-size:13.5px; }
       .side-link { padding:0 6px; }
       .side-link svg { width:15px; height:15px; }
+      .mobile-dock { padding-left:12px; padding-right:12px; gap:8px; }
+      .dock-actions .btn { padding:0 11px; }
     }
     @media (prefers-reduced-motion:reduce) {
       *, *::before, *::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important; }
@@ -905,8 +996,9 @@
       <g transform="rotate(10 54 37)"><rect x="25" y="7" width="56" height="54" rx="9" fill="#fff" stroke="#bfdbfe"/><rect x="30" y="12" width="46" height="40" rx="6" fill="#e0f2fe"/><circle cx="61" cy="23" r="5" fill="#fff"/><path d="M30 39 42 27Q44 25 46 27L69 52H36Q30 52 30 46Z" fill="#38bdf8"/><path d="M43 52 64 32Q66 30 68 32L76 40V46Q76 52 70 52Z" fill="#2563eb"/></g>
       <circle cx="72" cy="55" r="14" fill="#ef4444" stroke="#fff" stroke-width="3"/><path d="M72 49v12m-5-7 5-5 5 5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
-  </defs>
+</defs>
 </svg>
+<a class="skip-link" href="#mainContent">跳到主要内容</a>
 <div class="app">
 <aside class="sidebar">
   <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="brandBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6A57F2"/><stop offset="100%" stop-color="#8B7BFF"/></linearGradient></defs><rect width="36" height="36" rx="11" fill="url(#brandBlue)"/><rect x="7.5" y="8" width="21" height="20" rx="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="2.6" fill="#FFD166"/><path d="m8 24 6-5 4 3 6-7 4 5v4a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4Z" fill="#fff"/></svg>出图工作台</div>
@@ -923,7 +1015,7 @@
     <p class="side-note">图片、模型与训练数据<br>保存在当前实例</p>
   </div>
 </aside>
-<main class="main">
+<main class="main" id="mainContent" tabindex="-1">
   <div id="installBanner" role="status" hidden>
     <div class="line"><strong>正在安装 Anima-Gem</strong><span id="installDetail"></span></div>
     <progress id="installPercent" max="100" aria-label="当前文件下载进度"></progress>
@@ -1418,6 +1510,21 @@
         <p>下载 .safetensors 文件放入 ComfyUI 的 models/loras/，或在「图像生成」里直接试用。</p>
       </section>
     </aside>
+    <div id="mobileTrainDock" class="mobile-dock" role="region" aria-label="训练快捷操作" data-state="idle">
+      <div class="dock-status">
+        <span class="task-dot" aria-hidden="true"></span>
+        <div class="dock-text">
+          <strong id="dockTitle">日漫角色</strong>
+          <small id="dockSub" role="status">等待开始训练</small>
+        </div>
+        <b id="dockPct" class="task-pct" hidden>0%</b>
+      </div>
+      <div class="dock-actions">
+        <button class="btn btn-soft btn-sm" id="dockFinish" type="button" onclick="finishEpoch()" title="本轮结束后保存并停止" hidden>本轮后停</button>
+        <button class="btn btn-danger btn-sm" id="dockStop" type="button" onclick="stopTrain()" hidden>停止训练</button>
+        <button class="btn btn-primary btn-sm" id="dockTrain" type="button" onclick="startTrain()" disabled><svg><use href="#play"/></svg>开始训练</button>
+      </div>
+    </div>
   </div>
   <div id="paneGen" class="workspace" role="region" aria-labelledby="tabBtnGen" hidden>
     <div class="column">
@@ -1532,7 +1639,12 @@
           <div class="card-title"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem · 40 层 BF16</span></div>
           <form id="gemTrainForm">
             <label class="chk-label filename-caption"><input type="checkbox" id="gemFilenameCaption">用文件名自动填写新图描述</label>
-            <label>训练图片 · 1 至 80 张（可分批多次追加）<input id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+            <span class="field-label" id="gemDatasetLabel">训练图片 · 1 至 80 张（可分批多次追加）</span>
+            <label class="file-drop" for="gemDataset">
+              <input class="file-drop-input" id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-labelledby="gemDatasetLabel">
+              <span class="file-drop-icon" aria-hidden="true"><svg><use href="#up"/></svg></span>
+              <span class="file-drop-text"><strong>点击选择训练图片，或拖放到这里</strong><small data-file-name>支持 JPG / PNG / WebP · 可分批追加</small></span>
+            </label>
             <div id="gemThumbs"></div>
             <p>选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
             <div class="pair" style="margin-top:12px">
@@ -1608,7 +1720,11 @@
             </div>
             <p>可选：上传一张角色参考图。SnapRef v3 不用训练 LoRA，只需一张参考图就能复现相同的角色和画风，并换到新的姿势与场景；也可以切换为传统重绘。</p>
             <div class="gemRef">
-              <input type="file" id="gemFile" accept="image/png,image/jpeg,image/webp">
+              <label class="file-drop" for="gemFile">
+                <input class="file-drop-input" id="gemFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择角色参考图">
+                <span class="file-drop-icon" aria-hidden="true"><svg><use href="#photo"/></svg></span>
+                <span class="file-drop-text"><strong>点击选择、拖放或粘贴角色参考图</strong><small data-file-name>JPG / PNG / WebP · 最多 30 MB · 选填</small></span>
+              </label>
               <div id="gemRefPanel" hidden>
                 <canvas id="gemCanvas" aria-label="拖选人设图中的人物区域"></canvas>
                 <div class="line"><small>拖框选取人物，或用整图；只把框内区域当作参考</small><button type="button" id="gemReset" class="plain">恢复整图</button></div>
@@ -1719,7 +1835,11 @@
         <section id="h3RefVideoCard">
           <div class="card-title"><h2><svg><use href="#play"/></svg>参考视频 <span class="badge">选填 · 动作迁移</span></h2><button type="button" class="plain" id="h3RefVideoRemove" hidden>移除</button></div>
           <p>建议上传 2–5 秒、80 MB 以内的 MP4、WebM 或 MOV。按 24 fps 参考动作与镜头。移除会删除实例上的临时视频。</p>
-          <input type="file" id="h3RefVideoInput" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime">
+          <label class="file-drop" for="h3RefVideoInput">
+            <input class="file-drop-input" id="h3RefVideoInput" type="file" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" aria-label="选择参考视频">
+            <span class="file-drop-icon" aria-hidden="true"><svg><use href="#play"/></svg></span>
+            <span class="file-drop-text"><strong>点击选择或拖入参考视频</strong><small data-file-name>MP4 / WebM / MOV · 建议 2–5 秒 · 不超过 80 MB</small></span>
+          </label>
           <video id="h3RefVideoPreview" controls playsinline muted style="width:100%;max-height:220px;border-radius:10px;background:#081530;margin-top:10px" hidden></video>
           <p id="h3RefVideoMsg" class="upload-hint" role="status"></p>
         </section>
@@ -1734,7 +1854,11 @@
           <div class="card-title"><h2>训练目标图</h2><small id="h3TargetCount">0 / 30 张</small></div>
           <p>选择同一角色的 2–30 张图，可分批添加侧面、背面和不同动作。勾选后，「女生微笑.png」会填为「女生微笑」。</p>
           <label class="chk-label filename-caption"><input type="checkbox" id="h3FilenameCaption">用文件名自动填写新图描述</label>
-          <input type="file" id="h3TrainInput" accept="image/jpeg,image/png,image/webp" multiple>
+          <label class="file-drop" for="h3TrainInput">
+            <input class="file-drop-input" id="h3TrainInput" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="选择训练目标图">
+            <span class="file-drop-icon" aria-hidden="true"><svg><use href="#up"/></svg></span>
+            <span class="file-drop-text"><strong>点击选择或拖入训练目标图</strong><small data-file-name>JPG / PNG / WebP · 可分批添加，最多 30 张</small></span>
+          </label>
           <div id="h3TargetList"></div>
         </section>
         <section id="h3Adapter">
@@ -1743,7 +1867,12 @@
           <details><summary>使用 H3 Ref2VA 专用 LoRA</summary>
             <div class="pair"><label>模型<select id="h3Lora"><option value="">不使用</option></select></label>
               <label>强度<input id="h3Weight" type="number" step="0.05" min="0.05" max="1.5" value="0.8"></label></div>
-            <label>上传 .safetensors，最大 2 GB<input type="file" id="h3Upload" accept=".safetensors"></label>
+            <span class="field-label">上传 H3 Ref2VA LoRA</span>
+            <label class="file-drop file-drop-sm" for="h3Upload">
+              <input class="file-drop-input" id="h3Upload" type="file" accept=".safetensors" aria-label="上传 H3 LoRA 模型文件">
+              <span class="file-drop-icon" aria-hidden="true"><svg><use href="#up"/></svg></span>
+              <span class="file-drop-text"><strong>点击选择或拖入 .safetensors</strong><small data-file-name>最大 2 GB · 上传后自动选中</small></span>
+            </label>
           </details>
         </section>
         <section id="h3Storyboard">
@@ -2960,6 +3089,7 @@
   function renderImages(images) {
     byId("captionTools").hidden = !images.length;
     byId("trainBulk").hidden = !images.length;
+    byId("dropzone").classList.toggle("has-files", images.length > 0);
     const grid = byId("thumbGrid");
     const project = currentProject;
     if (pendingCaptions.size && grid.dataset.project === project) return;
@@ -3003,6 +3133,31 @@
   const fileTabs=Array.from(byId("fileModes").querySelectorAll("[data-category]"));
   let currentArea="krea", currentModel=null;
   try { currentArea=sessionStorage.getItem("studio_files_area")||"krea"; } catch {}
+  let routeStarted=false, appliedHash=null;
+  function routeHash(tab) {
+    if (tab==="train" || tab==="gen") return "#/krea/"+tab;
+    if (tab==="files") return "#/files/"+currentArea;
+    return "#/"+tab;
+  }
+  function parseRoute(hash) {
+    const raw=String(hash||"").replace(/^#\/?/,"");
+    if (!raw) return null;
+    const parts=raw.split("/");
+    if (parts[0]==="krea") return {tab:parts[1]==="gen"?"gen":parts[1]==="train"?"train":"krea"};
+    if (parts[0]==="gem" || parts[0]==="h3") return {tab:parts[0]};
+    if (parts[0]==="files") return {tab:"files", area:["krea","gem","h3","manage"].includes(parts[1])?parts[1]:null};
+    return null;
+  }
+  function writeRoute(tab, push) {
+    const hash=routeHash(tab);
+    appliedHash=hash;
+    if (location.hash===hash) return;
+    try {
+      const url=location.pathname+location.search+hash;
+      if (push && routeStarted) history.pushState({route:hash},"",url);
+      else history.replaceState({route:hash},"",url);
+    } catch {}
+  }
   function chooseFiles(area) {
     currentArea=fileTabs.some(btn=>btn.dataset.category===area)?area:"krea";
     for (const btn of fileTabs) {
@@ -3015,8 +3170,11 @@
     if(currentArea==="gem") window.refreshGemFiles?.();
     try { sessionStorage.setItem("studio_files_area",currentArea); } catch {}
   }
-  fileTabs.forEach(btn=>{btn.onclick=()=>chooseFiles(btn.dataset.category);});
-  function switchTab(tab) {
+  fileTabs.forEach(btn=>{btn.onclick=()=>{
+    chooseFiles(btn.dataset.category);
+    if (!byId("paneFiles").hidden) writeRoute("files", true);
+  };});
+  function switchTab(tab, opts={}) {
     if (tab==="train" || tab==="gen") kreaMode=tab;
     if (tab==="krea") tab=kreaMode;
     const krea=tab==="train" || tab==="gen";
@@ -3041,7 +3199,7 @@
     byId("tabBtnGen").setAttribute("aria-pressed",kreaMode==="gen");
     byId("fileModes").hidden=tab!=="files";
     if(tab==="files") {
-      chooseFiles(currentModel||currentArea);
+      chooseFiles(opts.area||currentModel||currentArea);
       currentModel=null;
     } else {
       currentModel=krea?"krea":tab;
@@ -3051,8 +3209,11 @@
     else byId("h3Video").pause();
     byId("envBtn").hidden = tab === "train" || (tab === "gem" && !!window.gemTrainingMode);
     setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",h3:"MINIMAX-H3",files:"文件管理"}[tab]);
+    document.title = {train:"Krea 2 · LoRA 训练",gen:"Krea 2 · 图像生成",gem:"Anima-Gem",h3:"MINIMAX-H3",files:"文件管理"}[tab] + " · 出图工作台";
     setText("pageSub", {train:"日系插画 LoRA 训练与图像生成",gen:"日系插画图像生成与参考图重绘",gem:"Anima-Gem 2.9B · 二次元出图与角色训练",h3:"MINIMAX-H3 · 视频生成与角色 LoRA 训练",files:"统一管理模型、生成图片与视频成品"}[tab]);
     try { sessionStorage.setItem("krea2_tab", tab); } catch {}
+    if(!opts.fromHistory) writeRoute(tab, true);
+    routeStarted=true;
     window.scrollTo(0,0);
   }
   tabs.forEach((tab,i) => {
@@ -3087,12 +3248,27 @@
     }
     if (saved.length) byId("transfers").open = false;
   } catch {}
-  let initialTab = "train";
-  try {
+  let initialTab = "train", initialArea = null;
+  const initialRoute = parseRoute(location.hash);
+  if (location.hash === "#anima") initialTab = "gem";
+  else if (initialRoute) {
+    initialTab = initialRoute.tab;
+    initialArea = initialRoute.area || null;
+  } else try {
     const t = sessionStorage.getItem("krea2_tab");
     if (["train", "gen", "gem", "h3", "files"].includes(t)) initialTab = t;
   } catch {}
-  switchTab(initialTab);
+  switchTab(initialTab, {area:initialArea});
+  function syncRouteFromLocation() {
+    const hash = location.hash;
+    if (hash === appliedHash) return;
+    const route = parseRoute(hash);
+    if (!route) return;
+    appliedHash = hash;
+    switchTab(route.tab, {fromHistory:true, area:route.area||undefined});
+  }
+  window.addEventListener("popstate", syncRouteFromLocation);
+  window.addEventListener("hashchange", syncRouteFromLocation);
 
   function updateProLink(port) {
     const url = new URL(location.origin);
@@ -3243,6 +3419,40 @@
     else if (!p.character_enabled && p.trigger_word && data.images.some(im => !(im.caption || "").split(",").some(v=>v.trim()===p.trigger_word))) {
       showNextStep("部分图片描述没有当前触发词。可在缩略图上方批量写入。");
     } else showNextStep("可先点「训练前检查」核对显卡、图片和参数，不会启动训练。");
+    syncMobileDock(data, p, count, {training, generating, downloading, uploading});
+  }
+  function syncMobileDock(data, p, count, flags) {
+    const dock = byId("mobileTrainDock");
+    if (!dock) return;
+    const {training, generating, downloading, uploading} = flags;
+    const t = data.train || {};
+    const start = byId("dockTrain"), stop = byId("dockStop"), finish = byId("dockFinish");
+    start.disabled = byId("btnTrain").disabled;
+    start.hidden = training;
+    stop.hidden = byId("btnStop").hidden;
+    stop.disabled = byId("btnStop").disabled;
+    finish.hidden = byId("finishEpoch").hidden;
+    finish.disabled = byId("finishEpoch").disabled;
+    dock.dataset.state = training ? "running" : ["error", "done"].includes(t.state) ? t.state : "idle";
+    setText("dockTitle", labels[p.preset] || "LoRA 训练");
+    let sub = "等待开始训练";
+    if (training) {
+      sub = (t.message || "正在训练") + (t.total_epochs ? " · 第 " + Math.min(t.epoch || 0, t.total_epochs) + " / " + t.total_epochs + " 轮" : "");
+    } else if (t.state === "done" || t.state === "error" || t.state === "stopped") {
+      sub = t.message || (t.state === "done" ? "训练完成" : "训练已停止");
+    } else if (!online) sub = "正在连接训练机…";
+    else if (!data.models?.ready) sub = "缺少必要模型，请先下载";
+    else if (generating) sub = "正在生成图片，请稍候";
+    else if (downloading) sub = "底模下载中，请稍候";
+    else if (uploading) sub = "正在保存训练图片，请稍候";
+    else if (!count) sub = "先上传 10–30 张同一角色的清晰图片";
+    else if (start.disabled) sub = "暂时无法开始，请查看训练前检查";
+    else sub = "已就绪 · " + count + " 张图片 · " + (byId("estimate").textContent || "").trim();
+    setText("dockSub", sub);
+    const pct = training ? Math.max(0, Math.min(100, Number(t.progress) || 0)) : t.state === "done" ? 100 : 0;
+    byId("dockPct").hidden = !(training || t.state === "done");
+    setText("dockPct", pct + "%");
+    dock.title = sub;
   }
   function focusModels() {
     byId("modelDetails").open = true;
@@ -3561,6 +3771,60 @@
     } finally { if (id===refreshId) isRefreshing = false; }
   }
 
+  function bindFileDrops() {
+    for (const drop of document.querySelectorAll(".file-drop")) {
+      const input = drop.querySelector("input[type=file]");
+      const nameEl = drop.querySelector("[data-file-name]");
+      if (!input || !nameEl) continue;
+      const hint = nameEl.textContent;
+      const refresh = () => {
+        const files = Array.from(input.files || []);
+        drop.classList.toggle("has-files", files.length > 0);
+        nameEl.textContent = !files.length ? hint
+          : files.length === 1 ? "已选择：" + files[0].name
+          : "已选择 " + files.length + " 个文件 · " + files[0].name + (files.length > 1 ? " 等" : "");
+        drop.title = files.length ? files.map(file => file.name).join("\n") : "";
+      };
+      input._refreshDrop = refresh;
+      input.addEventListener("change", refresh, true);
+      for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, e => {
+        if (input.disabled) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+        drop.classList.add("drag");
+      });
+      drop.addEventListener("dragleave", e => {
+        if (!drop.contains(e.relatedTarget)) drop.classList.remove("drag");
+      });
+      drop.addEventListener("drop", e => {
+        e.preventDefault();
+        drop.classList.remove("drag");
+        if (input.disabled) return;
+        const dropped = Array.from(e.dataTransfer?.files || []);
+        if (!dropped.length) return;
+        try {
+          const transfer = new DataTransfer();
+          (input.multiple ? dropped : dropped.slice(0, 1)).forEach(file => transfer.items.add(file));
+          input.files = transfer.files;
+          input.dispatchEvent(new Event("change", {bubbles:true}));
+        } catch {
+          showToast("当前浏览器不支持拖放，请点击选择文件");
+        }
+      });
+    }
+    document.addEventListener("click", e => {
+      const target = e.target.closest?.("#gemRemove, #gemRemove2, #h3RefVideoRemove, #gemThumbs .plain");
+      if (!target) return;
+      setTimeout(() => {
+        const id = target.id === "gemRemove" ? "gemFile" : target.id === "h3RefVideoRemove" ? "h3RefVideoInput" : target.id === "gemRemove2" ? "gemFile2" : "gemDataset";
+        const input = byId(id);
+        if (!input) return;
+        if (id === "gemDataset") { if (input._refreshDrop) input._refreshDrop(); }
+        else { input.value = ""; if (input._refreshDrop) input._refreshDrop(); }
+      }, 0);
+    }, true);
+  }
+  bindFileDrops();
   bindStudio();
   addAdapter("character");
   renderTomlPreview();

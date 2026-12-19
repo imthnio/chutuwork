@@ -351,16 +351,22 @@
       el("Progress").value = data.progress || 0;
       el("Stop").hidden = !active;
       el("Stop").disabled = data.state === "stopping";
-      el("State").textContent = data.missing.length ? "缺少模型，请检查 H3_MODEL_DIR 或公盘。"+data.missing.join("、")
-        : active || data.state==="error" ? data.message
-        : data.busy ? "其他模型正在运行，请等待任务结束"
-        : !ready ? "点击启用后使用本机权重。缺少内核时会安装独立 ComfyUI 环境。"
-        : data.message;
-      if (data.seed != null) el("State").textContent += " · 种子 "+data.seed;
+      if (data.missing.length) {
+        el("State").classList.add("has-missing");
+        el("State").innerHTML = `<span>缺少 ${data.missing.length} 个模型，请检查 <code>H3_MODEL_DIR</code> 或公盘：</span><span class="missing-list">${data.missing.map(item=>`<code>${escapeHtml(item)}</code>`).join("")}</span>`;
+      } else {
+        el("State").classList.remove("has-missing");
+        el("State").textContent = active || data.state==="error" ? data.message
+          : data.busy ? "其他模型正在运行，请等待任务结束"
+          : !ready ? "点击启用后使用本机权重。缺少内核时会安装独立 ComfyUI 环境。"
+          : data.message;
+        if (data.seed != null) el("State").textContent += " · 种子 "+data.seed;
+      }
       byId("tabBtnH3").title = active ? data.message : "文字或人物参考图生成视频";
       if (!byId("paneFiles").hidden && !byId("filesManage").hidden) await manager();
     } catch(e) {
       if (version === current) {
+        el("State").classList.remove("has-missing");
         el("State").textContent=e.message;
         el("TrainStart").disabled=el("Start").disabled=true;
       }
