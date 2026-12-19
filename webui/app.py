@@ -337,7 +337,7 @@ class Reference(BaseModel):
         try:
             data = base64.b64decode(self.image, validate=True)
         except (ValueError, binascii.Error):
-            raise HTTPException(400, "参考图编码不正确")
+            raise HTTPException(400, "参考图编码不正确") from None
         if len(data) > 8 * 1024**2 or not valid_image(data, ".jpg"):
             raise HTTPException(400, "请选择有效的参考图，转为 JPEG 后不超过 8 MB")
         return data
@@ -353,7 +353,7 @@ class GeneratePayload(BaseModel):
     aspect: str = "1024x1024"
     num_images: int = 1
     seed: int | None = None
-    steps: int = 0  # 0 = auto (8 for turbo, 24 for raw)
+    steps: int = 0  # 0 = auto (8 for turbo, 28 for raw)
     dit_mode: str = "auto"  # auto | turbo | raw
 
 
@@ -1213,7 +1213,7 @@ def create_app(repo_root: Path) -> FastAPI:
             candidate = f"{stem}_{serial}"
         target = safe_child_path(img_dir, candidate + ext)
         atomic_write(target, img_bytes)
-        atomic_write(target.with_suffix(".txt"), caption or "high quality photo")
+        atomic_write(target.with_suffix(".txt"), caption or "masterpiece, best quality, anime illustration")
         occupied.add(candidate.casefold())
         return target.name
 
@@ -1337,7 +1337,7 @@ def create_app(repo_root: Path) -> FastAPI:
         img_dir = state.project_img_dir(payload.project, create=True)
         trigger = payload.trigger_word.strip()
         desc = payload.default_caption.strip()
-        full_text = ", ".join(p for p in (trigger, desc) if p) or "high quality"
+        full_text = ", ".join(p for p in (trigger, desc) if p) or "masterpiece, best quality, anime illustration"
         updated = 0
         for f in sorted(img_dir.iterdir()):
             if not f.is_symlink() and f.is_file() and f.suffix.lower() in ALLOWED_IMG_EXTS:
@@ -1816,7 +1816,7 @@ num_repeats = {plan["num_repeats"]}
             width = max(256, min(2048, (width // 16) * 16))
             height = max(256, min(2048, (height // 16) * 16))
 
-            steps = max(1, min(100, payload.steps)) if payload.steps > 0 else (8 if is_turbo else 24)
+            steps = max(1, min(100, payload.steps)) if payload.steps > 0 else (8 if is_turbo else 28)
             guidance = 1.0 if is_turbo else 5.5
             num_images = max(1, min(20, int(payload.num_images)))
             lora_strength = max(-2.0, min(3.0, float(payload.lora_strength)))
@@ -2057,7 +2057,7 @@ num_repeats = {plan["num_repeats"]}
         try:
             rename_image(src, dst)
         except FileExistsError:
-            raise HTTPException(409, "存在同名提示词记录，请换一个文件名")
+            raise HTTPException(409, "存在同名提示词记录，请换一个文件名") from None
         return JSONResponse({"ok": True, "name": dst.name})
 
     return app

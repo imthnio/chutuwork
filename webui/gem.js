@@ -1,6 +1,6 @@
 (() => {
   const el=id=>document.getElementById("gem"+id);
-  el("Neg").value="worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, sketch, lineart, monochrome, greyscale, unfinished, draft, flat white background, thick outlines, heavy lineart, bold lines, dark outlines, comic outlines, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
+  el("Neg").value="worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration, watermark, signature, text, sketch, monochrome, greyscale, unfinished, draft, flat white background, thick outlines, heavy lineart, bold lines, dark outlines, comic outlines, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes";
   const imageURL=name=>"/api/gem/image/"+encodeURIComponent(name);
   let sig="",timer,version=0,gemActive=false;
   const STEP_STORE="gem_step_track_v1";
@@ -56,8 +56,9 @@
   async function reuseSettings(name) {
     try {
       const row=await (await request("/api/gem/settings/"+encodeURIComponent(name))).json();
-      for(const field of ["Prompt","Neg","Size","Steps","Cfg","Seed","Weight","Lora","Denoise"]) el(field).value=row[field];
-      if(row.Upscale) el("Upscale").value=String(row.Upscale);
+      for(const field of ["Prompt","Neg","Size","Steps","Cfg","Seed","Weight","Lora","Denoise","Upscale"]){
+        if(row[field]!==undefined&&row[field]!==null) el(field).value=row[field];
+      }
       el("Denoise").oninput();el("Remove").click();
       renderArtistChips();
       el("Msg").textContent=row.hadReference?"已复用参数，请重新上传原参考图。":"已填入这张图的参数。清空种子即可随机生成。";
@@ -707,8 +708,8 @@
     submit(async()=>{
       const ref=reference?await sendImage(reference,crop):"";
       let prompt=el("Prompt").value.trim();
-      if(el("AutoQuality").checked && prompt && !/masterpiece|delicate thin lineart|anime coloring/i.test(prompt)){
-        prompt="masterpiece, best quality, anime illustration, delicate thin lineart, fine lines, clean anime coloring, natural lighting, "+prompt;
+      if(el("AutoQuality").checked && prompt && !/masterpiece|score_7/i.test(prompt)){
+        prompt="masterpiece, best quality, score_7, safe, anime illustration, delicate thin lineart, fine lines, clean anime coloring, natural lighting, "+prompt;
       }
       await postJSON("/api/gem/start",{prompt,negative:el("Neg").value,size:el("Size").value,
         steps:Number(el("Steps").value),cfg:Number(el("Cfg").value),seed:el("Seed").value===""?-1:Number(el("Seed").value),

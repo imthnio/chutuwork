@@ -119,13 +119,14 @@ cache_directory = {json.dumps(str(work / "cache"))}
               "te.H3_REPO_ID=os.environ['H3_CONFIG_DIR']; "
               "from musubi_tuner.minimax_h3_cache_text_encoder_outputs import main; main()")
     stage(15, "缓存角色与文字特征", ["-c", loader],
-          ["--text_encoder", models["clip"], "--uncond_output", uncond, "--text_encoder_blocks_to_swap", "12"])
+          ["--text_encoder", models["clip"], "--uncond_output", uncond, "--text_encoder_blocks_to_swap", "50"])
     rank = str(job["rank"])
+    # 官方推荐配方使用 AdamW8bit，并交换 48 块以降低显存占用。
     stage(30, "加载 Ref2VA 训练权重", [SCRIPTS[2]], [
         "--video_only", "--dit", models["dit"], "--network_module", "networks.lora_minimax_h3",
         "--network_dim", rank, "--network_alpha", rank, "--sdpa", "--mixed_precision", "bf16",
-        "--gradient_checkpointing", "--save_precision", "bf16", "--optimizer_type", "adamw",
-        "--learning_rate", str(job["lr"]), "--max_train_steps", str(job["steps"]),
+        "--gradient_checkpointing", "--save_precision", "bf16", "--optimizer_type", "adamw8bit",
+        "--blocks_to_swap", "48", "--learning_rate", str(job["lr"]), "--max_train_steps", str(job["steps"]),
         "--output_dir", str(work), "--output_name", "trained", "--h3_guidance_loss_scale", "4.0",
         "--h3_guidance_loss_sigma_min", "0.15", "--h3_guidance_loss_uncond_cache", uncond,
         "--max_data_loader_n_workers", "0",

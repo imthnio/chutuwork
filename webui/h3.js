@@ -95,7 +95,7 @@
     const warn = el("Size").value.includes("1344") || seconds>8;
     el("Timing").textContent = valid
       ? "按 H3 帧数规则取最近值，实际约 "+(frames/24).toFixed(2)+" 秒（"+frames+" 帧）。"+(warn?"高清或长片占用较高，建议先做短片预览。":"")
-      : "请输入 4 到 15 秒，可输入小数。";
+      : "请输入 5 到 15 秒，可输入小数。";
   }
   el("Duration").oninput=el("Size").onchange=timing;
   timing();

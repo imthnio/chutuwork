@@ -8,9 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
-from webui import gem_setup, gem_worker
+from webui import gem_backend, gem_setup, gem_worker
 from webui.app import AppState, create_app
 
 
@@ -63,6 +63,52 @@ class GemTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 gem_setup.prepare_asset(self.root, local, entry)
             self.assertEqual(target.read_bytes(), b"old")
+
+    def test_beginner_defaults_are_consistent(self):
+        job = gem_backend.Job(prompt="1girl, solo")
+        self.assertEqual(
+            (job.size, job.steps, job.cfg, job.count, job.weight, job.denoise, job.upscale),
+            ("1344x768", 28, 4.0, 2, 0.65, 0.5, 1),
+        )
+        training = gem_backend.Training(name="hero", trigger="sora", images=["x"])
+        self.assertEqual((training.steps, training.resolution, training.rank, training.lr), (240, 768, 8, 0.0001))
+        html = self.client.get("/").text
+        for pattern in (
+            r'id="gemCfg" type="number" step="0.1" min="1" max="10" value="4\.0"',
+            r'id="gemSteps" type="number" min="8" max="50" value="28"',
+            r'id="gemWeight" type="number" min="0\.05" max="1\.5" step="0\.05" value="0\.65"',
+            r'<input type="range" min="0\.1" max="1" step="0\.05" id="gemDenoise" value="0\.5">',
+            r'<option value="1344x768" selected>',
+            r'id="gemUpscale">\s*<option value="1" selected>',
+            r'id="gemCount">\s*<option value="1">1 张</option>\s*<option value="2" selected>',
+            r'id="gemTrainSteps" type="number" value="240"',
+            r'<option value="768" selected>',
+            r'id="gemRank">\s*<option>4</option>\s*<option selected>8</option>',
+            r'id="gemLR"[^>]*value="0\.0001"',
+        ):
+            self.assertRegex(html, pattern)
+        script = self.client.get("/gem.js").text
+        self.assertIn("masterpiece, best quality, score_7, safe, anime illustration, delicate thin lineart", script)
+        self.assertIn("score_1, score_2, score_3, artist name", script)
+        self.assertNotIn("sketch, lineart,", script)
+        workflow = json.loads((Path(gem_setup.__file__).parent / "gem_workflow.json").read_text())
+        sampler = next(node for node in workflow["nodes"] if node["id"] == 7)["widgets_values"]
+        self.assertEqual((sampler[2], sampler[3], sampler[4], sampler[5]), (28, 4.0, "euler", "sgm_uniform"))
+
+    def test_legacy_png_settings_are_reusable(self):
+        output = self.root / "output/Anima-Gem"
+        output.mkdir(parents=True)
+        graph = json.loads((Path(gem_setup.__file__).parent / "gem_workflow.json").read_text())
+        info = PngImagePlugin.PngInfo()
+        info.add_text("workflow", json.dumps(graph))
+        name = "studio-0123456789abcdef_00001_.png"
+        Image.new("RGB", (8, 8), "blue").save(output / name, pnginfo=info)
+        with patch("webui.gem_backend.configured", return_value={"comfy": str(self.root)}):
+            row = self.client.get("/api/gem/settings/" + name).json()
+        self.assertEqual(
+            (row["Size"], row["Steps"], row["Cfg"], row["Upscale"], row["hadReference"]),
+            ("1024x1024", 28, 4.0, "1", False),
+        )
 
     def test_bad_inputs(self):
         with patch(

@@ -43,8 +43,10 @@ node_modules/
 
 config/gem_runtime.json
 config/gem-inputs/
+config/autosave/
 output_anima_loras/
 output_h3/
 output_h3_loras/
 config/h3.enabled
 config/h3-refs/
+extensions/

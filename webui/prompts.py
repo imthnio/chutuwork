@@ -82,7 +82,7 @@ class PromptSettings(BaseModel):
                 width=plan["res"],
                 height=plan["res"],
                 seed=seed,
-                sample_steps=8 if turbo else 24,
+                sample_steps=8 if turbo else 28,
                 cfg_scale=1.0 if turbo else 5.5,
                 **({} if turbo else {"negative_prompt": ""}),
             )

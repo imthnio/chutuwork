@@ -14,6 +14,9 @@ else:
 
 logger = logging.getLogger(__name__)
 
+# Comfy-Org 的 H3 R2V 模板说明：参考素材较多时 beta / normal 调度器通常比 simple 更稳。
+SCHEDULER = "beta"
+
 def report(percent, message):
     print(f"H3:{percent}:{message}", flush=True)
 
@@ -206,7 +209,7 @@ def render(job):
         noise = RandomNoise.execute(job["seed"])[0]
         guider = BasicGuider.execute(model, pos)[0]
         sampler = KSamplerSelect.execute("res_multistep")[0]
-        sigmas = BasicScheduler.execute(model, "simple", job["steps"], 1.0)[0]
+        sigmas = BasicScheduler.execute(model, SCHEDULER, job["steps"], 1.0)[0]
         samples = {"samples": guider.sample(
             noise.generate_noise(latent), latent["samples"], sampler, sigmas,
             callback=step, disable_pbar=True, seed=job["seed"],

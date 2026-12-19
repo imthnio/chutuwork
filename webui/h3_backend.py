@@ -70,7 +70,7 @@ class Job(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=3000)
     size: str = "640x352"
     hold: Literal[1, 2, 3, 4] = 3
-    duration: float = Field(5, ge=4, le=15, allow_inf_nan=False)
+    duration: float = Field(5, ge=5, le=15, allow_inf_nan=False)
     steps: int = Field(20, ge=12, le=35)
     seed: int = Field(-1, ge=-1, le=4294967295)
     anime: bool = True
@@ -166,7 +166,7 @@ def reference(data):
             rgb.thumbnail((1800, 1800))
             return rgb
     except (ValueError, OSError, Image.DecompressionBombError):
-        raise HTTPException(422, "请上传有效的 JPG、PNG 或 WebP 人设图")
+        raise HTTPException(422, "请上传有效的 JPG、PNG 或 WebP 人设图") from None
 
 
 def install(app, state):

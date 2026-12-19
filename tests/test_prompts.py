@@ -77,7 +77,7 @@ class PromptTests(unittest.TestCase):
         self.assertEqual((self.project / "one.txt").read_text(), "snow7, 蓝眼、侧身")
         scenes = json.loads((self.project.parent / "sample.json").read_text())
         self.assertEqual([s["prompt"] for s in scenes], ["snow7, 正面", "snow7, 侧身"])
-        self.assertTrue(all(s["seed"] == 0 and s["sample_steps"] == 24 for s in scenes))
+        self.assertTrue(all(s["seed"] == 0 and s["sample_steps"] == 28 for s in scenes))
 
     def test_manual_and_disabled(self):
         settings = TrainPayload(**self.settings, manual_prompt="插画, 蓝眼")

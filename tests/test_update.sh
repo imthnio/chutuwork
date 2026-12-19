@@ -27,7 +27,7 @@ cp scripts/{platform,autodl,net_detect}.sh "$src/scripts/"
 cat > "$src/start.sh" <<'STUB'
 echo started >> "$HOME/start.log"
 STUB
-touch "$src/webui/"{index.html,gem_workflow.json,app.py,studio.js} "$musubi/src/musubi_tuner/krea2_train_network.py"
+touch "$src/webui/"{index.html,gem_workflow.json,artists.json,app.py,studio.js} "$musubi/src/musubi_tuner/krea2_train_network.py"
 echo 'conda() { [[ "$*" == "activate lora-next" ]]; }' > "$HOME/miniconda3/etc/profile.d/conda.sh"
 printf '#!/bin/bash\nexit 1\n' > "$work/bin/curl"
 cat > "$work/bin/python" <<'STUB'
@@ -62,6 +62,7 @@ if run_update; then exit 1; fi
 rm "$HOME/busy"
 run_update || { cat "$work/log"; exit 1; }
 cmp "$src/webui/index.html" "$root/krea2_easy_ui/index.html"
+cmp "$src/webui/artists.json" "$root/krea2_easy_ui/artists.json"
 grep -q "^$(git -C "$src" rev-parse --short HEAD) " "$root/krea2_easy_ui/VERSION"
 grep -q modelscope "$root/config/krea2_hardware.json"
 [[ "$(cat "$root/sd-models/keep")" == model && "$(cat "$root/output/keep")" == lora ]]

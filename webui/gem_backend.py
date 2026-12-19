@@ -53,26 +53,28 @@ class Upload(BaseModel):
 
 
 class Job(BaseModel):
+    # 与 index.html 的小白默认为同一套参数，直接调用接口也不会退回旧值。
     prompt: str = Field(..., min_length=1, max_length=4000)
     negative: str = Field("", max_length=4000)
-    size: str = "1024x1024"
+    size: str = "1344x768"
     seed: int = Field(-1, ge=-1, le=4294967295)
     steps: int = Field(28, ge=8, le=50)
-    cfg: float = Field(4.2, ge=1, le=10, allow_inf_nan=False)
+    # Anima-Gem 模型卡推荐 CFG 3.5–5.0；页面为日漫细线条取 4.0。
+    cfg: float = Field(4.0, ge=1, le=10, allow_inf_nan=False)
     reference: str = ""
     denoise: float = Field(0.5, ge=0.1, le=1, allow_inf_nan=False)
     lora: str = ""
     weight: float = Field(0.65, ge=0.05, le=1.5, allow_inf_nan=False)
     upscale: Literal[1, 2, 4] = 1
-    count: int = Field(1, ge=1, le=20)
+    count: int = Field(2, ge=1, le=20)
 
 
 class Training(BaseModel):
     name: str = Field(..., max_length=48, regex=r"^[A-Za-z0-9_-]+$")
     trigger: str = Field(..., min_length=1, max_length=200)
-    steps: int = Field(200, ge=1, le=3000)
+    steps: int = Field(240, ge=1, le=3000)
     rank: Literal[4, 8, 16] = 8
-    resolution: Literal[512, 768] = 512
+    resolution: Literal[512, 768] = 768
     lr: float = Field(0.0001, ge=0.00001, le=0.001, allow_inf_nan=False)
     images: list[str] = Field(..., min_items=1, max_items=80)
     captions: list[str] = Field(default_factory=list, max_items=80)
@@ -124,7 +126,7 @@ def install(app, state):
             with Image.open(path) as im:
                 return read_settings(im)
         except (OSError, KeyError, TypeError, IndexError, ValueError, RecursionError, Image.DecompressionBombError):
-            raise HTTPException(422, "图片未保存完整的生成参数，无法复用")
+            raise HTTPException(422, "图片未保存完整的生成参数，无法复用") from None
 
     def read_settings(im):
         meta = json.loads(im.info.get("gem", "{}"))
@@ -157,6 +159,8 @@ def install(app, state):
             "Lora": "",
             "Weight": 0.8,
             "Denoise": 0.5,
+            "Upscale": "1",
+            "hadReference": False,
         }
 
     def files(folder, pattern):
@@ -310,7 +314,7 @@ def install(app, state):
                 rgb = ImageOps.exif_transpose(im).convert("RGB")
                 rgb.thumbnail((1800, 1800))
         except (binascii.Error, ValueError, OSError, Image.DecompressionBombError):
-            raise HTTPException(422, "请上传有效的 JPG、PNG 或 WebP 图片")
+            raise HTTPException(422, "请上传有效的 JPG、PNG 或 WebP 图片") from None
         with state.files_lock, state.lock:
             if state.busy():
                 raise HTTPException(409, "已有任务正在运行")

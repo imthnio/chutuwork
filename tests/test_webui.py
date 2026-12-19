@@ -121,6 +121,15 @@ class WebTests(unittest.TestCase):
         self.client.delete(result["images"][0]["url"])
         self.assertEqual(len(self.status()["images"]), 2)
 
+    def test_anime_default_caption(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (32, 32), "red").save(buffer, "PNG")
+        data = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+        result = self.post("upload_images", files=[{"name": "anime.png", "data_url": data}]).json()
+        self.assertEqual(result["images"][0]["caption"], "masterpiece, best quality, anime illustration")
+        self.post("captions/batch", overwrite=True)
+        self.assertEqual(self.status()["images"][0]["caption"], "masterpiece, best quality, anime illustration")
+
     def test_reject_broken_images(self):
         result = self.post("upload_images", files=[{"name": "a.png", "data_url": "data:,YWJj"}])
         self.assertEqual(result.json()["skipped"], 1)

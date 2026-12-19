@@ -50,7 +50,7 @@ class H3Tests(unittest.TestCase):
             self.assertFalse(any(m["present"] for m in self.client.get("/api/uninstall/models").json()))
             engine.assert_not_called()
         html = self.client.get("/").text
-        self.assertIn('type="number" id="h3Duration"', html)
+        self.assertIn('type="number" id="h3Duration" min="5"', html)
         self.assertIn('id="modelManager"', html.split('id="paneFiles"')[1])
         self.assertNotIn('id="removeModelBtn"', html)
         self.assertEqual(self.client.get("/h3.js").status_code, 200)
@@ -81,14 +81,35 @@ class H3Tests(unittest.TestCase):
     def test_references_and_duration(self):
         self.assertEqual(h3.frame_count(5), 124)
         self.assertEqual(h3.frame_count(8), 192)
-        for t in (4, 4.55, 6.1, 13, 15):
+        for t in (5, 5.4, 6.1, 13, 15):
             frames = h3.frame_count(t)
             self.assertEqual(frames % 17, 5)
+            self.assertGreaterEqual(frames, 124)
             self.assertLessEqual(abs(frames / 24 - t), 8.5/24)
         job = h3.Job(**dict(self.job, images=self.job["images"]*2))
         self.assertIn("<Picture 1>、<Picture 2>", h3.prompt(job))
-        for params in ({"duration":3}, {"duration":16}, {"prompt":""}, {"images":["x"]*4}):
+        for params in ({"duration":4.9}, {"duration":16}, {"prompt":""}, {"images":["x"]*4}):
             self.assertEqual(self.client.post("/api/h3/start",json=dict(self.job, **params)).status_code,422)
+
+    def test_beginner_video_and_training_defaults(self):
+        from webui import h3_worker, h3_training
+
+        job = h3.Job(prompt="测试")
+        self.assertEqual(
+            (job.size, job.hold, job.duration, job.steps, job.anime, job.audio, job.weight),
+            ("640x352", 3, 5, 20, True, True, 0.8),
+        )
+        training = h3.Training(name="hero", trigger="sora", images=["a", "b"])
+        self.assertEqual(
+            (training.steps, training.rank, training.resolution, training.lr, training.task),
+            (100, 16, 384, 0.0001, "t2va"),
+        )
+        self.assertEqual(h3_worker.SCHEDULER, "beta")
+        source = Path(h3_training.__file__).read_text(encoding="utf-8")
+        self.assertIn('"--optimizer_type", "adamw8bit"', source)
+        self.assertIn('"--blocks_to_swap", "48"', source)
+        html = self.client.get("/").text
+        self.assertIn('id="h3Duration" min="5" max="15"', html)
 
     @patch("webui.h3_backend.engine", return_value=("comfy","python"))
     @patch("webui.h3_backend.models", return_value={k:k for k in h3.FILES})
