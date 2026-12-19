@@ -1,0 +1,13 @@
+{
+  "typeCheckingMode": "basic",
+  "pythonVersion": "3.11",
+  "include": ["webui"],
+  "exclude": [
+    "webui/snapref_runtime",
+    "**/__pycache__",
+    ".venv",
+    ".ruff_cache"
+  ],
+  "reportMissingImports": "none",
+  "reportMissingModuleSource": "none"
+}

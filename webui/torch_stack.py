@@ -69,6 +69,7 @@ def fetch(cache, spec, digest):
         with subprocess.Popen(
             cmd, stdout=subprocess.PIPE, text=True, errors="replace"
         ) as proc:
+            assert proc.stdout is not None
             for line in proc.stdout:
                 m = re.search(r"\s(\d+)B/(\d+)B\(\d+%\).*?DL:(\d+)B", line)
                 if m:

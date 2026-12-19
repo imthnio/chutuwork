@@ -909,8 +909,7 @@ def create_app(repo_root: Path) -> FastAPI:
             with suppress(asyncio.CancelledError):
                 await cleanup
             with state.files_lock:
-                for token in list(state.parts.items):
-                    state.parts.discard(token)
+                state.parts.clear()
             atexit.unregister(state.cleanup_all)
             state.cleanup_all()
 
@@ -981,7 +980,7 @@ def create_app(repo_root: Path) -> FastAPI:
             if state.busy() or state.uploads or state.parts.active() or state.download_status["state"] == "running":
                 raise HTTPException(409, "任务进行中，请结束后再清理")
             result = clear_private(state, payload.get("token", ""))
-            state.parts.items.clear()
+            state.parts.clear()
             return result
 
     @app.get("/api/update-status")
@@ -1367,6 +1366,8 @@ def create_app(repo_root: Path) -> FastAPI:
         return FileResponse(target)
 
     def remove_training_images(project: str, filenames: list[str]) -> int:
+        if not filenames:
+            return 0
         folder = state.project_img_dir(project)
         targets = {existing_file(folder, name, ALLOWED_IMG_EXTS) for name in filenames}
         cache = safe_child_path(folder.parent, "cache")
@@ -1876,6 +1877,8 @@ num_repeats = {plan["num_repeats"]}
 
         def analyze(path, env):
             nonlocal prompt
+            if reference is None:
+                raise RuntimeError("参考图参数缺失")
             aspects = ", ".join(REFERENCE_ASPECTS[key] for key in selected)
             analysis_env = env.copy()
             if priority:
@@ -1923,6 +1926,8 @@ num_repeats = {plan["num_repeats"]}
             try:
                 staging = tempfile.TemporaryDirectory(prefix=".generating-", dir=state.gen_output_dir)
                 if reference:
+                    if image_data is None:
+                        raise RuntimeError("参考图尚未解码")
                     path = Path(staging.name) / "input.jpg"
                     path.write_bytes(image_data)
                     if selected:

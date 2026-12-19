@@ -1,0 +1,5 @@
+target-version = "py311"
+
+# snapref_runtime is vendored verbatim from a pinned upstream commit and is
+# verified by SHA-256 in tests/test_snapref.py. Do not lint or rewrite it.
+extend-exclude = ["webui/snapref_runtime"]

@@ -21,7 +21,7 @@ class TransferTests(unittest.TestCase):
         self.client = TestClient(create_app(self.root))
         self.addCleanup(self.client.close)
         self.base = "/api/uploads/" + "a" * 32
-        self.spec = {"name":"角色.safetensors", "kind":"lora", "token":"a" * 32}
+        self.spec: dict[str, object] = {"name":"角色.safetensors", "kind":"lora", "token":"a" * 32}
         header = json.dumps({"a": {"data_offsets": [0, 2048]}}).encode()
         self.data = len(header).to_bytes(8, "little") + header + bytes(2048)
 

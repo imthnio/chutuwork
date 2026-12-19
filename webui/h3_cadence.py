@@ -22,14 +22,14 @@ def export(source, output, hold):
         stream.options = {"crf": "15", "preset": "fast"}
         audio = dst.add_stream_from_template(src.streams.audio[0]) if src.streams.audio else None
         index = 0
-        for packet in src.demux():
+        for packet in src.demux():  # pyright: ignore[reportAttributeAccessIssue]
             if packet.stream.type == "audio" and audio and packet.dts is not None:
                 packet.stream = audio
                 dst.mux(packet)
             elif packet.stream.type == "video":
                 for frame in packet.decode():
                     if index == position(index, hold):
-                        key = frame.to_ndarray(format="yuv420p")
+                        key = frame.to_ndarray(format="yuv420p")  # pyright: ignore[reportAttributeAccessIssue, reportCallIssue]
                     current = av.VideoFrame.from_ndarray(key, format="yuv420p")
                     current.pts, current.time_base = index, Fraction(1, 24)
                     for encoded in stream.encode(current):

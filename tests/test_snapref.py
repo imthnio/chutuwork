@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -207,13 +208,12 @@ class SnapRefPlanTests(unittest.TestCase):
             {"snap_fidelity": 1.01},
             {"snap_fidelity": float("inf")},
         ):
-            with self.subTest(change=change):
-                with self.assertRaises(ValueError):
-                    gem_snapref.snapref_plan(dict(base, **change))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                gem_snapref.snapref_plan(dict(base, **change))
 
 
 class FakeSnapRef:
-    calls = []
+    calls: ClassVar[list] = []
 
     def apply(self, **kwargs):
         FakeSnapRef.calls.append(kwargs)

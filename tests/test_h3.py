@@ -92,7 +92,7 @@ class H3Tests(unittest.TestCase):
             self.assertEqual(self.client.post("/api/h3/start",json=dict(self.job, **params)).status_code,422)
 
     def test_beginner_video_and_training_defaults(self):
-        from webui import h3_worker, h3_training
+        from webui import h3_training, h3_worker
 
         job = h3.Job(prompt="测试")
         self.assertEqual(

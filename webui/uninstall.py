@@ -20,8 +20,8 @@ else:
     import shared_models
 
 KEY = secrets.token_bytes(32)
-NAMES = {"krea": "Krea 2", "gem": "Anima-Gem", "h3": "MINIMAX-H3"}
 Model = Literal["krea", "gem", "h3"]
+NAMES: dict[Model, str] = {"krea": "Krea 2", "gem": "Anima-Gem", "h3": "MINIMAX-H3"}
 
 
 class Options(BaseModel):
@@ -215,5 +215,5 @@ def install(app, state):
                 path.unlink()
             for path in dirs:
                 path.rmdir()
-            state.parts.items.clear()
+            state.parts.clear()
             return {"removed": len(files), "name": report["name"]}

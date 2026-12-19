@@ -127,7 +127,7 @@ fast_download() {
     if (( success )); then
       if "$PYTHON" "$CHECKER" "$part" "$min_bytes" "$name"; then
         mv -f -- "$part" "$local_path"
-        rm -f -- "${local_path}.aria2"
+        rm -f -- "${part}.aria2" "${local_path}.aria2"
         return 0
       fi
       echo "[警告] 文件结构或大小不符，切换下一下载源..."

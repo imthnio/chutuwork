@@ -142,7 +142,7 @@ def image_sampler(path: Path, strength: int, subject_priority: bool):
         txt = txt.to(device=device, dtype=dtype)
         x, pos, mask = prepare(initial, txt.shape[1], patch, txtmask.to(device))
         cfg = cfg_scale > 1 and untxt is not None
-        if cfg:
+        if cfg_scale > 1 and untxt is not None:
             untxt = untxt.to(device=device, dtype=dtype)
             _, unpos, unmask = prepare(initial, untxt.shape[1], patch, untxtmask.to(device))
         with torch.autocast(device_type=torch.device(device).type, dtype=dtype):

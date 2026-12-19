@@ -179,6 +179,7 @@ def segmented(path, url, size, digest):
         text=True,
         errors="replace",
     ) as proc:
+        assert proc.stdout is not None
         for line in proc.stdout:
             m = re.search(r"\s(\d+)B?/\d+B?\(\d+%\).*?DL:(\d+)", line)
             if m:
@@ -189,6 +190,7 @@ def segmented(path, url, size, digest):
             part.replace(path)
             return True
         part.unlink(missing_ok=True)
+        control.unlink(missing_ok=True)
     return False
 
 
@@ -327,7 +329,14 @@ def engine(root, managed_only=False):
     path = root / "extensions/gem-comfy"
     path.parent.mkdir(parents=True, exist_ok=True)
     settings_file = root / "config/download-sources.local.json"
-    settings = json.loads(settings_file.read_text()) if settings_file.exists() else {}
+    settings = {}
+    if settings_file.exists():
+        try:
+            loaded = json.loads(settings_file.read_text())
+            if isinstance(loaded, dict):
+                settings = loaded
+        except (OSError, ValueError):
+            progress("下载源配置无效，使用默认线路")
     if not path.exists():
         progress("安装独立 ComfyUI 内核")
         for prefix in dict.fromkeys(

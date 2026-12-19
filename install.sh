@@ -316,8 +316,12 @@ _sync_easy_ui_and_scripts() {
   done
   if [[ -d "$SCRIPT_DIR/webui/snapref_runtime" ]]; then
     mkdir -p "$repo_root/krea2_easy_ui/snapref_runtime"
-    for file in "$SCRIPT_DIR/webui/snapref_runtime/"*.py; do
-      _install_file "$file" "$repo_root/krea2_easy_ui/snapref_runtime/$(basename "$file")" 644
+    for file in "$SCRIPT_DIR/webui/snapref_runtime/"*; do
+      case "$(basename "$file")" in
+        *.py|LICENSE|UPSTREAM.md)
+          _install_file "$file" "$repo_root/krea2_easy_ui/snapref_runtime/$(basename "$file")" 644
+          ;;
+      esac
     done
   fi
 

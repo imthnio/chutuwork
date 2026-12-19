@@ -47,7 +47,10 @@ def extract(root, data):
                     continue
                 target = folder / path
                 target.parent.mkdir(parents=True, exist_ok=True)
-                with archive.extractfile(entry) as src, target.open("xb") as out:
+                src = archive.extractfile(entry)
+                if src is None:
+                    continue
+                with src, target.open("xb") as out:
                     shutil.copyfileobj(src, out)
         if not all((folder / f).is_file() for f in SCRIPTS):
             raise ValueError("Incomplete Musubi source")

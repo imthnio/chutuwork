@@ -43,7 +43,7 @@ def check_idle(root):
         try:
             if Path(proc.cwd()) == root:
                 ensure_idle(proc, args)
-        except psutil.NoSuchProcess:
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
 
 
@@ -52,9 +52,10 @@ def select_ports(root: Path, ports: tuple[int, ...], fallback: bool) -> tuple[in
         raise SystemExit("请设置不同的端口号，范围 1 到 65535")
     owned = set()
     for conn in psutil.net_connections(kind="tcp"):
-        if conn.status != psutil.CONN_LISTEN or conn.laddr.port not in ports:
+        port = getattr(conn.laddr, "port", None)
+        if conn.status != psutil.CONN_LISTEN or not isinstance(port, int) or port not in ports:
             continue
-        script = root / SCRIPTS[ports.index(conn.laddr.port)]
+        script = root / SCRIPTS[ports.index(port)]
         try:
             if conn.pid is not None:
                 proc = psutil.Process(conn.pid)
@@ -62,26 +63,24 @@ def select_ports(root: Path, ports: tuple[int, ...], fallback: bool) -> tuple[in
                 if len(args) > 1 and Path(args[1]) == script and Path(proc.cwd()) == root:
                     owned.add(proc)
                     continue
-        except psutil.NoSuchProcess:
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
-        except psutil.AccessDenied:
-            pass
-        if len(ports) == 4 and conn.laddr.port == ports[3]:
+        if len(ports) == 4 and port == ports[3]:
             print(f"本机兼容端口 {ports[3]} 已占用，跳过该入口。", file=sys.stderr)
             return select_ports(root, ports[:3], False)
         if fallback:
-            print(f"端口 {conn.laddr.port} 被其他服务占用，改用 16006 / 16007 / 16008", file=sys.stderr)
+            print(f"端口 {port} 被其他服务占用，改用 16006 / 16007 / 16008", file=sys.stderr)
             return select_ports(root, (16006, 16007, 16008), False)
-        raise SystemExit(f"端口 {conn.laddr.port} 已占用，请换端口启动，原服务保持运行。")
+        raise SystemExit(f"端口 {port} 已占用，请换端口启动，原服务保持运行。")
     for proc in owned:
         try:
             ensure_idle(proc, proc.cmdline(), owned)
-        except psutil.NoSuchProcess:
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
     for proc in owned:
         try:
             proc.terminate()
-        except psutil.NoSuchProcess:
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
     _, alive = psutil.wait_procs(list(owned), timeout=12)
     if alive:

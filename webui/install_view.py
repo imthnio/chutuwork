@@ -42,18 +42,27 @@ poll();
 
 
 def report(directory):
+    directory = Path(directory)
     stage = directory / "phase"
-    result = {"phase": stage.read_text().strip(), "detail": "正在准备…"}
+    try:
+        stage_mtime = stage.stat().st_mtime_ns
+        phase = stage.read_text().strip() or "正在准备安装环境"
+    except OSError:
+        return {"phase": "正在准备安装环境", "detail": "正在准备…"}
+    result = {"phase": phase, "detail": "正在准备…"}
     for file in ("file", "network"):
         try:
             path = directory / file
-            if path.stat().st_mtime_ns < stage.stat().st_mtime_ns:
+            if path.stat().st_mtime_ns < stage_mtime:
                 continue
             if time.time() - path.stat().st_mtime > 12:
                 continue
             text = path.read_text().strip()
             if file == "file":
-                return json.loads(text)
+                data = json.loads(text)
+                if isinstance(data, dict):
+                    return data
+                continue
             if text:
                 result["detail"] = text
         except (OSError, ValueError):
@@ -61,8 +70,12 @@ def report(directory):
     return result
 
 
+class Server(ThreadingHTTPServer):
+    directory: Path
+
+
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *_):
+    def log_message(self, format, *args):
         pass
 
     def do_GET(self):
@@ -70,8 +83,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             data, kind = PAGE, "text/html"
         elif path == "/api/install-progress":
+            directory = getattr(self.server, "directory", Path("."))
             data, kind = (
-                json.dumps(report(self.server.directory)).encode(),
+                json.dumps(report(directory)).encode(),
                 "application/json",
             )
         else:
@@ -87,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     try:
-        with ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler) as server:
+        with Server(("127.0.0.1", int(sys.argv[1])), Handler) as server:
             server.timeout = 1
             server.directory = Path(sys.argv[2])
             while os.getppid() == int(sys.argv[3]):

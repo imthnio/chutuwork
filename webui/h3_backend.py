@@ -454,6 +454,8 @@ def install(app, state):
                     if setup:
                         cmd = [sys.executable, "-u", str(HERE / "h3_backend.py"), str(root)]
                     else:
+                        if job is None:
+                            raise RuntimeError("H3 任务参数缺失")
                         refs = []
                         for i, image in enumerate(images):
                             path = Path(tmp) / f"{i}.png"
@@ -462,11 +464,15 @@ def install(app, state):
                         params = job.dict(exclude={"images", "prompt"})
                         params.update(images=refs, models=paths)
                         if training:
+                            assert isinstance(job, Training)
                             dest = loras / (job.name + "-" + secrets.token_hex(6) + ".safetensors")
                             temp = Path(tmp) / "trained.safetensors"
                             params.update(root=str(root), metadata=h3_training.metadata())
                             python, script = str(state.musubi_python), "h3_training.py"
                         else:
+                            assert isinstance(job, Job)
+                            if runtime is None:
+                                raise RuntimeError("H3 运行环境不可用")
                             dest = output / ("h3-" + secrets.token_hex(8) + ".mp4")
                             temp = Path(tmp) / "render.mp4"
                             params.update(comfy=runtime[0], frames=frame_count(job.duration),
@@ -516,8 +522,10 @@ def install(app, state):
                             if not enabled.exists():
                                 enabled.touch(exist_ok=False)
                         else:
+                            if job is None:
+                                raise RuntimeError("H3 任务参数缺失")
                             temp.replace(dest)
-                            if not training and job.hold > 1:
+                            if isinstance(job, Job) and job.hold > 1:
                                 held = Path(tmp) / "held.mp4"
                                 held.replace(output / f"{dest.stem}-x{job.hold}.mp4")
                         if training:

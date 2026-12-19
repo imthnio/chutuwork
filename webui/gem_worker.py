@@ -12,9 +12,11 @@ logger = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
 
 if __package__:
-    from .gem_snapref import ADAPTER as SNAPREF_ADAPTER, MODE_LABELS, snapref_plan
+    from .gem_snapref import ADAPTER as SNAPREF_ADAPTER
+    from .gem_snapref import MODE_LABELS, snapref_plan
 else:
-    from gem_snapref import ADAPTER as SNAPREF_ADAPTER, MODE_LABELS, snapref_plan
+    from gem_snapref import ADAPTER as SNAPREF_ADAPTER
+    from gem_snapref import MODE_LABELS, snapref_plan
 
 
 def pixels(path, size, fit=False):
@@ -70,7 +72,7 @@ def load_snapref_runtime():
     class PromptServer:
         instance = None
 
-    stub.PromptServer = PromptServer
+    stub.__dict__["PromptServer"] = PromptServer
     added = "server" not in sys.modules
     if added:
         sys.modules["server"] = stub

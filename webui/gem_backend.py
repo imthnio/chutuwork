@@ -298,7 +298,7 @@ def install(app, state):
     @state.idle_files
     def rename(payload: Rename):
         src = checked(output(), VALID, payload.old_name)
-        stem = payload.new_name.strip().removesuffix(".png")
+        stem = re.sub(r"\.png$", "", payload.new_name.strip(), flags=re.IGNORECASE)
         if not re.fullmatch(r"[\w -]{1,60}", stem) or "--" in stem:
             raise HTTPException(
                 422, "名称限 1 到 60 个汉字、字母、数字、空格、下划线或单个短横线"

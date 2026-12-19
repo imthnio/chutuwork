@@ -86,6 +86,11 @@ class Uploads:
         if item and item.receipt is None:
             item.path.unlink(missing_ok=True)
 
+    def clear(self):
+        """Remove every tracked upload and its temporary part file."""
+        for token in list(self.items):
+            self.discard(token)
+
     def expire(self):
         for token, item in list(self.items.items()):
             if time.monotonic() - item.touched > TTL:

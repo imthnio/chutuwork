@@ -85,7 +85,7 @@ def reference_frames(path, limit, width, height):
             raise ValueError("Invalid video rate")
         frames = []
         first_time = None
-        for index, frame in enumerate(container.decode(video=0)):
+        for index, frame in enumerate(container.decode(video=0)):  # pyright: ignore[reportAttributeAccessIssue]
             if not index:
                 first_time = frame.time
                 scale = min(1.0, (target_area / (frame.width * frame.height)) ** 0.5)
@@ -181,7 +181,7 @@ def render(job):
             report(5, "抽取参考视频 24 fps 帧")
             try:
                 frames = reference_frames(job["ref_video"], min(job["frames"], 124), w, h)
-            except (OSError, ValueError, av.error.FFmpegError) as exc:
+            except (OSError, ValueError, av.error.FFmpegError) as exc:  # pyright: ignore[reportAttributeAccessIssue]
                 print("FAIL:无法读取参考视频，请选择至少 5 帧的有效 MP4、WebM 或 MOV 视频", flush=True)
                 raise ValueError("Invalid reference video") from exc
             ref_videos["ref_video_0"] = torch.from_numpy(frames)

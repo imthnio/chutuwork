@@ -31,11 +31,11 @@ def update_progress(status, line):
     elapsed = 0
     for part in match[3].split(":"):
         elapsed = elapsed * 60 + int(part)
-    epochs = status["total_epochs"]
+    epochs = status.get("total_epochs") or 0
     if not epochs:
         return
     per_epoch = math.ceil(total / epochs)
-    current = max(status["epoch"], math.ceil(step / per_epoch), 1)
+    current = max(status.get("epoch", 0), math.ceil(step / per_epoch), 1)
     within = max(0, step - (current - 1) * per_epoch)
     status.update(step=step, total_steps=total, epoch=current,
                   epoch_progress=min(100, int(within * 100 / per_epoch)),

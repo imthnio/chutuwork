@@ -105,8 +105,10 @@ bash -n comfyui.sh
 chmod 755 comfyui.sh
 render_config > gateway.conf
 umask 077
+san="DNS:$host"
+if [[ "$host" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then san="IP:$host"; fi
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -sha256 -nodes -days 90 \
-  -keyout key.pem -out server.pem -subj "/CN=$host" -addext "subjectAltName=DNS:$host" \
+  -keyout key.pem -out server.pem -subj "/CN=$host" -addext "subjectAltName=$san" \
   -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth'
 ./nginx -t -c "$dir/gateway.conf"
 openssl rand -hex 18 > studio-password
