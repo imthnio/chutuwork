@@ -16,7 +16,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from webui.app import AppState, TrainPayload, create_app
+from webui.app import AppState, GeneratePayload, TrainPayload, create_app
 from webui.check_files import complete
 from webui.musubi_runner import local_tokenizer, sequential
 
@@ -87,10 +87,38 @@ class WebTests(unittest.TestCase):
             self.assertEqual(config["save_every_n_epochs"], preset["save_every_n_epochs"])
         self.assertEqual(presets["anime"]["num_repeats"], 4)
         self.assertEqual(presets["style"]["num_repeats"], 3)
+        # 画风 LoRA：略低学习率、Rank/Alpha 32/32、Krea 2 自适应时间步，保存间隔跟随轮数。
+        style = presets["style"]
+        self.assertEqual(
+            (style["learning_rate"], style["network_dim"], style["network_alpha"],
+             style["timestep_sampling"], style["discrete_flow_shift"], style["save_every_n_epochs"]),
+            ("8e-5", 32, 32, "krea2_shift", 2.5, 4),
+        )
         self.upload(*(f"more{i}.png" for i in range(86)))
         large = self.status()["presets"]["anime"]
         self.assertEqual(large["num_repeats"], 1)
         self.assertEqual(large["default_epochs"], 12)
+
+    def test_generation_api_defaults_match_page(self):
+        payload = GeneratePayload(prompt="1girl, blue sky")
+        self.assertEqual((payload.aspect, payload.num_images, payload.steps, payload.dit_mode), ("1344x768", 2, 0, "auto"))
+        self.assertEqual((payload.lora_strength, payload.negative_prompt), (0.85, ""))
+        html = self.client.get("/").text
+        for pattern in (
+            r'<option value="1344x768" selected>',
+            r'<option value="2" selected>2 张</option>',
+        ):
+            self.assertRegex(html, pattern)
+
+    def test_style_preset_explicit_values_survive_planning(self):
+        payload = TrainPayload(preset="style", epochs=16, num_repeats=3, learning_rate="8e-5", blocks_to_swap=0)
+        plan = AppState(self.root).resolve_train_params(payload)
+        self.assertEqual(
+            (plan["lr"], plan["net_dim"], plan["net_alpha"], plan["ts"], plan["flow_shift"],
+             plan["epochs"], plan["num_repeats"], plan["save_every"]),
+            ("8e-05", 32, 32, "krea2_shift", 2.5, 16, 3, 4),
+        )
+        self.assertIn("learning_rate = 8e-05", plan["toml_preview"])
 
     def test_manual_schedule_and_legacy_sampling_are_preserved(self):
         plan = AppState(self.root).resolve_train_params(TrainPayload(

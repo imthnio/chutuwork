@@ -94,6 +94,24 @@ class GemTests(unittest.TestCase):
         workflow = json.loads((Path(gem_setup.__file__).parent / "gem_workflow.json").read_text())
         sampler = next(node for node in workflow["nodes"] if node["id"] == 7)["widgets_values"]
         self.assertEqual((sampler[2], sampler[3], sampler[4], sampler[5]), (28, 4.0, "euler", "sgm_uniform"))
+        # 只勾画质词不会覆盖官方推荐负向词；后端、页面脚本和工作流保持同一份默认值。
+        self.assertEqual(
+            job.negative,
+            "worst quality, low quality, score_1, score_2, score_3, artist name, "
+            "blurry, jpeg artifacts, chromatic aberration, watermark, signature, text, "
+            "sketch, monochrome, greyscale, unfinished, draft, flat white background, "
+            "thick outlines, heavy lineart, bold lines, dark outlines, comic outlines, "
+            "3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, "
+            "bad hands, extra fingers, fused fingers, missing fingers, mutated hands, "
+            "deformed eyes",
+        )
+        self.assertIn(f'el("Neg").value="{job.negative}"', script)
+        for node_id in (4, 5):
+            node = next(node for node in workflow["nodes"] if node["id"] == node_id)
+            expected = "score_7, safe" if node_id == 4 else "score_1, score_2, score_3, artist name"
+            self.assertIn(expected, node["widgets_values"][0])
+        negative = next(node for node in workflow["nodes"] if node["id"] == 5)["widgets_values"][0]
+        self.assertEqual(negative, job.negative)
 
     def test_legacy_png_settings_are_reusable(self):
         output = self.root / "output/Anima-Gem"

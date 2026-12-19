@@ -350,8 +350,9 @@ class GeneratePayload(BaseModel):
     negative_prompt: str = ""
     lora_id: str = ""  # "" or "output:name.safetensors" or "uploaded:name.safetensors"
     lora_strength: float = 0.85
-    aspect: str = "1024x1024"
-    num_images: int = 1
+    # 与「图像生成」页面的小白默认值一致：Krea 2 默认 16:9 横图、一次 2 张。
+    aspect: str = "1344x768"
+    num_images: int = 2
     seed: int | None = None
     steps: int = 0  # 0 = auto (8 for turbo, 28 for raw)
     dit_mode: str = "auto"  # auto | turbo | raw

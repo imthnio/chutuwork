@@ -141,7 +141,7 @@
         "Node name for S&R": "CLIPTextEncode"
       },
       "widgets_values": [
-        "masterpiece, best quality, anime illustration, scenery, no humans, a small orange cat sitting on a tiled roof, back view, looking at a seaside town, distant ocean, summer afternoon, power lines, towering white cumulus clouds, blue sky, hydrangea, delicate lineart, cel shading"
+        "masterpiece, best quality, score_7, safe, anime illustration, delicate thin lineart, fine lines, clean anime coloring, natural lighting, scenery, no humans, a small orange cat sitting on a tiled roof, back view, looking at a seaside town, distant ocean, summer afternoon, power lines, towering white cumulus clouds, blue sky, hydrangea, cel shading"
       ]
     },
     {
@@ -180,7 +180,7 @@
         "Node name for S&R": "CLIPTextEncode"
       },
       "widgets_values": [
-        "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes"
+        "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration, watermark, signature, text, sketch, monochrome, greyscale, unfinished, draft, flat white background, thick outlines, heavy lineart, bold lines, dark outlines, comic outlines, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes"
       ]
     },
     {

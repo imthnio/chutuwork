@@ -37,6 +37,17 @@ SIZES = {
     "1024x1024", "896x1152", "1152x896", "832x1216", "1216x832",
     "896x1120", "1120x896", "768x1344", "1344x768", "1536x640",
 }
+# Anima 官方推荐负向词（并补上 Anima-Gem 的 score_1–3 与防草图/厚描边词）。
+# 与 gem.js 的页面默认值、gem_workflow.json 的默认节点保持一致。
+DEFAULT_NEGATIVE = (
+    "worst quality, low quality, score_1, score_2, score_3, artist name, "
+    "blurry, jpeg artifacts, chromatic aberration, watermark, signature, text, "
+    "sketch, monochrome, greyscale, unfinished, draft, flat white background, "
+    "thick outlines, heavy lineart, bold lines, dark outlines, comic outlines, "
+    "3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, "
+    "bad hands, extra fingers, fused fingers, missing fingers, mutated hands, "
+    "deformed eyes"
+)
 
 
 class Selection(BaseModel):
@@ -55,7 +66,7 @@ class Upload(BaseModel):
 class Job(BaseModel):
     # 与 index.html 的小白默认为同一套参数，直接调用接口也不会退回旧值。
     prompt: str = Field(..., min_length=1, max_length=4000)
-    negative: str = Field("", max_length=4000)
+    negative: str = Field(DEFAULT_NEGATIVE, max_length=4000)
     size: str = "1344x768"
     seed: int = Field(-1, ge=-1, le=4294967295)
     steps: int = Field(28, ge=8, le=50)
