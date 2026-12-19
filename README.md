@@ -118,17 +118,19 @@ curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.g
 | 想做什么 | 操作 |
 | --- | --- |
 | 文生图 | 选一个示例，调整提示词和画幅，点击「生成图片」。默认 28 步、CFG 4.0（模型卡推荐 3.5–5.0）、Euler 和 sgm_uniform。 |
-| 用人设图重绘 | 在「人设图 / 参考图」上传图片。多视图设定稿可拖框截取单个人物。30% 更接近原图，70% 变化更大。画幅不符时会居中裁剪。 |
+| 用 SnapRef v3 参考角色和画风 | 在「参考图生成」上传一张角色图，参考方式默认 `SnapRef v3`。角色与画风模式下提示词只写场景；Strength 默认 1.00，可调 0–2.00。不用先训练 LoRA。 |
+| 传统人设图重绘 | 在「参考图生成」上传图片后把「参考方式」切到 `传统重绘`。多视图设定稿可拖框截取单个人物。30% 更接近原图，70% 变化更大，画幅不符时会居中裁剪。 |
 | 训练角色或画风 | 点「训练 LoRA」，选择 1 至 80 张同一主题的图片，填写模型名和触发词，点「开始训练」。每张图共用触发词；默认 768 像素、240 步、Rank 8、学习率 1e-4，显存吃紧可改 512 像素。步数应随素材和实际效果调整。 |
 | 使用成品 | 点「用于出图」，在正向提示词中加入训练触发词。可调整 LoRA 强度并与参考图一起使用。点「下载」保存权重。 |
 
-人设图通过 VAE 编码后重绘，不能保证换姿势后仍精确还原身份。Krea 2 的 LoRA 继续在「图像生成」使用。两种模型的结构不同，LoRA 无法直接互用。这里的训练使用 ComfyUI 原生 TrainLoraNode 和 40 层 Anima-Gem，不会改写专业版训练引擎。建议使用支持 BF16 的 24 GB NVIDIA 显卡。训练期间避免同时在独立 ComfyUI 或专业版中运行 GPU 任务。
+SnapRef v3 用参考适配器把参考图的角色与画风带入新场景，不需要训练 LoRA。传统重绘则把参考图通过 VAE 编码后按百分比重绘，不能保证换姿势后仍精确还原身份。Krea 2 的 LoRA 继续在「图像生成」使用。两种模型的结构不同，LoRA 无法直接互用。这里的训练使用 ComfyUI 原生 TrainLoraNode 和 40 层 Anima-Gem，不会改写专业版训练引擎。建议使用支持 BF16 的 24 GB NVIDIA 显卡。训练期间避免同时在独立 ComfyUI 或专业版中运行 GPU 任务。
 
 ### 模型与数据
 
-安装会核对文件大小和 SHA-256，优先使用已有模型、ComfyUI 目录和公盘。缺少文件时从 [Anima-Gem](https://huggingface.co/zamay/Anima-Gem-2.9B) 和 [Anima](https://huggingface.co/circlestone-labs/Anima) 下载。请先阅读[模型许可](https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md)。三份权重共约 7.3 GB，不随代码分发。
+安装会核对文件大小和 SHA-256，优先使用已有模型、ComfyUI 目录和公盘。缺少文件时从 [Anima-Gem](https://huggingface.co/zamay/Anima-Gem-2.9B) 和 [Anima](https://huggingface.co/circlestone-labs/Anima) 下载。请先阅读[模型许可](https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md)。三份底模权重共约 7.3 GB，另加约 764 MB 的 SnapRef v3 参考适配器，都不随代码分发。
 
 - 已下载时可把 `Anima-Gem-2.9B-v1.safetensors`、`qwen_3_06b_base.safetensors` 和 `qwen_image_vae.safetensors` 放入 Next Trainer 的 `sd-models/anima/` 再点击安装。托管目录为 `sd-models/anima-gem/`。同名但校验失败的原文件不会被替换。
+- SnapRef v3 适配器 `snapref_v3.safetensors`（763,737,160 字节，SHA-256 `bb386052…bbc655`）由安装器从 [0ppxnhximxr/snapref-v3](https://huggingface.co/0ppxnhximxr/snapref-v3) 下载到 `sd-models/anima-gem/loras/`，也支持 `HF_ENDPOINT` 和分段续传。已有 ComfyUI 的 `models/loras/` 或 Next Trainer 目录下已有校验通过的同名文件时会直接复用。旧版 Anima-Gem 的安装记录没有这一项，页面会重新显示安装按钮，点击后只补缺失的适配器。权重适用 CircleStone Labs 非商业许可，详见模型卡。
 - 支持已有 ComfyUI，可用 `GEM_COMFY` 和 `GEM_PYTHON` 指定受信任的源码目录和对应 Python。找不到兼容版本时在 `extensions/gem-comfy` 安装独立内核和虚拟环境，另预留约 15 GB。不会为内核新开网页端口。
 - LoRA 存放在 Next Trainer 的 `output_anima_loras/`，图片存放在所用 ComfyUI 的 `output/Anima-Gem/`。当前结果在出图页预览，完整历史在「文件管理」中查看、重命名、批量下载或删除。PNG 带提示词和生成参数，复用参考图时需重新选择图片。上传图片会在浏览器缩小至最长边 1600 像素，任务完成后删除临时输入，未提交的上传会在下次上传时清理超过 24 小时的文件。释放实例前请下载成品。
 
@@ -143,6 +145,25 @@ Anima 模型使用 Danbooru 风格的画师标签：画师名字前面必须带 
 - 下拉选择权重会写成 `(@画师名:1.2)` 这样的权重标签，选回 1.0 恢复普通写法，点 `×` 从提示词移除。建议权重从 0.7–1.2 试起，太高会把画风糊到整个画面。
 - 列表里没有的画师可直接手写 `@你的画师名`（在候选菜单里也会出现「使用自定义标签」），下划线和大小写会在生成前自动规范成小写空格写法。
 - 画师标签必须带 `@`，且与「自动补齐画质词」不冲突：提交时画质词补在最前面，后面跟着你写的 `@画师名` 和画面描述。生成的 PNG 会保存完整提示词，可在文件管理中「复用参数」或「查看提示词」。
+
+### 用 SnapRef v3 参考角色和画风（不用训练 LoRA）
+
+Anima-Gem 的「参考图生成」默认使用 SnapRef v3。它是一组参考适配器权重，不是普通 LoRA，也不需要先训练：上传一张参考图，就能把图中的角色、服装和画风带到新的姿势、表情、场景和光线里。适配器由工作台内置的 SnapRef 运行时在采样时挂到模型上，随 Anima-Gem 一起安装。
+
+1. 在「图像生成」左侧「参考图生成」上传参考图；多视图设定稿可先在画布上拖框，只取框内的人物。不想要参考时点「移除参考图」恢复普通文生图。
+2. 「参考方式」保持 `SnapRef v3 · 角色与画风参考`；想用原来的 VAE 图生图，可切换到 `传统重绘`，那时才使用「重绘强度」百分比。
+3. 选「参考模式」：
+   - **角色与画风**（默认，`cs`）：角色、服装和画风都取自参考图。提示词只写场景、动作、表情、构图和光线，例如 `masterpiece, best quality, score_7, safe, 1girl, solo, sitting at a cafe table, holding a cup, smile, window, daylight`。不要重复写参考图的发色、瞳色和衣服。
+   - **仅角色**（`char`）：只取角色，画风由底模和提示词决定；可在提示词里用 `@画师名` 或画风词。
+   - **仅画风**（`style`）：只取线条、上色、光影和配色；提示词里要写清新角色和场景，参考图里的人物不会带入。建议 Strength 从 1.00 往下试（例如 0.35–0.8）。
+4. 调「参考强度 Strength」：线性刻度，`1.00` 是训练默认值，`0` 相当于不用这张参考，范围 `0–2.00`，步进 `0.05`。想更贴近参考图的角色或细节就往上调，想更听从提示词就往下调；仅画风模式高于 1.00 时可能把参考图的人物也带进来。固定种子多生成几张，更容易比较不同强度。
+5. 「SnapRef 进阶设置 → 细节还原 Fidelity」默认 `1.00`，保留参考图全部细节；调低会让画面更听从提示词，适合换动作、服装或构图时。范围 `0–1.00`。
+6. 「添加第二张参考图」：同一角色的另一视角或另一套服装可放第二张，每张都有自己的 Strength。「双人模式」勾选后两张图各代表一位不同角色（最多两位；提示词写 `2girls`、`2boys` 或 `1girl, 1boy` 等人物标签和场景，不写外貌）。仅画风模式不启用双人；此时第二张可放同一画师的另一张画，作为画风的补充参考。
+7. 采样：至少有一张参考图 Strength 大于 0 且使用 SnapRef 时，按官方 v3 模型卡推荐的 `Euler + simple` 调度；建议 CFG 4.5、28 步、Strength 1.0、Fidelity 1.0。页面保留你的步数和 CFG（默认 4.0，可手动改 4.5）。勾选「自动补齐画质词」时，角色与画风 / 仅画风参考在启用状态下只补 `masterpiece, best quality, score_7, safe,`，不会再用通用上色词盖住参考画风；仅角色、未启用参考或传统重绘保持原有完整画质词。
+
+参考图仍由浏览器缩到最长边 1600 像素后上传，任务结束即删除临时文件。生成 PNG 会记录 `SnapRef v3`、参考模式、两个强度、Fidelity、双人开关和实际参考张数，文件管理中「复用参数」可恢复这些数值，但参考图本身需要重新上传。选择普通 Anima LoRA 时仍会先加载 LoRA 再应用参考适配器，建议从默认 LoRA 强度 0.65 试起，角色特征互相干扰时分别单独使用。
+
+运行时来自 [ArcAnima/SnapRef](https://github.com/ArcAnima/SnapRef) 的 `comfyui_nodes/snapref/`（Apache-2.0，固定提交原样内置在 `webui/snapref_runtime/`，不依赖实例另装自定义节点）；权重来自 [0ppxnhximxr/snapref-v3](https://huggingface.co/0ppxnhximxr/snapref-v3)，适用 CircleStone Labs 非商业许可。上游在 Anima base v1.0 上训练和评测；在 Anima-Gem 2.9B 上，运行时会自动把 28 层适配器映射到 40 层模型，实际还原度建议用自己的种子、提示词和强度核对。传统重绘、文生图与 LoRA 训练保持原样。
 
 ## 更换云实例
 

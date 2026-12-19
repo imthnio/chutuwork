@@ -11,6 +11,11 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
 
+if __package__:
+    from .gem_snapref import ADAPTER as SNAPREF_ADAPTER, MODE_LABELS, snapref_plan
+else:
+    from gem_snapref import ADAPTER as SNAPREF_ADAPTER, MODE_LABELS, snapref_plan
+
 
 def pixels(path, size, fit=False):
     import numpy as np
@@ -27,6 +32,99 @@ def pixels(path, size, fit=False):
             )
         )
         return torch.from_numpy(np.array(image).astype(np.float32) / 255.0)[None]
+
+
+def reference_pixels(path):
+    """Full reference picture as ComfyUI IMAGE [1, H, W, 3], aspect untouched.
+
+    SnapRef shrinks the reference itself to at most 1 megapixel, so it must
+    not be padded or cropped to the output size like the legacy VAE redraw.
+    """
+    import numpy as np
+    import torch
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as raw:
+        rgb = ImageOps.exif_transpose(raw).convert("RGB")
+        return torch.from_numpy(np.asarray(rgb).astype(np.float32) / 255.0)[None]
+
+
+def load_snapref_runtime():
+    """Import the vendored upstream SnapRef nodes inside the ComfyUI interpreter."""
+    import importlib.util
+    import types
+
+    folder = HERE / "snapref_runtime"
+    entry = folder / "__init__.py"
+    if not entry.is_file():
+        raise RuntimeError("缺少内置 SnapRef 运行时，请更新工作台后重试")
+    name = "chutu_snapref_runtime"
+    loaded = sys.modules.get(name)
+    if loaded is not None:
+        return loaded
+    # SnapRef only registers its browser routes when ComfyUI's PromptServer is
+    # importable. The headless worker has no server; a temporary stub keeps the
+    # import side-effect free and is removed right after loading.
+    stub = types.ModuleType("server")
+
+    class PromptServer:
+        instance = None
+
+    stub.PromptServer = PromptServer
+    added = "server" not in sys.modules
+    if added:
+        sys.modules["server"] = stub
+    try:
+        spec = importlib.util.spec_from_file_location(
+            name, entry, submodule_search_locations=[str(folder)]
+        )
+        if spec is None or spec.loader is None:
+            raise RuntimeError("无法加载内置 SnapRef 运行时")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception:
+            sys.modules.pop(name, None)
+            raise
+        return module
+    finally:
+        if added:
+            sys.modules.pop("server", None)
+
+
+def apply_snapref(model, clip, vae, runtime, plan, read_image=reference_pixels):
+    """Patch an Anima ModelPatcher with SnapRef v3 for one generation job."""
+    refs = plan["refs"]
+    first = read_image(refs[0][0])
+    second = read_image(refs[1][0]) if len(refs) > 1 else None
+    patched = runtime.SnapRef().apply(
+        model=model,
+        clip=clip,
+        vae=vae,
+        image=first,
+        adapter=SNAPREF_ADAPTER,
+        mode=plan["mode"],
+        ref_in_uncond=False,
+        ref_megapixels=1.0,
+        strength=0.0,  # log-scale global attention stays trained; weights below are linear
+        ref_caption="",
+        ref_guidance_on=False,
+        correction="apg",
+        ref_end=1.0,
+        image_2=second,
+        image_3=None,
+        use_batch=False,
+        multi_layout="separate",
+        weight_1=refs[0][1],
+        weight_2=refs[1][1] if len(refs) > 1 else 1.0,
+        weight_3=1.0,
+        fidelity=plan["fidelity"],
+        two_characters=plan["two_characters"],
+    )
+    if not isinstance(patched, (tuple, list)) or len(patched) != 1:
+        raise RuntimeError("SnapRef 运行时返回了意外的模型输出")
+    return patched[0]
 
 
 def training_conditions(job, encode):
@@ -132,7 +230,7 @@ def render(job):
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA unavailable")
-    for kind in ("diffusion_models", "text_encoders", "vae"):
+    for kind in ("diffusion_models", "text_encoders", "vae", "loras"):
         folder_paths.add_model_folder_path(
             kind, str(Path(config["models"]) / kind), is_default=True
         )
@@ -174,7 +272,20 @@ def render(job):
         print("GEM:理解提示词")
         (pos,) = nodes.CLIPTextEncode().encode(clip, *val(4))
         (neg,) = nodes.CLIPTextEncode().encode(clip, *val(5))
-        if job["reference"]:
+        plan = snapref_plan(job)
+        if plan is not None:
+            label = MODE_LABELS[plan["mode"]]
+            strengths = " + ".join(f"{weight:.2f}" for _, weight in plan["refs"])
+            print(
+                f"GEM:SnapRef v3 · {label} · 强度 {strengths} · Fidelity {plan['fidelity']:.2f}"
+                + (" · 双人" if plan["two_characters"] else "")
+            )
+            runtime = load_snapref_runtime()
+            model = apply_snapref(model, clip, vae, runtime, plan)
+        legacy_reference = (
+            job.get("ref_engine", "img2img") == "img2img" and bool(job.get("reference"))
+        )
+        if legacy_reference:
             print("GEM:编码人设图")
             (latent,) = nodes.VAEEncode().encode(
                 vae, pixels(job["reference"], (w, h), fit=True)
@@ -206,6 +317,9 @@ def render(job):
                 up_model = None
 
         base_seed, _, steps, cfg, sampler, schedule, denoise = val(7)
+        if plan is not None:
+            # SnapRef v3 model card: CFG 4.5 · Euler / simple · 28 steps · Strength 1.0 · Fidelity 1.0.
+            schedule = "simple"
         for idx in range(count):
             cur_seed = (base_seed + idx) % (2**32)
             val(9)[0] = "Anima-Gem/studio-" + secrets.token_hex(8)
@@ -244,8 +358,18 @@ def render(job):
                     "weight": job["weight"],
                     "reference": bool(job["reference"]),
                     "denoise": denoise,
+                    "method": "snapref" if job.get("ref_engine") == "snapref" else "img2img",
                 }
             }
+            if extra["gem"]["method"] == "snapref":
+                extra["gem"].update(
+                    snap_mode=job.get("snap_mode", "cs"),
+                    snap_strength=job.get("snap_strength", 1.0),
+                    snap_strength_2=job.get("snap_strength_2", 1.0),
+                    snap_fidelity=job.get("snap_fidelity", 1.0),
+                    snap_two=bool(job.get("snap_two", False)),
+                    snap_references=len(plan["refs"]) if plan is not None else 0,
+                )
             if job["reference"] or job["lora"] or scale > 1 or count > 1:
                 extra["gem"]["settings"] = {
                     key: job[key]
@@ -268,4 +392,8 @@ def render(job):
 
 
 if __name__ == "__main__":
-    render(json.loads(Path(sys.argv.pop(1)).read_text()))
+    try:
+        render(json.loads(Path(sys.argv.pop(1)).read_text()))
+    except Exception as error:
+        print("FAIL:" + str(error).splitlines()[0][:300], flush=True)
+        raise

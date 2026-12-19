@@ -101,7 +101,7 @@ def plan(state, options):
     runtime = comfy / ".venv"
     shared = False
     if model == "gem":
-        for kind, name, *_ in gem_setup.FILES:
+        for kind, name, *_ in gem_setup.ASSETS:
             path = store / "anima-gem" / kind / name
             weights(path)
             for ext in (".part", ".aria.part", ".aria.part.aria2"):

@@ -314,6 +314,12 @@ _sync_easy_ui_and_scripts() {
   for file in "$SCRIPT_DIR/webui/"*.py "$SCRIPT_DIR/webui/"*.js "$SCRIPT_DIR/webui/index.html" "$SCRIPT_DIR/webui/gem_workflow.json" "$SCRIPT_DIR/webui/artists.json"; do
     _install_file "$file" "$repo_root/krea2_easy_ui/$(basename "$file")" 644
   done
+  if [[ -d "$SCRIPT_DIR/webui/snapref_runtime" ]]; then
+    mkdir -p "$repo_root/krea2_easy_ui/snapref_runtime"
+    for file in "$SCRIPT_DIR/webui/snapref_runtime/"*.py; do
+      _install_file "$file" "$repo_root/krea2_easy_ui/snapref_runtime/$(basename "$file")" 644
+    done
+  fi
 
   for file in "$SCRIPT_DIR/scripts/"*.sh; do
     _install_file "$file" "$repo_root/krea2_easy_scripts/$(basename "$file")" 755

@@ -56,12 +56,13 @@
   async function reuseSettings(name) {
     try {
       const row=await (await request("/api/gem/settings/"+encodeURIComponent(name))).json();
-      for(const field of ["Prompt","Neg","Size","Steps","Cfg","Seed","Weight","Lora","Denoise","Upscale"]){
+      for(const field of ["Prompt","Neg","Size","Steps","Cfg","Seed","Weight","Lora","Denoise","Upscale","RefEngine","SnapMode","SnapStrength","SnapStrength2","SnapFidelity"]){
         if(row[field]!==undefined&&row[field]!==null) el(field).value=row[field];
       }
-      el("Denoise").oninput();el("Remove").click();
+      el("Denoise").oninput();el("Remove").click();el("SnapTwo").checked=!!row.SnapTwo;updateRefMode();
       renderArtistChips();
-      el("Msg").textContent=row.hadReference?"已复用参数，请重新上传原参考图。":"已填入这张图的参数。清空种子即可随机生成。";
+      const refNote=row.hadReference?"已复用参数，请重新上传原参考图"+(row.SnapTwo?"（双人模式需上传两张）":Number(row.SnapReferences)>1?"（本次使用了两张）":"")+"。":"已填入这张图的参数。清空种子即可随机生成。";
+      el("Msg").textContent=refNote;
       el("Prompt").focus();
     } catch(e) {el("Msg").textContent=e.message}
   }
@@ -115,7 +116,29 @@
     finally{if(v===version) timer=setTimeout(poll,wait)}
   }
   window.refreshGemStatus=()=>poll(true);
-  let ready=false,training=false,uploading=false,modelsSig="",reference=null,crop=null,origin=null;
+  let ready=false,training=false,uploading=false,modelsSig="",reference=null,reference2=null,crop=null,origin=null;
+  const SNAP_HINTS={
+    cs:"提示词只写场景、动作、构图与光线；角色外貌和画风由参考图提供。1.00 为训练默认强度，向上更贴近参考，向下给提示词更多自由。",
+    char:"提示词写场景；角色来自参考图，画风由底模和你的画风词决定（可用 @画师）。Strength 向上更像参考图，向下更自由。",
+    style:"提示词要写角色和场景；只取参考图的线条、上色与光影，参考图里的人物不会带入。Strength 可从 1.00 往下试（如 0.35–0.8）。",
+  };
+  function updateRefMode(){
+    const engine=el("RefEngine").value,mode=el("SnapMode").value,snap=engine==="snapref";
+    el("SnapOpts").hidden=!snap;el("RedrawOpts").hidden=snap;
+    el("SnapMode").disabled=!snap;
+    el("SnapStrengthOut").textContent=Number(el("SnapStrength").value).toFixed(2);
+    el("SnapStrength2Out").textContent=Number(el("SnapStrength2").value).toFixed(2);
+    el("SnapFidelityOut").textContent=Number(el("SnapFidelity").value).toFixed(2);
+    el("SnapHint").textContent=SNAP_HINTS[mode]||SNAP_HINTS.cs;
+    if(mode==="style") el("SnapTwo").checked=false;
+    el("SnapTwo").disabled=mode==="style"||!reference2;
+    el("Ref2Label").textContent=el("SnapTwo").checked?"第二位角色 · 双人模式下两张参考图各是一位不同角色":mode==="style"?"第二张画风参考图 · 同一画师的另一张画（选填）":"第二张参考图 · 同一角色的另一视角（选填）";
+    const snapActive=snap&&!!reference&&(Number(el("SnapStrength").value)>0||(!!reference2&&Number(el("SnapStrength2").value)>0));
+    el("SamplerNote").textContent=snapActive?"Euler · simple（SnapRef v3 推荐调度；参考强度为 0 时按普通文生图）":"Euler · sgm_uniform";
+  }
+  function clearSecond(){
+    reference2=null;el("File2").value="";el("Ref2Box").hidden=true;el("AddRef2").hidden=false;
+  }
   try { training=sessionStorage.getItem("gem_mode")==="train"; } catch {}
   function display() {
     window.gemReady=ready;
@@ -583,7 +606,29 @@
   canvas.onpointerup=canvas.onpointercancel=()=>{origin=null;if(crop&&Math.min(...crop.slice(2))<32)crop=null;paint()};
   el("Reset").onclick=()=>{crop=null;paint()};
   el("Denoise").oninput=()=>el("Amount").textContent=Math.round(el("Denoise").value*100)+"%";
-  el("Remove").onclick=()=>{reference=null;crop=null;el("File").value="";el("RefPanel").hidden=el("Remove").hidden=true};
+  el("RefEngine").onchange=el("SnapMode").onchange=el("SnapTwo").onchange=updateRefMode;
+  el("SnapStrength").oninput=el("SnapStrength2").oninput=el("SnapFidelity").oninput=updateRefMode;
+  el("AddRef2").onclick=()=>el("File2").click();
+  el("Remove2").onclick=()=>{clearSecond();el("SnapTwo").checked=false;updateRefMode();el("Msg").textContent="已移除第二张参考图。";};
+  el("File2").onchange=async()=>{
+    try {
+      const file=el("File2").files[0];
+      if(!file)return;
+      reference2=await scaled(file);
+      el("Ref2Preview").src=reference2.toDataURL("image/jpeg",.86);
+      el("Ref2Box").hidden=false;el("AddRef2").hidden=true;
+      updateRefMode();
+      el("Msg").textContent="已添加第二张参考图。";
+    } catch(e) {
+      clearSecond();el("SnapTwo").checked=false;updateRefMode();
+      el("Msg").textContent=e.message;
+    }
+  };
+  el("Remove").onclick=()=>{
+    reference=null;crop=null;el("File").value="";clearSecond();
+    el("RefPanel").hidden=el("Remove").hidden=true;el("SnapTwo").checked=false;
+    updateRefMode();
+  };
   async function scaled(file){
     if(!file||file.size>30*1024**2)throw Error("请选择 30 MB 以内的图片");
     const img=new Image(),url=URL.createObjectURL(file);
@@ -599,9 +644,11 @@
   el("File").onchange=async()=>{
     try {
       reference=await scaled(el("File").files[0]);crop=null;paint();
+      clearSecond();updateRefMode();
       el("RefPanel").hidden=el("Remove").hidden=false;
     }catch(e){el("Remove").click();el("Msg").textContent=e.message}
   };
+  updateRefMode();
   let datasetFiles=[];
   function renderDataset(){
     const nodes=[];
@@ -706,14 +753,24 @@
   el("Form").onsubmit=e=>{
     e.preventDefault();
     submit(async()=>{
+      const engine=el("RefEngine").value,snapMode=el("SnapMode").value;
       const ref=reference?await sendImage(reference,crop):"";
+      const ref2=engine==="snapref"&&reference2?await sendImage(reference2,null):"";
       let prompt=el("Prompt").value.trim();
       if(el("AutoQuality").checked && prompt && !/masterpiece|score_7/i.test(prompt)){
-        prompt="masterpiece, best quality, score_7, safe, anime illustration, delicate thin lineart, fine lines, clean anime coloring, natural lighting, "+prompt;
+        // SnapRef 角色与画风 / 仅画风模式由参考图决定线条和上色，只补基础画质词，避免通用画风词把参考画风冲淡。
+        const snapOn=engine==="snapref"&&!!reference&&(Number(el("SnapStrength").value)>0||(!!reference2&&Number(el("SnapStrength2").value)>0));
+        const keepReferenceStyle=snapOn&&(snapMode==="cs"||snapMode==="style");
+        const quality=keepReferenceStyle?"masterpiece, best quality, score_7, safe, ":"masterpiece, best quality, score_7, safe, anime illustration, delicate thin lineart, fine lines, clean anime coloring, natural lighting, ";
+        prompt=quality+prompt;
       }
       await postJSON("/api/gem/start",{prompt,negative:el("Neg").value,size:el("Size").value,
         steps:Number(el("Steps").value),cfg:Number(el("Cfg").value),seed:el("Seed").value===""?-1:Number(el("Seed").value),
-        reference:ref,denoise:Number(el("Denoise").value),lora:el("Lora").value,weight:Number(el("Weight").value),
+        reference:ref,reference_2:ref2,ref_engine:engine,snap_mode:snapMode,
+        snap_strength:Number(el("SnapStrength").value),snap_strength_2:Number(el("SnapStrength2").value),
+        snap_fidelity:Number(el("SnapFidelity").value),
+        snap_two:engine==="snapref"&&snapMode!=="style"&&!!reference2&&el("SnapTwo").checked,
+        denoise:Number(el("Denoise").value),lora:el("Lora").value,weight:Number(el("Weight").value),
         upscale:Number(el("Upscale").value)||1,count:Number(el("Count").value)||1});
     });
   };

@@ -618,6 +618,17 @@
     #gemRefPanel label { margin-top:10px; }
     #gemAmount { margin-left:6px; font-weight:600; color:var(--accent-hover); }
     #gemRefPanel p { margin-top:6px; font-size:11.5px; color:var(--ink-3); line-height:1.55; }
+    #gemRefPanel .pair { margin-top:10px; }
+    #gemSnapStrengthOut, #gemSnapStrength2Out, #gemSnapFidelityOut { margin-left:6px; font-weight:600; color:var(--accent-hover); }
+    #gemSnapHint { margin-top:8px; }
+    #gemAddRef2 { margin-top:10px; }
+    #gemSnapTwoLabel { margin-top:10px; }
+    #gemSnapOpts details { margin-top:10px; }
+    #gemSnapOpts details label { margin-top:8px; }
+    #gemRef2Box { margin-top:10px; padding:10px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
+    #gemRef2Preview { display:block; max-width:100%; max-height:150px; margin:0 auto 8px; border-radius:9px; background:var(--surface-3); }
+    #gemRef2Box .line { justify-content:space-between; margin-top:0; gap:10px; }
+    #gemRef2Box label { margin-top:10px; }
     #gemTrainForm input#gemName { font-family:var(--mono); font-size:12.5px; }
     #gemTrainMonitor .meter { margin-top:8px; }
     #gemTraining .badge.ok { flex:none; }
@@ -1592,17 +1603,47 @@
           </section>
           <section>
             <div class="card-title">
-              <h2><svg><use href="#photo"/></svg>参考图生成</h2>
+              <h2><svg><use href="#photo"/></svg>参考图生成 <span class="badge">SnapRef v3</span></h2>
               <button type="button" class="plain" id="gemRemove" hidden>移除参考图</button>
             </div>
-            <p>可选：上传人设图或参考图后可框选人物区域并调节重绘强度。</p>
+            <p>可选：上传一张角色参考图。SnapRef v3 不用训练 LoRA，只需一张参考图就能复现相同的角色和画风，并换到新的姿势与场景；也可以切换为传统重绘。</p>
             <div class="gemRef">
               <input type="file" id="gemFile" accept="image/png,image/jpeg,image/webp">
               <div id="gemRefPanel" hidden>
                 <canvas id="gemCanvas" aria-label="拖选人设图中的人物区域"></canvas>
-                <div class="line"><small>拖框选取人物，或用整图</small><button type="button" id="gemReset" class="plain">恢复整图</button></div>
-                <label>重绘强度 <output id="gemAmount">50%</output><input type="range" min="0.1" max="1" step="0.05" id="gemDenoise" value="0.5"></label>
-                <p>小幅调整试 30%，大幅改画试 70%。画幅不符时会居中裁剪。参考重绘无法保证人物完全一致。</p>
+                <div class="line"><small>拖框选取人物，或用整图；只把框内区域当作参考</small><button type="button" id="gemReset" class="plain">恢复整图</button></div>
+                <div class="pair">
+                  <label>参考方式<select id="gemRefEngine">
+                    <option value="snapref" selected>SnapRef v3 · 角色与画风参考</option>
+                    <option value="img2img">传统重绘 · 原图图生图</option>
+                  </select></label>
+                  <label>参考模式<select id="gemSnapMode">
+                    <option value="cs" selected>角色与画风 · 复现人物和画风</option>
+                    <option value="char">仅角色 · 画风由提示词决定</option>
+                    <option value="style">仅画风 · 提示词写角色和场景</option>
+                  </select></label>
+                </div>
+                <div id="gemSnapOpts">
+                  <label>参考强度 Strength <output id="gemSnapStrengthOut">1.00</output><input type="range" id="gemSnapStrength" min="0" max="2" step="0.05" value="1.0"></label>
+                  <p id="gemSnapHint" class="gem-ref-note">提示词只写场景、动作、构图与光线；角色外貌和画风由参考图提供。1.00 为训练默认强度，向上更贴近参考，向下给提示词更多自由。</p>
+                  <input type="file" id="gemFile2" accept="image/png,image/jpeg,image/webp" hidden>
+                  <button type="button" class="btn btn-soft btn-sm" id="gemAddRef2">＋ 添加第二张参考图</button>
+                  <div id="gemRef2Box" hidden>
+                    <img id="gemRef2Preview" alt="第二张参考图">
+                    <div class="line"><small id="gemRef2Label">第二张参考图 · 同一角色的另一视角（选填）</small><button type="button" class="plain" id="gemRemove2">移除第二张</button></div>
+                    <label>第二张强度 Strength <output id="gemSnapStrength2Out">1.00</output><input type="range" id="gemSnapStrength2" min="0" max="2" step="0.05" value="1.0"></label>
+                  </div>
+                  <label class="chk-label" id="gemSnapTwoLabel"><input type="checkbox" id="gemSnapTwo"> 双人模式：两张参考图各是一位不同的角色，提示词用 2girls、1girl, 1boy 等并只写场景</label>
+                  <details>
+                    <summary>SnapRef 进阶设置</summary>
+                    <label>细节还原 Fidelity <output id="gemSnapFidelityOut">1.00</output><input type="range" id="gemSnapFidelity" min="0" max="1" step="0.05" value="1.0"></label>
+                    <p class="gem-ref-note">Fidelity 1.00 保留参考图的全部细节，调低会更听从提示词，适合想换动作、服装或构图时。仅画风模式建议 Strength 从 1.00 往下试（如 0.35–0.8）；强度 0 表示不使用这张参考图。</p>
+                  </details>
+                </div>
+                <div id="gemRedrawOpts" hidden>
+                  <label>重绘强度 <output id="gemAmount">50%</output><input type="range" min="0.1" max="1" step="0.05" id="gemDenoise" value="0.5"></label>
+                  <p>小幅调整试 30%，大幅改画试 70%。画幅不符时会居中裁剪。传统重绘无法保证人物完全一致。</p>
+                </div>
               </div>
             </div>
           </section>
@@ -1624,7 +1665,7 @@
             <p class="artist-foot">点选即插入提示词；建议 1–2 位，权重 0.7–1.2 效果较稳。也可在提示词里直接写 <code>@艺术家名</code>。</p>
           </div>
           <div id="gemArtistChips" class="artist-chips" aria-label="已选艺术家" hidden></div>
-          <label class="chk-label" style="margin-top:10px"><input type="checkbox" id="gemAutoQuality" checked> 自动补齐完稿画质与上色词（避免出线稿 / 白底草图）</label>
+          <label class="chk-label" style="margin-top:10px"><input type="checkbox" id="gemAutoQuality" checked> 自动补齐完稿画质与上色词（SnapRef 角色 / 画风参考时只补基础画质词，避免盖住参考画风）</label>
           <div class="pair" style="margin-top:12px">
             <label>画幅与比例<select id="gemSize">
               <option value="1024x1024">1:1 正方形 / 头像 (1024×1024)</option>
@@ -1665,7 +1706,7 @@
               <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
               <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.0" required></label>
             </div>
-            <p>Euler · sgm_uniform</p>
+            <p id="gemSamplerNote">Euler · sgm_uniform</p>
           </details>
           <button id="gemStart" class="btn btn-primary btn-lg" type="submit"><svg><use href="#spark"/></svg>生成图片</button>
         </section>

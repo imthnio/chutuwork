@@ -62,7 +62,17 @@ class Job(BaseModel):
     # Anima-Gem 模型卡推荐 CFG 3.5–5.0；页面为日漫细线条取 4.0。
     cfg: float = Field(4.0, ge=1, le=10, allow_inf_nan=False)
     reference: str = ""
+    reference_2: str = ""
     denoise: float = Field(0.5, ge=0.1, le=1, allow_inf_nan=False)
+    # img2img keeps the original VAE redraw. snapref applies the SnapRef v3
+    # reference adapter; strength is the linear per-picture weight of the
+    # simple SnapRef node (1.0 = as trained, 0 = off, 2 = twice).
+    ref_engine: Literal["img2img", "snapref"] = "img2img"
+    snap_mode: Literal["cs", "char", "style"] = "cs"
+    snap_strength: float = Field(1.0, ge=0.0, le=2.0, allow_inf_nan=False)
+    snap_strength_2: float = Field(1.0, ge=0.0, le=2.0, allow_inf_nan=False)
+    snap_fidelity: float = Field(1.0, ge=0.0, le=1.0, allow_inf_nan=False)
+    snap_two: bool = False
     lora: str = ""
     weight: float = Field(0.65, ge=0.05, le=1.5, allow_inf_nan=False)
     upscale: Literal[1, 2, 4] = 1
@@ -144,6 +154,13 @@ def install(app, state):
                 "Denoise": meta["denoise"],
                 "Upscale": str(s.get("upscale", 1)),
                 "hadReference": meta["reference"],
+                "RefEngine": meta.get("method", "img2img"),
+                "SnapMode": meta.get("snap_mode", "cs"),
+                "SnapStrength": meta.get("snap_strength", 1.0),
+                "SnapStrength2": meta.get("snap_strength_2", 1.0),
+                "SnapFidelity": meta.get("snap_fidelity", 1.0),
+                "SnapTwo": bool(meta.get("snap_two", False)),
+                "SnapReferences": int(meta.get("snap_references", 0)),
             }
         w = {
             n["id"]: n["widgets_values"]
@@ -161,6 +178,13 @@ def install(app, state):
             "Denoise": 0.5,
             "Upscale": "1",
             "hadReference": False,
+            "RefEngine": "img2img",
+            "SnapMode": "cs",
+            "SnapStrength": 1.0,
+            "SnapStrength2": 1.0,
+            "SnapFidelity": 1.0,
+            "SnapTwo": False,
+            "SnapReferences": 0,
         }
 
     def files(folder, pattern):
@@ -352,8 +376,10 @@ def install(app, state):
 
                 if mode == "train":
                     job["images"] = [use(key) for key in job["images"]]
-                elif job["reference"]:
-                    job["reference"] = use(job["reference"])
+                else:
+                    for field in ("reference", "reference_2"):
+                        if job.get(field):
+                            job[field] = use(job[field])
             current = state.gem_status = {
                 "state": "running",
                 "mode": mode,
@@ -478,6 +504,15 @@ def install(app, state):
         job.prompt = normalize_artists(job.prompt)
         if job.size not in SIZES or not job.prompt.strip():
             raise HTTPException(422, "请填写提示词并选择画幅")
+        if job.ref_engine == "snapref":
+            if job.reference_2 and not job.reference:
+                raise HTTPException(422, "请先上传第一张参考图，再添加第二张")
+            if job.snap_two and job.snap_mode == "style":
+                raise HTTPException(422, "双人模式不适用于仅画风参考，请改用「角色与画风」或「仅角色」")
+            if job.snap_two and not (job.reference and job.reference_2):
+                raise HTTPException(422, "双人模式需要上传两张角色参考图，每个角色一张")
+        elif job.reference_2:
+            raise HTTPException(422, "第二张参考图仅用于 SnapRef v3 模式")
         if job.seed < 0:
             job.seed = secrets.randbits(32)
         data = job.dict()

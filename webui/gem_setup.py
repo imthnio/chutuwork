@@ -12,8 +12,10 @@ import time
 from pathlib import Path
 
 if __package__:
+    from . import gem_snapref
     from .shared_models import find_files
 else:
+    import gem_snapref
     from shared_models import find_files
 
 REV = "a277b5bf213e8a44fa34817b7770b54f86ef4cea"  # ComfyUI v0.46.0
@@ -38,6 +40,9 @@ FILES = (
         "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
     ),
 )
+# Runtime assets: the three model files above plus the SnapRef v3 reference
+# adapter (stored under models/loras). FILES stays the workflow's model list.
+ASSETS = (*FILES, gem_snapref.adapter_entry())
 
 
 def progress(text):
@@ -58,7 +63,7 @@ def configured(root):
             or not (Path(info["comfy"]) / "nodes.py").is_file()
         ):
             return None
-        for kind, name, _, _ in FILES:
+        for kind, name, _, _ in ASSETS:
             cur = stamp(Path(info["models"]) / kind / name)
             saved = info["stamps"][name]
             # Ignore st_dev (index 0) because overlayfs/AutoFS device IDs change across container reboots.
@@ -202,11 +207,7 @@ def download(path, kind, name, size, digest):
     occupied = active.stat().st_blocks * 512 if active.is_file() else 0
     if shutil.disk_usage(path.parent).free + occupied < size:
         raise RuntimeError("数据盘空间不足，请释放空间后重试")
-    route = (
-        "zamay/Anima-Gem-2.9B/resolve/main/"
-        if kind == "diffusion_models"
-        else "circlestone-labs/Anima/resolve/main/split_files/" + kind + "/"
-    ) + name
+    route = gem_snapref.remote_route(kind, name)
     official = "https://huggingface.co"
     preferred = (
         official if Path("/.mornai").exists() else os.getenv("HF_ENDPOINT") or official
@@ -459,14 +460,14 @@ def setup(root):
     os.environ.setdefault("UV_HTTP_TIMEOUT", "180")
     comfy, python = engine(root)
     models = (root / "sd-models/anima-gem").resolve()
-    for entry in FILES:
+    for entry in ASSETS:
         prepare_asset(root, models, entry)
     info = {
         "version": REV,
         "python": str(python),
         "comfy": str(comfy),
         "models": str(models),
-        "stamps": {name: stamp(models / kind / name) for kind, name, _, _ in FILES},
+        "stamps": {name: stamp(models / kind / name) for kind, name, _, _ in ASSETS},
     }
     file = root / "config/gem_runtime.json"
     file.parent.mkdir(parents=True, exist_ok=True)
