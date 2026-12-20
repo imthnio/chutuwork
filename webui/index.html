@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#151513" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>出图工作台</title>
 <link rel="stylesheet" href="/app.css">
 <script>
@@ -14,7 +14,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 </script>
 </head>
 <body>
-<svg class="icon-defs" aria-hidden="true" width="0" height="0">
+<svg class="icon-defs" aria-hidden="true" width="0" height="0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
   <defs>
     <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
     <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/></symbol>
@@ -23,7 +23,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
     <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></symbol>
     <symbol id="tune" viewBox="0 0 24 24"><path d="M3 6h3m5 0h10M3 18h10m5 0h3"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></symbol>
-    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5q0-2 2-1l12 7q1.5 1 0 2L8 20q-2 1-2-1z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 5q0-2 2-1l12 7q1.5 1 0 2L8 20q-2 1-2-1z"/></symbol>
     <symbol id="up" viewBox="0 0 24 24"><path d="M12 16V3m-6 6 6-6 6 6M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
     <symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
     <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
@@ -36,14 +36,14 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <rect x="26" y="16" width="58" height="46" rx="5" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
       <path d="M40 31h30M40 39h22M40 47h26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
-</defs>
+  </defs>
 </svg>
 <a class="skip-link" href="#mainContent">跳到主要内容</a>
 <div class="studio" id="studio">
   <aside class="rail" id="rail" aria-label="模型与工作区">
     <div class="rail-top">
       <a class="rail-brand" href="#/krea/train" aria-label="出图工作台 · 回到 Krea 2">
-        <span class="rail-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 13h16M20 9v22M12 27h16M13 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg></span>
+        <span class="rail-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 13h16M20 9v22M12 27h16M13 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
         <span class="rail-word"><b>出图工作台</b><small>STUDIO · 6008</small></span>
       </a>
       <button class="rail-toggle" id="railToggle" type="button" aria-controls="rail" aria-expanded="true" aria-label="收起导航栏" title="收起 / 展开导航栏（Alt+B）">
@@ -53,22 +53,22 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     <p class="rail-kicker"><span>工作区</span><i>WORKSPACES</i></p>
     <nav role="tablist" class="rail-nav" aria-label="工作区">
       <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true" title="Krea 2（Alt+1）">
-        <span class="rail-ico"><svg><use href="#layers"/></svg></span>
+        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg></span>
         <span class="rail-text"><b>Krea 2</b><small>LoRA 训练 · 图像生成</small></span>
         <span class="rail-idx" aria-hidden="true">01</span>
       </button>
       <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false" title="Anima-Gem（Alt+2）">
-        <span class="rail-ico"><svg><use href="#photo"/></svg></span>
+        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg></span>
         <span class="rail-text"><b>Anima-Gem</b><small>二次元出图 · 角色训练</small></span>
         <span class="rail-idx" aria-hidden="true">02</span>
       </button>
       <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false" title="MINIMAX-H3（Alt+3）">
-        <span class="rail-ico"><svg><use href="#play"/></svg></span>
+        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#play"/></svg></span>
         <span class="rail-text"><b>MINIMAX-H3</b><small>视频生成 · 角色 LoRA</small></span>
         <span class="rail-idx" aria-hidden="true">03</span>
       </button>
       <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false" title="文件管理（Alt+4）">
-        <span class="rail-ico"><svg><use href="#folder"/></svg></span>
+        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#folder"/></svg></span>
         <span class="rail-text"><b>文件管理</b><small>成品 · 模型 · 清理</small></span>
         <span class="rail-count" id="filesCountBadge">0</span>
       </button>
@@ -79,11 +79,11 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <span class="rail-text"><b id="themeLabel">浅色模式</b><small>深 / 浅色主题</small></span>
       </button>
       <button class="rail-tool" type="button" onclick="byId('help').showModal()" title="新手指南（?）">
-        <span class="rail-ico"><svg><use href="#book"/></svg></span>
+        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#book"/></svg></span>
         <span class="rail-text"><b>新手指南</b><small>第一次训练 LoRA</small></span>
       </button>
       <a class="rail-tool" id="proLink" target="_blank" rel="noopener noreferrer" title="打开 Next Trainer 专业版">
-        <span class="rail-ico"><svg><use href="#spark"/></svg></span>
+        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#spark"/></svg></span>
         <span class="rail-text"><b>专业版</b><small>Next Trainer</small></span>
         <svg class="rail-ext" aria-hidden="true"><use href="#arrow"/></svg>
       </a>
@@ -101,7 +101,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           <div class="task-dock-main">
             <div class="task-dock-top">
               <span class="task-dot"></span>
-              <span class="model-tag tag-gem" style="margin:0;flex:none">Anima-Gem</span>
+              <span class="model-tag tag-gem">Anima-Gem</span>
               <span id="gemMsg" class="task-msg">正在检查模型…</span>
               <b id="gemPct" class="task-pct" hidden>0%</b>
             </div>
@@ -115,7 +115,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           <div class="task-dock-main">
             <div class="task-dock-top">
               <span class="task-dot"></span>
-              <span class="model-tag tag-krea" style="margin:0;flex:none">Krea 2</span>
+              <span class="model-tag tag-krea">Krea 2</span>
               <span id="kreaDockMsg" class="task-msg"></span>
               <b id="kreaDockPct" class="task-pct" hidden>0%</b>
             </div>
@@ -125,7 +125,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           </div>
           <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
         </div>
-        <button class="btn btn-quiet" id="envBtn" hidden onclick="openEnvironment()"><svg><use href="#cpu"/></svg>运行环境</button>
+        <button class="btn btn-quiet" id="envBtn" hidden onclick="openEnvironment()"><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg>运行环境</button>
       </div>
     </header>
 
@@ -137,22 +137,22 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       </div>
       <div class="masthead-modes">
         <div class="mode-switch" id="kreaModes" role="group" aria-label="Krea 2 功能">
-          <button id="tabBtnTrain" onclick="switchTab('train')" aria-controls="paneTrain" aria-pressed="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
-          <button id="tabBtnGen" onclick="switchTab('gen')" aria-controls="paneGen" aria-pressed="false"><svg><use href="#photo"/></svg>图像生成</button>
+          <button id="tabBtnTrain" onclick="switchTab('train')" aria-controls="paneTrain" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>LoRA 训练</button>
+          <button id="tabBtnGen" onclick="switchTab('gen')" aria-controls="paneGen" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>图像生成</button>
         </div>
         <div class="mode-switch" id="fileModes" role="group" aria-label="文件分类" hidden>
-          <button data-category="krea" aria-controls="filesKrea" aria-pressed="false"><svg><use href="#layers"/></svg>Krea 2<small id="fileKreaCount">0</small></button>
-          <button data-category="gem" aria-controls="filesGem" aria-pressed="false"><svg><use href="#photo"/></svg>Anima-Gem<small id="fileGemCount">0</small></button>
-          <button data-category="h3" aria-controls="filesH3" aria-pressed="false"><svg><use href="#play"/></svg>MINIMAX-H3<small id="fileH3Count">0</small></button>
-          <button data-category="manage" aria-controls="filesManage" aria-pressed="false"><svg><use href="#tune"/></svg>模型管理</button>
+          <button data-category="krea" aria-controls="filesKrea" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>Krea 2<small id="fileKreaCount">0</small></button>
+          <button data-category="gem" aria-controls="filesGem" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>Anima-Gem<small id="fileGemCount">0</small></button>
+          <button data-category="h3" aria-controls="filesH3" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#play"/></svg>MINIMAX-H3<small id="fileH3Count">0</small></button>
+          <button data-category="manage" aria-controls="filesManage" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#tune"/></svg>模型管理</button>
         </div>
         <div class="mode-switch" id="h3Bar" role="group" aria-label="H3 功能" hidden>
-          <button id="h3TrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
-          <button id="h3GenerateTab" aria-pressed="true"><svg><use href="#play"/></svg>视频生成</button>
+          <button id="h3TrainTab" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>LoRA 训练</button>
+          <button id="h3GenerateTab" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#play"/></svg>视频生成</button>
         </div>
         <div class="mode-switch" id="gemBar" role="group" aria-label="Anima-Gem 功能" hidden>
-          <button id="gemTrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
-          <button id="gemDrawTab" aria-pressed="true"><svg><use href="#photo"/></svg>图像生成</button>
+          <button id="gemTrainTab" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>LoRA 训练</button>
+          <button id="gemDrawTab" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>图像生成</button>
         </div>
       </div>
     </section>
@@ -183,7 +183,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           </div>
         </div>
         <details id="profile" class="prompt-panel">
-          <summary><svg><use href="#tag"/></svg>人物特征与训练提示词 <small id="profileMode">可选</small></summary>
+          <summary><svg class="ico" aria-hidden="true"><use href="#tag"/></svg>人物特征与训练提示词 <small id="profileMode">可选</small></summary>
           <div class="prompt-stack">
             <label class="chk-label"><input type="checkbox" id="character_enabled"> 自动合并全局描述与每张图的独立提示词</label>
             <p>沿用上方触发词。填写任意人物特征即可启用。训练时合并，保留图片原有描述。可用「参数方案」保存设置。</p>
@@ -221,25 +221,25 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <label class="chk-label filename-caption"><input type="checkbox" id="kreaFilenameCaption">用文件名自动填写新图描述</label>
         <input type="file" id="fileInput" multiple accept=".png,.jpg,.jpeg,.webp,.bmp" hidden onchange="handleFiles(this.files); this.value=''">
         <button id="dropzone" onclick="byId('fileInput').click()">
-          <svg class="drop-frame" aria-hidden="true"><rect x="1" y="1" width="100%" height="100%" rx="13" style="width:calc(100% - 2px);height:calc(100% - 2px)"/></svg>
-          <svg class="art"><use href="#stack"/></svg>
+          <svg class="art" aria-hidden="true"><use href="#stack"/></svg>
           <strong><em>点击上传</em> 或拖放图片到这里</strong>
           <span>建议 10–30 张清晰图片 · JPG / PNG / WebP / BMP · 每张 ≤ 30 MB</span>
         </button>
         <div class="line" style="margin-top:12px">
           <input type="file" id="sheetInput" accept=".png,.jpg,.jpeg,.webp,.bmp" hidden>
-          <button class="btn btn-soft" id="splitOpen" onclick="byId('sheetInput').click()"><svg><use href="#stack"/></svg>角色设定图智能拆分</button>
+          <button class="btn btn-soft" id="splitOpen" onclick="byId('sheetInput').click()"><svg class="ico" aria-hidden="true"><use href="#stack"/></svg>角色设定图智能拆分</button>
           <p>选一张多视图设定图，先拆分预览，只上传你勾选的部分。</p>
         </div>
         <div class="upload-hint" id="imgUploadMsg" role="status"></div>
         <div class="line" id="captionTools" hidden>
-          <button class="btn btn-soft btn-sm" onclick="applyTriggerAll()"><svg><use href="#tag"/></svg>批量写入触发词</button>
+          <button class="btn btn-soft btn-sm" onclick="applyTriggerAll()"><svg class="ico" aria-hidden="true"><use href="#tag"/></svg>批量写入触发词</button>
           <label><input type="checkbox" id="overwriteCaptions"> 覆盖已有描述</label>
           <p>在每张图下补充独立提示词，如侧身、微笑。移开焦点自动保存。</p>
         </div>
         <div id="trainBulk" hidden></div>
         <div class="thumb-grid" id="thumbGrid"></div>
       </section>
+
       <section class="sheet">
         <div class="block-head"><h2><i class="num">2</i>训练目标</h2><p>选择后自动应用推荐参数</p></div>
         <div class="presets">
@@ -301,243 +301,247 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <p class="advice" id="advice"></p>
         <div id="presetInfo"></div>
         <details class="adv-box" id="advanced">
-          <summary><svg><use href="#tune"/></svg>进阶参数 <small>初次训练可保留默认值</small></summary>
-                  <!-- A. 常用微调 -->
-        <div class="adv-section">
-          <div class="adv-section-title">1. 训练轮数、画质与保存设置</div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">训练总轮数 <span class="adv-key">max_train_epochs</span></div>
-              <div class="adv-desc">完整学习一遍图片集算一轮。批量和梯度累积都为 1 时，总步数等于图片数 × 单图重复次数 × 轮数。</div>
-            </div>
-            <div class="adv-ctrl"><input type="number" id="epochs" value="16" min="1" max="200" onchange="renderTomlPreview()" /></div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">每 N 轮存一个备份 <span class="adv-key">save_every_n_epochs</span></div>
-              <div class="adv-desc">每隔几轮保存一个版本。用同一提示词和种子对比中后期版本。若角色总穿同一套衣服或只会一种表情，先试早一版。填 0 自动按总轮数的四分之一保存。</div>
-            </div>
-            <div class="adv-ctrl"><input type="number" id="saveEvery" value="4" min="0" max="100" onchange="renderTomlPreview()" /></div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">训练分辨率 <span class="adv-key">resolution</span></div>
-              <div class="adv-desc">日漫插画建议从 1024 开始，保留眼睛、发丝和线条细节。开启分桶后会适配原图比例，不必裁成方图。</div>
-            </div>
-            <div class="adv-ctrl">
-              <select id="resolution" onchange="renderTomlPreview()">
-                <option value="1024" selected>1024 × 1024（推荐高画质）</option>
-                <option value="768">768 × 768（更快更省显存）</option>
-                <option value="512">512 × 512（极速测试）</option>
-              </select>
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">单图重复学习次数 <span class="adv-key">num_repeats</span></div>
-              <div class="adv-desc">每张图在一轮里看几次。预设会按张数调整，图片多时减少重复。图片少时，补充不同视角比反复学习同一张更有用。</div>
-            </div>
-            <div class="adv-ctrl"><input type="number" id="numRepeats" value="4" min="1" max="50" onchange="renderTomlPreview()" /></div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">自动适配横图/竖图（分桶） <span class="adv-key">enable_bucket</span></div>
-              <div class="adv-desc">开启后软件会自动按原图比例分类学习，不需要你自己提前把所有图裁成正方形（建议保持开启）。</div>
-            </div>
-            <div class="adv-ctrl" style="display:flex; justify-content:flex-end;">
-              <label class="switch"><input type="checkbox" id="enableBucket" checked onchange="renderTomlPreview()" /><span class="slider"></span></label>
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">禁止小图强行放大 <span class="adv-key">bucket_no_upscale</span></div>
-              <div class="adv-desc">避免把本身尺寸较小的图强行拉大导致变糊（建议保持开启）。</div>
-            </div>
-            <div class="adv-ctrl" style="display:flex; justify-content:flex-end;">
-              <label class="switch"><input type="checkbox" id="bucketNoUpscale" checked onchange="renderTomlPreview()" /><span class="slider"></span></label>
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">保存精度 <span class="adv-key">save_precision</span></div>
-              <div class="adv-desc">成品 LoRA 文件的数据精度，一般保留 bf16，文件比 fp32 小。</div>
-            </div>
-            <div class="adv-ctrl">
-              <select id="savePrecision" onchange="renderTomlPreview()">
-                <option value="bf16" selected>bf16（推荐）</option>
-                <option value="fp16">fp16</option>
-                <option value="fp32">fp32（文件更大）</option>
-              </select>
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">保存断点续训状态 <span class="adv-key">save_state</span></div>
-              <div class="adv-desc">额外保存供续训使用的状态，会明显增加磁盘占用。本页不会自动恢复断点。</div>
-            </div>
-            <div class="adv-ctrl" style="display:flex; justify-content:flex-end;">
-              <label class="switch"><input type="checkbox" id="saveState" onchange="renderTomlPreview()" /><span class="slider"></span></label>
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">单步同时看几张图 / 梯度累积 <span class="adv-key">batch / grad_accum</span></div>
-              <div class="adv-desc">第一个值是同时处理的图片数，越大越占显存。第二个值是累积几批再更新一次。初次均填 1。</div>
-            </div>
-            <div class="adv-ctrl" style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-              <input type="number" id="batchSize" value="1" min="1" max="8" title="Batch Size" onchange="renderTomlPreview()" />
-              <input type="number" id="gradAccum" value="1" min="1" max="16" title="梯度累积" onchange="renderTomlPreview()" />
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">随机种子 <span class="adv-key">seed</span></div>
-              <div class="adv-desc">就像“固定剧本编号”：填同一个数字（默认 42）能让每次训练的随机顺序一致，方便对比改参数前后的差异，平时不用管。</div>
-            </div>
-            <div class="adv-ctrl"><input type="number" id="seed" value="42" onchange="renderTomlPreview()" /></div>
-          </div>
-        </div>
+          <summary><svg class="ico" aria-hidden="true"><use href="#tune"/></svg>进阶参数 <small>初次训练可保留默认值</small></summary>
 
-        <!-- B. 学习率与 LoRA 结构 -->
-        <div class="adv-section">
-          <div class="adv-section-title">2. 学习速度与 LoRA 容量设置</div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">学习率（学习步子大小） <span class="adv-key">learning_rate</span></div>
-              <div class="adv-desc">数字越大改得越猛、越容易学崩；太小则学不动。人物/物体默认 1e-4，画风默认 8e-5。</div>
+          <div class="adv-section">
+            <div class="adv-section-title">1. 训练轮数、画质与保存设置</div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">训练总轮数 <span class="adv-key">max_train_epochs</span></div>
+                <div class="adv-desc">完整学习一遍图片集算一轮。批量和梯度累积都为 1 时，总步数等于图片数 × 单图重复次数 × 轮数。</div>
+              </div>
+              <div class="adv-ctrl"><input type="number" id="epochs" value="16" min="1" max="200" onchange="renderTomlPreview()" /></div>
             </div>
-            <div class="adv-ctrl"><input type="text" id="learningRate" required pattern="[+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+\-]?[0-9]+)?" title="请输入正数，例如 1e-4" value="1e-4" onchange="renderTomlPreview()" /></div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">每 N 轮存一个备份 <span class="adv-key">save_every_n_epochs</span></div>
+                <div class="adv-desc">每隔几轮保存一个版本。用同一提示词和种子对比中后期版本。若角色总穿同一套衣服或只会一种表情，先试早一版。填 0 自动按总轮数的四分之一保存。</div>
+              </div>
+              <div class="adv-ctrl"><input type="number" id="saveEvery" value="4" min="0" max="100" onchange="renderTomlPreview()" /></div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">训练分辨率 <span class="adv-key">resolution</span></div>
+                <div class="adv-desc">日漫插画建议从 1024 开始，保留眼睛、发丝和线条细节。开启分桶后会适配原图比例，不必裁成方图。</div>
+              </div>
+              <div class="adv-ctrl">
+                <select id="resolution" onchange="renderTomlPreview()">
+                  <option value="1024" selected>1024 × 1024（推荐高画质）</option>
+                  <option value="768">768 × 768（更快更省显存）</option>
+                  <option value="512">512 × 512（极速测试）</option>
+                </select>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">单图重复学习次数 <span class="adv-key">num_repeats</span></div>
+                <div class="adv-desc">每张图在一轮里看几次。预设会按张数调整，图片多时减少重复。图片少时，补充不同视角比反复学习同一张更有用。</div>
+              </div>
+              <div class="adv-ctrl"><input type="number" id="numRepeats" value="4" min="1" max="50" onchange="renderTomlPreview()" /></div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">自动适配横图/竖图（分桶） <span class="adv-key">enable_bucket</span></div>
+                <div class="adv-desc">开启后软件会自动按原图比例分类学习，不需要你自己提前把所有图裁成正方形（建议保持开启）。</div>
+              </div>
+              <div class="adv-ctrl">
+                <label class="switch"><input type="checkbox" id="enableBucket" checked onchange="renderTomlPreview()" /><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">禁止小图强行放大 <span class="adv-key">bucket_no_upscale</span></div>
+                <div class="adv-desc">避免把本身尺寸较小的图强行拉大导致变糊（建议保持开启）。</div>
+              </div>
+              <div class="adv-ctrl">
+                <label class="switch"><input type="checkbox" id="bucketNoUpscale" checked onchange="renderTomlPreview()" /><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">保存精度 <span class="adv-key">save_precision</span></div>
+                <div class="adv-desc">成品 LoRA 文件的数据精度，一般保留 bf16，文件比 fp32 小。</div>
+              </div>
+              <div class="adv-ctrl">
+                <select id="savePrecision" onchange="renderTomlPreview()">
+                  <option value="bf16" selected>bf16（推荐）</option>
+                  <option value="fp16">fp16</option>
+                  <option value="fp32">fp32（文件更大）</option>
+                </select>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">保存断点续训状态 <span class="adv-key">save_state</span></div>
+                <div class="adv-desc">额外保存供续训使用的状态，会明显增加磁盘占用。本页不会自动恢复断点。</div>
+              </div>
+              <div class="adv-ctrl">
+                <label class="switch"><input type="checkbox" id="saveState" onchange="renderTomlPreview()" /><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">单步同时看几张图 / 梯度累积 <span class="adv-key">batch / grad_accum</span></div>
+                <div class="adv-desc">第一个值是同时处理的图片数，越大越占显存。第二个值是累积几批再更新一次。初次均填 1。</div>
+              </div>
+              <div class="adv-ctrl">
+                <div style="grid-template-columns:1fr 1fr">
+                  <input type="number" id="batchSize" value="1" min="1" max="8" title="Batch Size" onchange="renderTomlPreview()" />
+                  <input type="number" id="gradAccum" value="1" min="1" max="16" title="梯度累积" onchange="renderTomlPreview()" />
+                </div>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">随机种子 <span class="adv-key">seed</span></div>
+                <div class="adv-desc">就像“固定剧本编号”：填同一个数字（默认 42）能让每次训练的随机顺序一致，方便对比改参数前后的差异，平时不用管。</div>
+              </div>
+              <div class="adv-ctrl"><input type="number" id="seed" value="42" onchange="renderTomlPreview()" /></div>
+            </div>
           </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">学习率变化曲线 <span class="adv-key">lr_scheduler</span></div>
-              <div class="adv-desc">constant = 全程匀速学（最稳推荐）；cosine = 后期慢慢减速精修细节。</div>
-            </div>
-            <div class="adv-ctrl">
-              <select id="lrScheduler" onchange="renderTomlPreview()">
-                <option value="constant" selected>constant（全程匀速，推荐）</option>
-                <option value="cosine">cosine（后期减速精修）</option>
-                <option value="constant_with_warmup">constant_with_warmup（先热身再匀速）</option>
-                <option value="linear">linear（线性减速）</option>
-              </select>
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">热身步数 <span class="adv-key">lr_warmup_steps</span></div>
-              <div class="adv-desc">刚开始先小步慢走几步防止一开始就学偏，一般填 0 即可。</div>
-            </div>
-            <div class="adv-ctrl"><input type="number" id="lrWarmup" value="0" min="0" max="5000" onchange="renderTomlPreview()" /></div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">优化器 &amp; 梯度安全阀 <span class="adv-key">optimizer / max_grad_norm</span></div>
-              <div class="adv-desc">AdamW8bit 可节省显存。第二个值限制单次更新幅度，建议保留 1，设为 0 会关闭限制。</div>
-            </div>
-            <div class="adv-ctrl" style="display:grid; grid-template-columns:1.4fr 1fr; gap:6px;">
-              <select id="optimizerType" onchange="renderTomlPreview()">
-                <option value="adamw8bit" selected>AdamW8bit</option>
-                <option value="adamw">AdamW</option>
-                <option value="adafactor">Adafactor</option>
-              </select>
-              <input type="number" id="maxGradNorm" value="1" step="0.1" min="0" max="10" onchange="renderTomlPreview()" />
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">LoRA 脑容量 (Dim) / 强度系数 (Alpha) <span class="adv-key">dim / alpha</span></div>
-              <div class="adv-desc">第一个值控制能学习的细节量，越大文件越大。第二个值会影响更新强度，先用预设搭配。</div>
-            </div>
-            <div class="adv-ctrl" style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-              <input type="number" id="networkDim" value="32" min="4" max="256" step="4" title="Rank (Dim)" onchange="renderTomlPreview()" />
-              <input type="number" id="networkAlpha" value="32" min="1" max="256" step="1" title="Alpha" onchange="renderTomlPreview()" />
-            </div>
-          </div>
-        </div>
 
-        <!-- C. 显存与 Krea 2 专属参数 -->
-        <div class="adv-section">
-          <div class="adv-section-title">3. 显存优化与 Krea 2 专属算法（一般不用改）</div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">显存策略 <span class="adv-key">vram_mode</span></div>
-              <div class="adv-desc">自动模式按显卡推荐设置运行。显存不足可尝试 FP8，把部分模型暂存到内存，会慢一些。</div>
+          <div class="adv-section">
+            <div class="adv-section-title">2. 学习速度与 LoRA 容量设置</div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">学习率（学习步子大小） <span class="adv-key">learning_rate</span></div>
+                <div class="adv-desc">数字越大改得越猛、越容易学崩；太小则学不动。人物/物体默认 1e-4，画风默认 8e-5。</div>
+              </div>
+              <div class="adv-ctrl"><input type="text" id="learningRate" required pattern="[+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+\-]?[0-9]+)?" title="请输入正数，例如 1e-4" value="1e-4" onchange="renderTomlPreview()" /></div>
             </div>
-            <div class="adv-ctrl">
-              <select id="vramMode" onchange="renderTomlPreview()">
-                <option value="auto" selected>自动适配当前显卡</option>
-                <option value="low_vram">省显存模式 (FP8 + Swap)</option>
-                <option value="quality">高画质模式 (BF16，需 ≥30G)</option>
-              </select>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">学习率变化曲线 <span class="adv-key">lr_scheduler</span></div>
+                <div class="adv-desc">constant = 全程匀速学（最稳推荐）；cosine = 后期慢慢减速精修细节。</div>
+              </div>
+              <div class="adv-ctrl">
+                <select id="lrScheduler" onchange="renderTomlPreview()">
+                  <option value="constant" selected>constant（全程匀速，推荐）</option>
+                  <option value="cosine">cosine（后期减速精修）</option>
+                  <option value="constant_with_warmup">constant_with_warmup（先热身再匀速）</option>
+                  <option value="linear">linear（线性减速）</option>
+                </select>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">热身步数 <span class="adv-key">lr_warmup_steps</span></div>
+                <div class="adv-desc">刚开始先小步慢走几步防止一开始就学偏，一般填 0 即可。</div>
+              </div>
+              <div class="adv-ctrl"><input type="number" id="lrWarmup" value="0" min="0" max="5000" onchange="renderTomlPreview()" /></div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">优化器 &amp; 梯度安全阀 <span class="adv-key">optimizer / max_grad_norm</span></div>
+                <div class="adv-desc">AdamW8bit 可节省显存。第二个值限制单次更新幅度，建议保留 1，设为 0 会关闭限制。</div>
+              </div>
+              <div class="adv-ctrl">
+                <div style="grid-template-columns:1.4fr 1fr">
+                  <select id="optimizerType" onchange="renderTomlPreview()">
+                    <option value="adamw8bit" selected>AdamW8bit</option>
+                    <option value="adamw">AdamW</option>
+                    <option value="adafactor">Adafactor</option>
+                  </select>
+                  <input type="number" id="maxGradNorm" value="1" step="0.1" min="0" max="10" onchange="renderTomlPreview()" />
+                </div>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">LoRA 脑容量 (Dim) / 强度系数 (Alpha) <span class="adv-key">dim / alpha</span></div>
+                <div class="adv-desc">第一个值控制能学习的细节量，越大文件越大。第二个值会影响更新强度，先用预设搭配。</div>
+              </div>
+              <div class="adv-ctrl">
+                <div style="grid-template-columns:1fr 1fr">
+                  <input type="number" id="networkDim" value="32" min="4" max="256" step="4" title="Rank (Dim)" onchange="renderTomlPreview()" />
+                  <input type="number" id="networkAlpha" value="32" min="1" max="256" step="1" title="Alpha" onchange="renderTomlPreview()" />
+                </div>
+              </div>
             </div>
           </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">梯度检查点 &amp; 显存块交换 <span class="adv-key">ckpt / blocks_to_swap</span></div>
-              <div class="adv-desc">开关用额外计算换取较低显存占用。交换块数留空自动分配，显存不足时可尝试 12–20。</div>
-            </div>
-            <div class="adv-ctrl" style="display:flex; align-items:center; gap:8px;">
-              <label class="switch" style="flex-shrink:0;"><input type="checkbox" id="gradCkpt" checked onchange="renderTomlPreview()" /><span class="slider"></span></label>
-              <input type="number" id="blocksToSwap" placeholder="留空自动" min="0" max="26" onchange="renderTomlPreview()" />
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">关联 Turbo 采样底模 <span class="adv-key">turbo_dit</span></div>
-              <div class="adv-desc">启用后使用 Turbo 生成测试图。可在「人物特征与训练提示词」设置场景与频率。需要 Turbo 底模，显存块交换须为 0。</div>
-            </div>
-            <div class="adv-ctrl" style="display:flex; justify-content:flex-end; align-items:center; gap:8px;">
-              <label class="switch"><input type="checkbox" id="useTurboDit" onchange="renderTomlPreview()" /><span class="slider"></span></label>
-              <label id="turboCacheWrap" style="display:none; margin:0; font-size:12px; font-weight:500;">
-                <input type="checkbox" id="turboDitCache" onchange="renderTomlPreview()" /> 缓存加速
-              </label>
-            </div>
-          </div>
-          <div class="adv-row">
-            <div class="adv-info">
-              <div class="adv-name">时间步采样 / 流偏移 / 引导系数 <span class="adv-key">timestep / shift / cfg</span></div>
-              <div class="adv-desc">默认随图片分辨率自动调整，适合横竖图混合训练。选 shift 才使用第二格固定偏移。第三格仅为兼容旧配置保留，不参与训练。</div>
-            </div>
-            <div class="adv-ctrl" style="display:grid; grid-template-columns:1.2fr 0.8fr 0.7fr; gap:5px;">
-              <select id="timestepSampling" onchange="renderTomlPreview()">
-                <option value="sigmoid">sigmoid</option>
-                <option value="shift">shift</option>
-                <option value="krea2_shift" selected>Krea 2 自动</option>
-                <option value="uniform">uniform</option>
-              </select>
-              <input type="number" id="flowShift" value="2.5" step="0.1" title="discrete_flow_shift" onchange="renderTomlPreview()" />
-              <input type="number" id="guidanceScale" disabled value="1" step="0.1" title="guidance_scale" onchange="renderTomlPreview()" />
-            </div>
-          </div>
-          <input type="hidden" id="sigmoidScale" value="1" />
-        </div>
 
-        <!-- D. 配置管理小工具 -->
-        <div class="adv-section">
-          <div class="adv-section-title">4. 配置方案与参数工具（保存 / 导出 / 历史记录）</div>
-          <div class="tool-bar">
-            <button class="btn btn-soft btn-sm" onclick="saveCurrentConfig()">保存当前参数</button>
-            <button class="btn btn-quiet btn-sm" onclick="exportToml()">导出 TOML</button>
-            <button class="btn btn-quiet btn-sm" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
-            <button class="btn btn-quiet btn-sm" onclick="resetDefaults()">恢复日漫默认参数</button>
-          </div>
-          <input type="file" id="importCfgInput" accept=".json,.toml" style="display:none" onchange="importConfigFile(this.files[0]); this.value='';" />
-
-          <details style="margin-top:10px;">
-            <summary style="cursor:pointer; font-size:12.5px; color:var(--muted);">查看 / 复制当前 TOML 参数代码 (<span id="tomlCount">0 项</span>)</summary>
-            <div style="margin-top:6px; display:flex; justify-content:flex-end;">
-              <button class="btn btn-quiet btn-sm" onclick="copyToml()">一键复制 TOML</button>
+          <div class="adv-section">
+            <div class="adv-section-title">3. 显存优化与 Krea 2 专属算法（一般不用改）</div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">显存策略 <span class="adv-key">vram_mode</span></div>
+                <div class="adv-desc">自动模式按显卡推荐设置运行。显存不足可尝试 FP8，把部分模型暂存到内存，会慢一些。</div>
+              </div>
+              <div class="adv-ctrl">
+                <select id="vramMode" onchange="renderTomlPreview()">
+                  <option value="auto" selected>自动适配当前显卡</option>
+                  <option value="low_vram">省显存模式 (FP8 + Swap)</option>
+                  <option value="quality">高画质模式 (BF16，需 ≥30G)</option>
+                </select>
+              </div>
             </div>
-            <div class="log-box" id="tomlPreview" style="margin-top:6px; max-height:200px;"></div>
-          </details>
-        </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">梯度检查点 &amp; 显存块交换 <span class="adv-key">ckpt / blocks_to_swap</span></div>
+                <div class="adv-desc">开关用额外计算换取较低显存占用。交换块数留空自动分配，显存不足时可尝试 12–20。</div>
+              </div>
+              <div class="adv-ctrl">
+                <label class="switch"><input type="checkbox" id="gradCkpt" checked onchange="renderTomlPreview()" /><span class="slider"></span></label>
+                <input type="number" id="blocksToSwap" placeholder="留空自动" min="0" max="26" onchange="renderTomlPreview()" />
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">关联 Turbo 采样底模 <span class="adv-key">turbo_dit</span></div>
+                <div class="adv-desc">启用后使用 Turbo 生成测试图。可在「人物特征与训练提示词」设置场景与频率。需要 Turbo 底模，显存块交换须为 0。</div>
+              </div>
+              <div class="adv-ctrl">
+                <label class="switch"><input type="checkbox" id="useTurboDit" onchange="renderTomlPreview()" /><span class="slider"></span></label>
+                <label id="turboCacheWrap" style="display:none;margin:0;flex-direction:row;align-items:center;gap:6px;font-size:12px;font-weight:500;">
+                  <input type="checkbox" id="turboDitCache" onchange="renderTomlPreview()" /> 缓存加速
+                </label>
+              </div>
+            </div>
+            <div class="adv-row">
+              <div class="adv-info">
+                <div class="adv-name">时间步采样 / 流偏移 / 引导系数 <span class="adv-key">timestep / shift / cfg</span></div>
+                <div class="adv-desc">默认随图片分辨率自动调整，适合横竖图混合训练。选 shift 才使用第二格固定偏移。第三格仅为兼容旧配置保留，不参与训练。</div>
+              </div>
+              <div class="adv-ctrl">
+                <div style="grid-template-columns:1.2fr 0.8fr 0.7fr">
+                  <select id="timestepSampling" onchange="renderTomlPreview()">
+                    <option value="sigmoid">sigmoid</option>
+                    <option value="shift">shift</option>
+                    <option value="krea2_shift" selected>Krea 2 自动</option>
+                    <option value="uniform">uniform</option>
+                  </select>
+                  <input type="number" id="flowShift" value="2.5" step="0.1" title="discrete_flow_shift" onchange="renderTomlPreview()" />
+                  <input type="number" id="guidanceScale" disabled value="1" step="0.1" title="guidance_scale" onchange="renderTomlPreview()" />
+                </div>
+              </div>
+            </div>
+            <input type="hidden" id="sigmoidScale" value="1" />
+          </div>
+
+          <div class="adv-section">
+            <div class="adv-section-title">4. 配置方案与参数工具（保存 / 导出 / 历史记录）</div>
+            <div class="tool-bar">
+              <button class="btn btn-soft btn-sm" onclick="saveCurrentConfig()">保存当前参数</button>
+              <button class="btn btn-quiet btn-sm" onclick="exportToml()">导出 TOML</button>
+              <button class="btn btn-quiet btn-sm" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
+              <button class="btn btn-quiet btn-sm" onclick="resetDefaults()">恢复日漫默认参数</button>
+            </div>
+            <input type="file" id="importCfgInput" accept=".json,.toml" hidden onchange="importConfigFile(this.files[0]); this.value='';" />
+            <details class="toml-details">
+              <summary>查看 / 复制当前 TOML 参数代码 (<span id="tomlCount">0 项</span>)</summary>
+              <div class="line" style="justify-content:flex-end">
+                <button class="btn btn-quiet btn-sm" onclick="copyToml()">一键复制 TOML</button>
+              </div>
+              <div class="log-box" id="tomlPreview"></div>
+            </details>
+          </div>
         </details>
       </section>
     </div>
 
     <aside class="stack">
       <section class="sheet" id="task">
-        <div class="block-head"><h2><i class="num">3</i>训练概览</h2><button class="plain" id="validate" onclick="validateCurrentParams()"><svg><use href="#pulse"/></svg>训练前检查</button></div>
+        <div class="block-head"><h2><i class="num">3</i>训练概览</h2><button class="plain" id="validate" onclick="validateCurrentParams()"><svg class="ico" aria-hidden="true"><use href="#pulse"/></svg>训练前检查</button></div>
         <dl>
           <dt>训练目标</dt><dd id="target"></dd>
           <dt>图片数量</dt><dd id="imageTotal">0 张</dd>
@@ -548,7 +552,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         </dl>
         <div id="validateBox" role="status" hidden></div>
         <div class="next" id="next"></div>
-        <button class="btn btn-primary btn-lg" id="btnTrain" onclick="startTrain()" disabled><svg><use href="#play"/></svg>开始训练</button>
+        <button class="btn btn-primary btn-lg" id="btnTrain" onclick="startTrain()" disabled><svg class="ico" aria-hidden="true"><use href="#play"/></svg>开始训练</button>
         <button class="btn btn-soft btn-lg" id="finishEpoch" onclick="finishEpoch()" hidden>本轮结束后保存并停止</button>
         <button class="btn btn-danger btn-lg" id="btnStop" onclick="stopTrain()" hidden>立即停止训练</button>
         <div class="monitor">
@@ -564,7 +568,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       </section>
       <div id="environmentSlot">
         <section class="sheet" id="modelCard">
-          <div class="block-head"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span id="modelBadge" class="badge">检测中</span></div>
+          <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg>运行环境</h2><span id="modelBadge" class="badge">检测中</span></div>
           <div id="disks">正在读取磁盘空间…</div>
           <div class="line resource-heading"><strong id="gpuBadge">正在检测显卡…</strong><small id="gpuLoad"></small></div>
           <dl class="resource-stats">
@@ -584,7 +588,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
             </div>
             <div class="line">
               <button class="btn btn-primary" id="btnDownloadModels" onclick="startDownloadModels()">下载缺失模型</button>
-              <button class="btn" onclick="refreshStatus(true)"><svg><use href="#refresh"/></svg>重新检测</button>
+              <button class="btn" onclick="refreshStatus(true)"><svg class="ico" aria-hidden="true"><use href="#refresh"/></svg>重新检测</button>
             </div>
             <details id="dlBox" hidden>
               <summary><span id="dlMsg"></span><small class="expand-log">查看下载日志</small><small class="collapse-log">收起日志</small></summary>
@@ -594,7 +598,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         </section>
       </div>
       <section class="sheet" id="results">
-        <div class="block-head"><h2><svg><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="switchTab('files')">查看全部</button></div>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="switchTab('files')">查看全部</button></div>
         <div id="outputList"></div>
         <p>下载 .safetensors 文件放入 ComfyUI 的 models/loras/，或在「图像生成」里直接试用。</p>
       </section>
@@ -611,20 +615,21 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <div class="dock-actions">
         <button class="btn btn-soft btn-sm" id="dockFinish" type="button" onclick="finishEpoch()" title="本轮结束后保存并停止" hidden>本轮后停</button>
         <button class="btn btn-danger btn-sm" id="dockStop" type="button" onclick="stopTrain()" hidden>停止训练</button>
-        <button class="btn btn-primary btn-sm" id="dockTrain" type="button" onclick="startTrain()" disabled><svg><use href="#play"/></svg>开始训练</button>
+        <button class="btn btn-primary btn-sm" id="dockTrain" type="button" onclick="startTrain()" disabled><svg class="ico" aria-hidden="true"><use href="#play"/></svg>开始训练</button>
       </div>
     </div>
   </div>
+
   <div id="paneGen" class="desk-grid" role="region" aria-labelledby="tabBtnGen" hidden>
     <div class="stack">
       <section class="sheet">
-        <div class="block-head"><h2><svg><use href="#layers"/></svg>LoRA 模型</h2>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>LoRA 模型</h2>
           <input type="file" id="loraFileInput" multiple accept=".safetensors" hidden onchange="uploadModels(Array.from(this.files)); this.value=''">
-          <button class="btn btn-soft btn-sm" id="uploadLora" onclick="byId('loraFileInput').click()"><svg><use href="#up"/></svg>上传 LoRA</button>
+          <button class="btn btn-soft btn-sm" id="uploadLora" onclick="byId('loraFileInput').click()"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传 LoRA</button>
         </div>
         <p>可以同时用多个角色和画风。请选择兼容 Krea 2 的模型，每个上传文件最多 2 GB。留空时只用底模。</p>
         <div id="mixRows"></div>
-        <div class="line" id="mixActions">
+        <div class="line" id="mixActions" style="margin-top:10px">
           <button class="btn btn-soft" onclick="addAdapter('character')">＋ 添加人物</button>
           <button class="btn btn-soft" onclick="openLoraPicker('style')">＋ 叠加画风（可多选）</button>
         </div>
@@ -632,7 +637,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <p style="margin-top:12px">角色和画风都会影响全图。多人同框时分别写明左右位置、发色和衣着，串脸时降低强度。画风建议从 0.5 试起。</p>
       </section>
       <section class="sheet" id="reference">
-        <div class="block-head"><h2><svg><use href="#photo"/></svg>参考图生成</h2><button class="plain" id="clearRef" hidden>移除参考图</button></div>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>参考图生成</h2><button class="plain" id="clearRef" hidden>移除参考图</button></div>
         <input type="file" id="refFile" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
         <button id="refDrop">
           <img id="refPreview" alt="参考图预览" hidden>
@@ -671,26 +676,231 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       </section>
     </div>
     <section class="sheet">
-        <div class="block-head"><h2><svg><use href="#spark"/></svg>画面描述</h2>
-          <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
+      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>画面描述</h2>
+        <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
+      </div>
+      <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
+      <p style="margin-top:8px">上方填写的触发词会自动加入提示词，也可以在这里直接写。</p>
+      <label for="genAspect">画幅与尺寸</label>
+      <select id="genAspect">
+        <option value="1024x1024">1:1 正方形 / 头像主图 (1024×1024)</option>
+        <option value="896x1152">3:4 竖图 / 小红书人像 (896×1152)</option>
+        <option value="1152x896">4:3 横图 / 常规摄影 (1152×896)</option>
+        <option value="832x1248">2:3 经典竖版写真 / 海报 (832×1248)</option>
+        <option value="1248x832">3:2 相机单反横构图 (1248×832)</option>
+        <option value="896x1120">4:5 社交平台竖图 (896×1120)</option>
+        <option value="1120x896">5:4 横版插画 (1120×896)</option>
+        <option value="768x1344">9:16 手机壁纸 / 抖音竖屏 (768×1344)</option>
+        <option value="1344x768" selected>16:9 电脑壁纸 / B站封面 (1344×768)</option>
+        <option value="1536x640">21:9 电影超宽银幕 (1536×640)</option>
+      </select>
+      <div class="field-grid" style="margin-top:12px">
+        <div><label for="genNumImages">生成张数</label><select id="genNumImages">
+          <option value="1">1 张</option>
+          <option value="2" selected>2 张</option>
+          <option value="4">4 张</option>
+          <option value="6">6 张</option>
+          <option value="8">8 张</option>
+          <option value="10">10 张</option>
+          <option value="12">12 张</option>
+          <option value="16">16 张</option>
+          <option value="20">20 张</option>
+        </select></div>
+        <div><label for="genSeed">随机种子</label><input type="number" id="genSeed" placeholder="留空随机"></div>
+      </div>
+      <p>先生成 1 张看看。想对比不同强度，可填同一个整数来固定随机起点。</p>
+      <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()" disabled><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>生成图片</button>
+      <button class="btn btn-danger btn-lg" id="btnStopGen" onclick="stopGenerate()" hidden>停止生成</button>
+      <div id="genActivity" class="line" hidden><svg aria-hidden="true"><use href="#spark"/></svg><span id="genActivityText"></span></div>
+      <p id="genMsg" role="status"></p>
+      <details id="promptDetails" hidden><summary>本次实际提示词与采样设置</summary>
+        <p id="actualSettings"></p><p id="effectivePrompt"></p>
+      </details>
+      <details><summary>生成日志</summary><pre class="log-box" id="genLogs"></pre></details>
+    </section>
+  </div>
+</div>
+<div id="paneGem" role="tabpanel" aria-labelledby="tabBtnGem" hidden>
+  <section class="sheet" id="gemInstall" hidden>
+    <h2>Anima-Gem 2.9B · 可选安装</h2>
+    <p>适合动漫出图、人物参考重绘和 LoRA 训练。安装会先检查已有 ComfyUI 和共享模型，仅补齐缺少的文件。三份模型合计约 7.3 GB，独立环境另需磁盘空间。</p>
+    <p>使用前请阅读<a class="plain" href="https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md" target="_blank" rel="noopener">模型许可</a>。跳过不影响 Krea 2。</p>
+    <div class="line"><button class="btn btn-primary" id="gemSetup">安装 Anima-Gem</button><button class="btn" id="gemSkip">暂不安装</button></div>
+  </section>
+
+  <div class="desk-grid" id="gemTraining" hidden>
+    <div class="stack">
+      <section class="sheet">
+        <div class="block-head"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem · 40 层 BF16</span></div>
+        <form id="gemTrainForm">
+          <label class="chk-label filename-caption"><input type="checkbox" id="gemFilenameCaption">用文件名自动填写新图描述</label>
+          <span class="field-label" id="gemDatasetLabel">训练图片 · 1 至 80 张（可分批多次追加）</span>
+          <label class="file-drop" for="gemDataset">
+            <input class="file-drop-input" id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-labelledby="gemDatasetLabel">
+            <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#up"/></svg></span>
+            <span class="file-drop-text"><strong>点击选择训练图片，或拖放到这里</strong><small data-file-name>支持 JPG / PNG / WebP · 可分批追加</small></span>
+          </label>
+          <div id="gemThumbs"></div>
+          <p style="margin-top:10px">选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
+          <div class="field-grid" style="margin-top:12px">
+            <label>模型名 · 英文、数字、横线或下划线<input id="gemName" placeholder="例如 my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
+            <label>触发词<input id="gemTrigger" placeholder="例如 sora_cat，生成时也要写进提示词" maxlength="200" required></label>
+          </div>
+          <div class="field-grid" style="margin-top:12px">
+            <label>训练步数<input id="gemTrainSteps" type="number" value="240" min="1" max="3000" required></label>
+            <label>训练尺寸<select id="gemRes"><option value="512">512 × 512 · 快速</option><option value="768" selected>768 × 768 · 推荐，细节更清晰</option></select></label>
+          </div>
+          <details><summary>高级设置</summary>
+            <div class="field-grid">
+              <label>秩 Rank<select id="gemRank"><option>4</option><option selected>8</option><option>16</option></select></label>
+              <label>学习率<input id="gemLR" type="number" min="0.00001" max="0.001" step="0.00001" value="0.0001" required></label>
+            </div>
+          </details>
+        </form>
+      </section>
+    </div>
+    <aside class="stack">
+      <section class="sheet" id="gemOverviewCard">
+        <div class="block-head"><h2><i class="num">2</i>训练概览</h2><span class="badge ok">Anima-Gem</span></div>
+        <dl>
+          <dt>模型名称</dt><dd id="gemSumName">未填写</dd>
+          <dt>触发词</dt><dd id="gemSumTrigger">未填写</dd>
+          <dt>图片数量</dt><dd id="gemSumImages">0 张</dd>
+          <dt>训练分辨率</dt><dd id="gemSumRes">768 × 768</dd>
+          <dt>训练步数</dt><dd id="gemSumSteps">240 步</dd>
+          <dt>Rank / 学习率</dt><dd id="gemSumRankLr">8 · 0.0001</dd>
+        </dl>
+        <div class="next" id="gemNext">先选择 10 至 20 张训练图片，再填写模型名和触发词。</div>
+        <button class="btn btn-primary btn-lg" id="gemTrain" type="submit" form="gemTrainForm"><svg class="ico" aria-hidden="true"><use href="#play"/></svg>开始训练</button>
+        <div class="monitor" id="gemTrainMonitor">
+          <div class="line"><strong id="gemTrainStatus">等待开始训练</strong><b id="gemTrainPct">0%</b></div>
+          <div class="meter"><progress id="gemTrainProgress" value="0" max="100" aria-label="Anima-Gem 训练进度"></progress></div>
         </div>
-        <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
-        <p>上方填写的触发词会自动加入提示词，也可以在这里直接写。</p>
-        <label for="genAspect">画幅与尺寸</label>
-        <select id="genAspect">
-            <option value="1024x1024">1:1 正方形 / 头像主图 (1024×1024)</option>
-            <option value="896x1152">3:4 竖图 / 小红书人像 (896×1152)</option>
-            <option value="1152x896">4:3 横图 / 常规摄影 (1152×896)</option>
-            <option value="832x1248">2:3 经典竖版写真 / 海报 (832×1248)</option>
-            <option value="1248x832">3:2 相机单反横构图 (1248×832)</option>
-            <option value="896x1120">4:5 社交平台竖图 (896×1120)</option>
-            <option value="1120x896">5:4 横版插画 (1120×896)</option>
-            <option value="768x1344">9:16 手机壁纸 / 抖音竖屏 (768×1344)</option>
-            <option value="1344x768" selected>16:9 电脑壁纸 / B站封面 (1344×768)</option>
-            <option value="1536x640">21:9 电影超宽银幕 (1536×640)</option>
-          </select>
-        <div class="field-grid">
-          <div><label for="genNumImages">生成张数</label><select id="genNumImages">
+      </section>
+      <section class="sheet" id="gemEnvCard">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg>运行环境</h2><span class="badge ok" id="gemEnvBadge">底模已就绪</span></div>
+        <div id="gemDisks">正在读取磁盘空间…</div>
+        <div class="line resource-heading"><strong id="gemGpuBadge">正在检测显卡…</strong><small id="gemGpuLoad"></small></div>
+        <dl class="resource-stats">
+          <dt>显存可用 / 总量</dt><dd id="gemGpuFree">检测中</dd>
+          <dt>内存可用 / 总量</dt><dd id="gemRamFree">检测中</dd>
+          <dt>CPU 配额</dt><dd id="gemCpuCores">检测中</dd>
+        </dl>
+      </section>
+      <section class="sheet">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="openPictures('gem')">查看全部</button></div>
+        <p>完成后请下载保存。选择「用于出图」会切回图片生成。训练图片仅作为临时输入，任务结束后自动移除。</p>
+        <div id="gemModels"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div id="gemDrawing" hidden>
+    <form id="gemForm" class="desk-grid">
+      <div class="stack">
+        <section class="sheet">
+          <div class="block-head">
+            <h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>Anima LoRA 模型</h2>
+            <input type="file" id="gemLoraFile" multiple accept=".safetensors" hidden>
+            <button type="button" class="btn btn-soft btn-sm" id="gemUploadLora"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传 Anima LoRA</button>
+          </div>
+          <p>独立使用 Anima 模型，与 Krea 2 的 LoRA 不通用。支持 .safetensors（最大 2 GB）。</p>
+          <div class="field-grid gemChoice">
+            <label>我的 Anima LoRA<select id="gemLora"><option value="">不使用</option></select></label>
+            <label>LoRA 强度<input id="gemWeight" type="number" min="0.05" max="1.5" step="0.05" value="0.65" required></label>
+          </div>
+          <div id="gemLoraMsg" class="upload-hint" role="status"></div>
+        </section>
+        <section class="sheet">
+          <div class="block-head">
+            <h2><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>参考图生成 <span class="badge">SnapRef v3</span></h2>
+            <button type="button" class="plain" id="gemRemove" hidden>移除参考图</button>
+          </div>
+          <p>可选：上传一张角色参考图。SnapRef v3 不用训练 LoRA，只需一张参考图就能复现相同的角色和画风，并换到新的姿势与场景；也可以切换为传统重绘。</p>
+          <div class="gemRef">
+            <label class="file-drop" for="gemFile">
+              <input class="file-drop-input" id="gemFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择角色参考图">
+              <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg></span>
+              <span class="file-drop-text"><strong>点击选择、拖放或粘贴角色参考图</strong><small data-file-name>JPG / PNG / WebP · 最多 30 MB · 选填</small></span>
+            </label>
+            <div id="gemRefPanel" hidden>
+              <canvas id="gemCanvas" aria-label="拖选人设图中的人物区域"></canvas>
+              <div class="line" style="justify-content:space-between;margin-top:8px"><small>拖框选取人物，或用整图；只把框内区域当作参考</small><button type="button" id="gemReset" class="plain">恢复整图</button></div>
+              <div class="field-grid" style="margin-top:10px">
+                <label>参考方式<select id="gemRefEngine">
+                  <option value="snapref" selected>SnapRef v3 · 角色与画风参考</option>
+                  <option value="img2img">传统重绘 · 原图图生图</option>
+                </select></label>
+                <label>参考模式<select id="gemSnapMode">
+                  <option value="cs" selected>角色与画风 · 复现人物和画风</option>
+                  <option value="char">仅角色 · 画风由提示词决定</option>
+                  <option value="style">仅画风 · 提示词写角色和场景</option>
+                </select></label>
+              </div>
+              <div id="gemSnapOpts">
+                <label>参考强度 Strength <output id="gemSnapStrengthOut">1.00</output><input type="range" id="gemSnapStrength" min="0" max="2" step="0.05" value="1.0"></label>
+                <p id="gemSnapHint" class="gem-ref-note">提示词只写场景、动作、构图与光线；角色外貌和画风由参考图提供。1.00 为训练默认强度，向上更贴近参考，向下给提示词更多自由。</p>
+                <input type="file" id="gemFile2" accept="image/png,image/jpeg,image/webp" hidden>
+                <button type="button" class="btn btn-soft btn-sm" id="gemAddRef2">＋ 添加第二张参考图</button>
+                <div id="gemRef2Box" hidden>
+                  <img id="gemRef2Preview" alt="第二张参考图">
+                  <div class="line" style="justify-content:space-between"><small id="gemRef2Label">第二张参考图 · 同一角色的另一视角（选填）</small><button type="button" class="plain" id="gemRemove2">移除第二张</button></div>
+                  <label>第二张强度 Strength <output id="gemSnapStrength2Out">1.00</output><input type="range" id="gemSnapStrength2" min="0" max="2" step="0.05" value="1.0"></label>
+                </div>
+                <label class="chk-label" id="gemSnapTwoLabel"><input type="checkbox" id="gemSnapTwo"> 双人模式：两张参考图各是一位不同的角色，提示词用 2girls、1girl, 1boy 等并只写场景</label>
+                <details>
+                  <summary>SnapRef 进阶设置</summary>
+                  <label>细节还原 Fidelity <output id="gemSnapFidelityOut">1.00</output><input type="range" id="gemSnapFidelity" min="0" max="1" step="0.05" value="1.0"></label>
+                  <p class="gem-ref-note">Fidelity 1.00 保留参考图的全部细节，调低会更听从提示词，适合想换动作、服装或构图时。仅画风模式建议 Strength 从 1.00 往下试（如 0.35–0.8）；强度 0 表示不使用这张参考图。</p>
+                </details>
+              </div>
+              <div id="gemRedrawOpts" hidden>
+                <label>重绘强度 <output id="gemAmount">50%</output><input type="range" min="0.1" max="1" step="0.05" id="gemDenoise" value="0.5"></label>
+                <p>小幅调整试 30%，大幅改画试 70%。画幅不符时会居中裁剪。传统重绘无法保证人物完全一致。</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section class="sheet">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
+        <label for="gemPrompt">正向提示词</label>
+        <div class="artist-wrap">
+          <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风；输入 @ 可搜索艺术家画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
+          <div id="gemArtistMenu" class="artist-menu" role="listbox" aria-label="艺术家候选" hidden></div>
+        </div>
+        <div class="artist-tools">
+          <button type="button" class="btn btn-soft btn-sm" id="gemArtistBtn" aria-expanded="false" aria-controls="gemArtistPanel">@ 艺术家画风</button>
+          <span class="artist-note" id="gemArtistNote">在提示词里输入 @ 也能搜索；画师标签必须带 @ 才生效</span>
+        </div>
+        <div id="gemArtistPanel" class="artist-panel" hidden>
+          <input type="search" id="gemArtistSearch" placeholder="搜索艺术家英文名或标签，例如 ebifurya、wlop" maxlength="40" autocomplete="off" aria-label="搜索艺术家">
+          <div id="gemArtistList" class="artist-list" role="listbox" aria-label="艺术家列表"></div>
+          <p class="artist-foot">点选即插入提示词；建议 1–2 位，权重 0.7–1.2 效果较稳。也可在提示词里直接写 <code>@艺术家名</code>。</p>
+        </div>
+        <div id="gemArtistChips" class="artist-chips" aria-label="已选艺术家" hidden></div>
+        <label class="chk-label" style="margin-top:10px"><input type="checkbox" id="gemAutoQuality" checked> 自动补齐完稿画质与上色词（SnapRef 角色 / 画风参考时只补基础画质词，避免盖住参考画风）</label>
+        <div class="field-grid" style="margin-top:12px">
+          <label>画幅与比例<select id="gemSize">
+            <option value="1024x1024">1:1 正方形 / 头像 (1024×1024)</option>
+            <option value="896x1152">3:4 竖图 / 人像 (896×1152)</option>
+            <option value="1152x896">4:3 横图 / 插画 (1152×896)</option>
+            <option value="832x1216">2:3 经典竖版立绘 (832×1216)</option>
+            <option value="1216x832">3:2 横版场景 (1216×832)</option>
+            <option value="896x1120">4:5 社交竖图 (896×1120)</option>
+            <option value="1120x896">5:4 横版构图 (1120×896)</option>
+            <option value="768x1344">9:16 手机壁纸 (768×1344)</option>
+            <option value="1344x768" selected>16:9 电脑壁纸 (1344×768)</option>
+            <option value="1536x640">21:9 电影宽屏 (1536×640)</option>
+          </select></label>
+          <label>输出清晰度<select id="gemUpscale">
+            <option value="1" selected>1K 原生 · 最快</option>
+            <option value="2">2K 高清 · 自动 2× 放大</option>
+            <option value="4">4K 超清 · 自动 4× 放大</option>
+          </select></label>
+        </div>
+        <div class="field-grid" style="margin-top:12px">
+          <label>生成张数<select id="gemCount">
             <option value="1">1 张</option>
             <option value="2" selected>2 张</option>
             <option value="4">4 张</option>
@@ -700,396 +910,201 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
             <option value="12">12 张</option>
             <option value="16">16 张</option>
             <option value="20">20 张</option>
-          </select></div>
-          <div><label for="genSeed">随机种子</label><input type="number" id="genSeed" placeholder="留空随机"></div>
-        </div>
-        <p>先生成 1 张看看。想对比不同强度，可填同一个整数来固定随机起点。</p>
-        <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()" disabled><svg><use href="#spark"/></svg>生成图片</button>
-        <button class="btn btn-danger btn-lg" id="btnStopGen" onclick="stopGenerate()" hidden>停止生成</button>
-        <div id="genActivity" class="line" hidden><svg aria-hidden="true"><use href="#spark"/></svg><span id="genActivityText"></span></div>
-        <p id="genMsg" role="status"></p>
-        <details id="promptDetails" hidden><summary>本次实际提示词与采样设置</summary>
-          <p id="actualSettings"></p><p id="effectivePrompt"></p>
-        </details>
-        <details><summary>生成日志</summary><pre class="log-box" id="genLogs"></pre></details>
-      </section>
-  </div>
-  </div>
-  <div id="paneGem" role="tabpanel" aria-labelledby="tabBtnGem" hidden>
-    <section class="sheet" id="gemInstall" hidden>
-      <h2>Anima-Gem 2.9B · 可选安装</h2>
-      <p>适合动漫出图、人物参考重绘和 LoRA 训练。安装会先检查已有 ComfyUI 和共享模型，仅补齐缺少的文件。三份模型合计约 7.3 GB，独立环境另需磁盘空间。</p>
-      <p>使用前请阅读<a class="plain" href="https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md" target="_blank" rel="noopener">模型许可</a>。跳过不影响 Krea 2。</p>
-      <div class="line"><button class="btn btn-primary" id="gemSetup">安装 Anima-Gem</button><button class="btn" id="gemSkip">暂不安装</button></div>
-    </section>
-    <div class="desk-grid" id="gemTraining" hidden>
-      <div class="stack">
-        <section class="sheet">
-          <div class="block-head"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem · 40 层 BF16</span></div>
-          <form id="gemTrainForm">
-            <label class="chk-label filename-caption"><input type="checkbox" id="gemFilenameCaption">用文件名自动填写新图描述</label>
-            <span class="field-label" id="gemDatasetLabel">训练图片 · 1 至 80 张（可分批多次追加）</span>
-            <label class="file-drop" for="gemDataset">
-              <input class="file-drop-input" id="gemDataset" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-labelledby="gemDatasetLabel">
-              <span class="file-drop-icon" aria-hidden="true"><svg><use href="#up"/></svg></span>
-              <span class="file-drop-text"><strong>点击选择训练图片，或拖放到这里</strong><small data-file-name>支持 JPG / PNG / WebP · 可分批追加</small></span>
-            </label>
-            <div id="gemThumbs"></div>
-            <p>选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
-            <div class="field-grid" style="margin-top:12px">
-              <label>模型名 · 英文、数字、横线或下划线<input id="gemName" placeholder="例如 my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
-              <label>触发词<input id="gemTrigger" placeholder="例如 sora_cat，生成时也要写进提示词" maxlength="200" required></label>
-            </div>
-            <div class="field-grid" style="margin-top:12px">
-              <label>训练步数<input id="gemTrainSteps" type="number" value="240" min="1" max="3000" required></label>
-              <label>训练尺寸<select id="gemRes"><option value="512">512 × 512 · 快速</option><option value="768" selected>768 × 768 · 推荐，细节更清晰</option></select></label>
-            </div>
-            <details style="margin-top:14px"><summary>高级设置</summary><div class="field-grid">
-              <label>秩 Rank<select id="gemRank"><option>4</option><option selected>8</option><option>16</option></select></label>
-              <label>学习率<input id="gemLR" type="number" min="0.00001" max="0.001" step="0.00001" value="0.0001" required></label>
-            </div></details>
-          </form>
-        </section>
-      </div>
-      <aside class="stack">
-        <section class="sheet" id="gemOverviewCard">
-          <div class="block-head"><h2><i class="num">2</i>训练概览</h2><span class="badge ok">Anima-Gem</span></div>
-          <dl>
-            <dt>模型名称</dt><dd id="gemSumName">未填写</dd>
-            <dt>触发词</dt><dd id="gemSumTrigger">未填写</dd>
-            <dt>图片数量</dt><dd id="gemSumImages">0 张</dd>
-            <dt>训练分辨率</dt><dd id="gemSumRes">768 × 768</dd>
-            <dt>训练步数</dt><dd id="gemSumSteps">240 步</dd>
-            <dt>Rank / 学习率</dt><dd id="gemSumRankLr">8 · 0.0001</dd>
-          </dl>
-          <div class="next" id="gemNext">先选择 10 至 20 张训练图片，再填写模型名和触发词。</div>
-          <button class="btn btn-primary btn-lg" id="gemTrain" type="submit" form="gemTrainForm"><svg><use href="#play"/></svg>开始训练</button>
-          <div class="monitor" id="gemTrainMonitor">
-            <div class="line"><strong id="gemTrainStatus">等待开始训练</strong><b id="gemTrainPct">0%</b></div>
-            <div class="meter"><progress id="gemTrainProgress" value="0" max="100" aria-label="Anima-Gem 训练进度"></progress></div>
-          </div>
-        </section>
-        <section class="sheet" id="gemEnvCard">
-          <div class="block-head"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span class="badge ok" id="gemEnvBadge">底模已就绪</span></div>
-          <div id="gemDisks">正在读取磁盘空间…</div>
-          <div class="line resource-heading"><strong id="gemGpuBadge">正在检测显卡…</strong><small id="gemGpuLoad"></small></div>
-          <dl class="resource-stats">
-            <dt>显存可用 / 总量</dt><dd id="gemGpuFree">检测中</dd>
-            <dt>内存可用 / 总量</dt><dd id="gemRamFree">检测中</dd>
-            <dt>CPU 配额</dt><dd id="gemCpuCores">检测中</dd>
-          </dl>
-        </section>
-        <section class="sheet">
-          <div class="block-head"><h2><svg><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="openPictures('gem')">查看全部</button></div>
-          <p>完成后请下载保存。选择「用于出图」会切回图片生成。训练图片仅作为临时输入，任务结束后自动移除。</p>
-          <div id="gemModels"></div>
-        </section>
-      </aside>
-    </div>
-    <div id="gemDrawing" hidden>
-      <form id="gemForm" class="desk-grid">
-        <div class="stack">
-          <section class="sheet">
-            <div class="block-head">
-              <h2><svg><use href="#layers"/></svg>Anima LoRA 模型</h2>
-              <input type="file" id="gemLoraFile" multiple accept=".safetensors" hidden>
-              <button type="button" class="btn btn-soft btn-sm" id="gemUploadLora"><svg><use href="#up"/></svg>上传 Anima LoRA</button>
-            </div>
-            <p>独立使用 Anima 模型，与 Krea 2 的 LoRA 不通用。支持 .safetensors（最大 2 GB）。</p>
-            <div class="field-grid gemChoice">
-              <label>我的 Anima LoRA<select id="gemLora"><option value="">不使用</option></select></label>
-              <label>LoRA 强度<input id="gemWeight" type="number" min="0.05" max="1.5" step="0.05" value="0.65" required></label>
-            </div>
-            <div id="gemLoraMsg" class="upload-hint" role="status"></div>
-          </section>
-          <section class="sheet">
-            <div class="block-head">
-              <h2><svg><use href="#photo"/></svg>参考图生成 <span class="badge">SnapRef v3</span></h2>
-              <button type="button" class="plain" id="gemRemove" hidden>移除参考图</button>
-            </div>
-            <p>可选：上传一张角色参考图。SnapRef v3 不用训练 LoRA，只需一张参考图就能复现相同的角色和画风，并换到新的姿势与场景；也可以切换为传统重绘。</p>
-            <div class="gemRef">
-              <label class="file-drop" for="gemFile">
-                <input class="file-drop-input" id="gemFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择角色参考图">
-                <span class="file-drop-icon" aria-hidden="true"><svg><use href="#photo"/></svg></span>
-                <span class="file-drop-text"><strong>点击选择、拖放或粘贴角色参考图</strong><small data-file-name>JPG / PNG / WebP · 最多 30 MB · 选填</small></span>
-              </label>
-              <div id="gemRefPanel" hidden>
-                <canvas id="gemCanvas" aria-label="拖选人设图中的人物区域"></canvas>
-                <div class="line"><small>拖框选取人物，或用整图；只把框内区域当作参考</small><button type="button" id="gemReset" class="plain">恢复整图</button></div>
-                <div class="field-grid">
-                  <label>参考方式<select id="gemRefEngine">
-                    <option value="snapref" selected>SnapRef v3 · 角色与画风参考</option>
-                    <option value="img2img">传统重绘 · 原图图生图</option>
-                  </select></label>
-                  <label>参考模式<select id="gemSnapMode">
-                    <option value="cs" selected>角色与画风 · 复现人物和画风</option>
-                    <option value="char">仅角色 · 画风由提示词决定</option>
-                    <option value="style">仅画风 · 提示词写角色和场景</option>
-                  </select></label>
-                </div>
-                <div id="gemSnapOpts">
-                  <label>参考强度 Strength <output id="gemSnapStrengthOut">1.00</output><input type="range" id="gemSnapStrength" min="0" max="2" step="0.05" value="1.0"></label>
-                  <p id="gemSnapHint" class="gem-ref-note">提示词只写场景、动作、构图与光线；角色外貌和画风由参考图提供。1.00 为训练默认强度，向上更贴近参考，向下给提示词更多自由。</p>
-                  <input type="file" id="gemFile2" accept="image/png,image/jpeg,image/webp" hidden>
-                  <button type="button" class="btn btn-soft btn-sm" id="gemAddRef2">＋ 添加第二张参考图</button>
-                  <div id="gemRef2Box" hidden>
-                    <img id="gemRef2Preview" alt="第二张参考图">
-                    <div class="line"><small id="gemRef2Label">第二张参考图 · 同一角色的另一视角（选填）</small><button type="button" class="plain" id="gemRemove2">移除第二张</button></div>
-                    <label>第二张强度 Strength <output id="gemSnapStrength2Out">1.00</output><input type="range" id="gemSnapStrength2" min="0" max="2" step="0.05" value="1.0"></label>
-                  </div>
-                  <label class="chk-label" id="gemSnapTwoLabel"><input type="checkbox" id="gemSnapTwo"> 双人模式：两张参考图各是一位不同的角色，提示词用 2girls、1girl, 1boy 等并只写场景</label>
-                  <details>
-                    <summary>SnapRef 进阶设置</summary>
-                    <label>细节还原 Fidelity <output id="gemSnapFidelityOut">1.00</output><input type="range" id="gemSnapFidelity" min="0" max="1" step="0.05" value="1.0"></label>
-                    <p class="gem-ref-note">Fidelity 1.00 保留参考图的全部细节，调低会更听从提示词，适合想换动作、服装或构图时。仅画风模式建议 Strength 从 1.00 往下试（如 0.35–0.8）；强度 0 表示不使用这张参考图。</p>
-                  </details>
-                </div>
-                <div id="gemRedrawOpts" hidden>
-                  <label>重绘强度 <output id="gemAmount">50%</output><input type="range" min="0.1" max="1" step="0.05" id="gemDenoise" value="0.5"></label>
-                  <p>小幅调整试 30%，大幅改画试 70%。画幅不符时会居中裁剪。传统重绘无法保证人物完全一致。</p>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-        <section class="sheet">
-          <div class="block-head"><h2><svg><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
-          <label for="gemPrompt">正向提示词</label>
-          <div class="artist-wrap">
-            <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风；输入 @ 可搜索艺术家画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
-            <div id="gemArtistMenu" class="artist-menu" role="listbox" aria-label="艺术家候选" hidden></div>
-          </div>
-          <div class="artist-tools">
-            <button type="button" class="btn btn-soft btn-sm" id="gemArtistBtn" aria-expanded="false" aria-controls="gemArtistPanel">@ 艺术家画风</button>
-            <span class="artist-note" id="gemArtistNote">在提示词里输入 @ 也能搜索；画师标签必须带 @ 才生效</span>
-          </div>
-          <div id="gemArtistPanel" class="artist-panel" hidden>
-            <input type="search" id="gemArtistSearch" placeholder="搜索艺术家英文名或标签，例如 ebifurya、wlop" maxlength="40" autocomplete="off" aria-label="搜索艺术家">
-            <div id="gemArtistList" class="artist-list" role="listbox" aria-label="艺术家列表"></div>
-            <p class="artist-foot">点选即插入提示词；建议 1–2 位，权重 0.7–1.2 效果较稳。也可在提示词里直接写 <code>@艺术家名</code>。</p>
-          </div>
-          <div id="gemArtistChips" class="artist-chips" aria-label="已选艺术家" hidden></div>
-          <label class="chk-label" style="margin-top:10px"><input type="checkbox" id="gemAutoQuality" checked> 自动补齐完稿画质与上色词（SnapRef 角色 / 画风参考时只补基础画质词，避免盖住参考画风）</label>
-          <div class="field-grid" style="margin-top:12px">
-            <label>画幅与比例<select id="gemSize">
-              <option value="1024x1024">1:1 正方形 / 头像 (1024×1024)</option>
-              <option value="896x1152">3:4 竖图 / 人像 (896×1152)</option>
-              <option value="1152x896">4:3 横图 / 插画 (1152×896)</option>
-              <option value="832x1216">2:3 经典竖版立绘 (832×1216)</option>
-              <option value="1216x832">3:2 横版场景 (1216×832)</option>
-              <option value="896x1120">4:5 社交竖图 (896×1120)</option>
-              <option value="1120x896">5:4 横版构图 (1120×896)</option>
-              <option value="768x1344">9:16 手机壁纸 (768×1344)</option>
-              <option value="1344x768" selected>16:9 电脑壁纸 (1344×768)</option>
-              <option value="1536x640">21:9 电影宽屏 (1536×640)</option>
-            </select></label>
-            <label>输出清晰度<select id="gemUpscale">
-              <option value="1" selected>1K 原生 · 最快</option>
-              <option value="2">2K 高清 · 自动 2× 放大</option>
-              <option value="4">4K 超清 · 自动 4× 放大</option>
-            </select></label>
-          </div>
-          <div class="field-grid" style="margin-top:12px">
-            <label>生成张数<select id="gemCount">
-              <option value="1">1 张</option>
-              <option value="2" selected>2 张</option>
-              <option value="4">4 张</option>
-              <option value="6">6 张</option>
-              <option value="8">8 张</option>
-              <option value="10">10 张</option>
-              <option value="12">12 张</option>
-              <option value="16">16 张</option>
-              <option value="20">20 张</option>
-            </select></label>
-            <label>随机种子<input id="gemSeed" type="number" min="0" max="4294967295" placeholder="留空随机"></label>
-          </div>
-          <details><summary>高级设置</summary>
-            <label for="gemNeg">负向提示词 · 不想出现的内容</label>
-            <textarea id="gemNeg" maxlength="4000"></textarea>
-            <div class="field-grid">
-              <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
-              <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.0" required></label>
-            </div>
-            <p id="gemSamplerNote">Euler · sgm_uniform</p>
-          </details>
-          <button id="gemStart" class="btn btn-primary btn-lg" type="submit"><svg><use href="#spark"/></svg>生成图片</button>
-        </section>
-      </form>
-    </div>
-  </div>
-  <div id="paneH3" role="tabpanel" aria-labelledby="tabBtnH3" hidden>
-    <div class="desk-grid">
-      <div class="stack">
-        <section class="sheet" id="h3RefVideoCard">
-          <div class="block-head"><h2><svg><use href="#play"/></svg>参考视频 <span class="badge">选填 · 动作迁移</span></h2><button type="button" class="plain" id="h3RefVideoRemove" hidden>移除</button></div>
-          <p>建议上传 2–5 秒、80 MB 以内的 MP4、WebM 或 MOV。按 24 fps 参考动作与镜头。移除会删除实例上的临时视频。</p>
-          <label class="file-drop" for="h3RefVideoInput">
-            <input class="file-drop-input" id="h3RefVideoInput" type="file" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" aria-label="选择参考视频">
-            <span class="file-drop-icon" aria-hidden="true"><svg><use href="#play"/></svg></span>
-            <span class="file-drop-text"><strong>点击选择或拖入参考视频</strong><small data-file-name>MP4 / WebM / MOV · 建议 2–5 秒 · 不超过 80 MB</small></span>
-          </label>
-          <video id="h3RefVideoPreview" controls playsinline muted style="width:100%;max-height:220px;border-radius:10px;background:#081530;margin-top:10px" hidden></video>
-          <p id="h3RefVideoMsg" class="upload-hint" role="status"></p>
-        </section>
-        <section class="sheet" id="h3RefCard">
-          <div class="block-head"><h2><svg><use href="#photo"/></svg>人物设定图 <span class="badge" id="h3RefRequirement">选填</span></h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
-          <p id="h3RefHelp">可以只填分镜，也可以搭配 H3 LoRA。想保持角色外观一致，建议上传 1–3 张同一角色的设定图。</p>
-          <div id="h3Refs"></div>
-          <input type="file" id="h3Input" accept="image/png,image/jpeg,image/webp" multiple hidden>
-          <button id="h3Drop"><svg><use href="#up"/></svg>点击上传或拖入人设图<small>PNG · JPG · WebP</small></button>
-        </section>
-        <section class="sheet" id="h3Targets" hidden>
-          <div class="block-head"><h2>训练目标图</h2><small id="h3TargetCount">0 / 30 张</small></div>
-          <p>选择同一角色的 2–30 张图，可分批添加侧面、背面和不同动作。勾选后，「女生微笑.png」会填为「女生微笑」。</p>
-          <label class="chk-label filename-caption"><input type="checkbox" id="h3FilenameCaption">用文件名自动填写新图描述</label>
-          <label class="file-drop" for="h3TrainInput">
-            <input class="file-drop-input" id="h3TrainInput" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="选择训练目标图">
-            <span class="file-drop-icon" aria-hidden="true"><svg><use href="#up"/></svg></span>
-            <span class="file-drop-text"><strong>点击选择或拖入训练目标图</strong><small data-file-name>JPG / PNG / WebP · 可分批添加，最多 30 张</small></span>
-          </label>
-          <div id="h3TargetList"></div>
-        </section>
-        <section class="sheet" id="h3Adapter">
-          <div class="block-head"><h2><svg><use href="#layers"/></svg>H3 LoRA</h2><span class="badge">可选</span></div>
-          <p>使用 H3 LoRA 时，请在分镜中写入训练触发词。Anima 或 Krea LoRA 需先用原模型生成角色图，再从工作台选图。</p>
-          <details><summary>使用 H3 Ref2VA 专用 LoRA</summary>
-            <div class="field-grid"><label>模型<select id="h3Lora"><option value="">不使用</option></select></label>
-              <label>强度<input id="h3Weight" type="number" step="0.05" min="0.05" max="1.5" value="0.8"></label></div>
-            <span class="field-label">上传 H3 Ref2VA LoRA</span>
-            <label class="file-drop file-drop-sm" for="h3Upload">
-              <input class="file-drop-input" id="h3Upload" type="file" accept=".safetensors" aria-label="上传 H3 LoRA 模型文件">
-              <span class="file-drop-icon" aria-hidden="true"><svg><use href="#up"/></svg></span>
-              <span class="file-drop-text"><strong>点击选择或拖入 .safetensors</strong><small data-file-name>最大 2 GB · 上传后自动选中</small></span>
-            </label>
-          </details>
-        </section>
-        <section class="sheet" id="h3Storyboard">
-          <form id="h3Form">
-            <div class="block-head"><h2><svg><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
-            <div class="line"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
-            <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="用中文描述人物外貌、动作、运镜和声音。使用 LoRA 时请写入触发词。"></textarea>
-            <label class="chk-label"><input type="checkbox" checked id="h3Anime">日漫风格 · 细线稿与赛璐璐上色</label>
-            <div class="field-grid">
-              <label>画幅<select id="h3Size">
-                <option value="640x352">横屏预览 · 640×352</option><option value="352x640">竖屏预览 · 352×640</option>
-                <option value="512x512">方形 · 512×512</option><option value="832x480">横屏 · 832×480</option><option value="480x832">竖屏 · 480×832</option>
-                <option value="1344x768">高清横屏 · 1344×768</option><option value="768x1344">高清竖屏 · 768×1344</option>
-              </select></label>
-              <label>时长（秒）<input type="number" id="h3Duration" min="5" max="15" step="any" value="5" required aria-describedby="h3Timing"></label>
-            </div>
-            <p id="h3Timing" aria-live="polite"></p>
-            <label>动画节奏 · 24 fps<select id="h3Hold">
-              <option value="1">原始流畅 · 每秒 24 张</option>
-              <option value="2">一拍二 · 每秒 12 张</option>
-              <option value="3" selected>一拍三 · 每秒 8 张</option>
-              <option value="4">一拍四 · 每秒 6 张</option>
-            </select></label>
-            <small>整帧分拍，运镜与背景同步变化。文件管理保留原片，可随时换节奏，无需重新生成。</small>
-            <label class="chk-label"><input type="checkbox" checked id="h3Audio">保留模型生成的声音</label>
-            <details><summary>高级设置</summary>
-              <div class="field-grid"><label>采样步数<input id="h3Steps" type="number" min="12" max="35" value="20" required></label>
-                <label>随机种子<input id="h3Seed" type="number" min="0" max="4294967295" placeholder="留空随机"></label></div>
-              <p>建议先用 20 步预览。高清或长视频会增加耗时和显存占用。</p>
-            </details>
-            <button class="btn btn-primary btn-lg" id="h3Start" disabled><svg><use href="#play"/></svg>生成视频</button>
-          </form>
-        </section>
-      </div>
-      <section class="sheet" id="h3Monitor">
-        <div id="h3Preview">
-          <div class="block-head"><h2><svg><use href="#play"/></svg>视频预览</h2><a class="btn btn-soft btn-sm" id="h3Download" download hidden>下载 MP4</a></div>
-          <div id="h3Result" hidden>
-            <video id="h3Video" controls playsinline preload="metadata"></video>
-            <small id="h3Current"></small>
-          </div>
-          <div id="h3Empty" class="empty">开始生成后，这里会显示实时预览。</div>
-        </div>
-        <form id="h3TrainForm" hidden>
-          <div class="block-head"><h2><svg><use href="#layers"/></svg>训练角色 LoRA</h2><span class="badge">Ref2VA · 实验性</span></div>
-          <p>纯触发词模式只使用训练目标图。参考图一致性模式还需一张固定人设图。两种模式都只接收图片。</p>
-          <div class="field-grid">
-            <label>模型名称<input id="h3Name" required maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="例如 snow01"></label>
-            <label>触发词<input id="h3Trigger" required maxlength="150" placeholder="生成视频时也写入此词"></label>
-          </div>
-          <div class="field-grid">
-            <label>训练步数<input id="h3TrainSteps" type="number" required min="1" max="2000" value="100"></label>
-            <label>分辨率<select id="h3Resolution"><option>384</option><option>512</option><option>640</option></select></label>
-          </div>
-          <label>训练模式<select id="h3Task">
-            <option value="t2va" selected>纯触发词模式（无需人设图）</option>
-            <option value="ref2va">参考图一致性模式（配合人设图使用）</option>
           </select></label>
-          <details><summary>高级设置</summary>
-            <div class="field-grid"><label>Rank<select id="h3Rank"><option>4</option><option>8</option><option selected>16</option></select></label>
-            <label>学习率<input id="h3LR" required type="number" min="0.000001" max="0.001" step="any" value="0.0001"></label></div>
-          </details>
-          <p>首次训练会按需安装约 6 MB 脚本。训练结束自动清理临时图片和特征缓存。Rank 16 成品约 142 MB。</p>
-          <button class="btn btn-primary btn-lg" id="h3TrainStart" disabled>开始训练</button>
-        </form>
-        <button class="btn btn-primary btn-lg" id="h3Enable" hidden>启用 MINIMAX-H3</button>
-        <div id="h3Live" hidden>
-          <div class="line"><b>实时预览</b><small id="h3Step"></small></div>
-          <img id="h3Loop" alt="当前采样步骤的动画预览">
-          <small>每步更新一次，循环展示部分画面，分拍在导出时应用。早期可能模糊，停止后可保留输入重新生成。</small>
+          <label>随机种子<input id="gemSeed" type="number" min="0" max="4294967295" placeholder="留空随机"></label>
         </div>
-        <div class="line"><p id="h3State" role="status">正在检查 H3 模型…</p><button id="h3Stop" class="btn btn-danger btn-sm" hidden>停止任务</button></div>
-        <progress id="h3Progress" max="100" hidden aria-label="生成视频进度"></progress>
-        <small>在当前实例生成 · <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE" target="_blank" rel="noopener">模型许可</a></small>
+        <details><summary>高级设置</summary>
+          <label for="gemNeg">负向提示词 · 不想出现的内容</label>
+          <textarea id="gemNeg" maxlength="4000"></textarea>
+          <div class="field-grid" style="margin-top:12px">
+            <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
+            <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.0" required></label>
+          </div>
+          <p id="gemSamplerNote">Euler · sgm_uniform</p>
+        </details>
+        <button id="gemStart" class="btn btn-primary btn-lg" type="submit"><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>生成图片</button>
       </section>
-    </div>
+    </form>
   </div>
-  <div id="paneFiles" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
-    <div class="desk-grid" id="filesKrea" data-area="krea" hidden>
-      <div class="stack">
-        <section class="sheet">
-          <div class="block-head"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
-          <p>包括最终模型和训练中间版本。</p>
-          <div id="modelBulk"></div><div id="mgrLoraList"></div>
-        </section>
-        <section class="sheet">
-          <div class="block-head"><h2><svg><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small></div>
-          <p>从 Krea 2「图像生成」上传的人物、画风模型都在这里。</p>
-          <div id="uploadedBulk"></div><div id="uploadedList"></div>
-        </section>
+</div>
+<div id="paneH3" role="tabpanel" aria-labelledby="tabBtnH3" hidden>
+  <div class="desk-grid">
+    <div class="stack">
+      <section class="sheet" id="h3RefVideoCard">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#play"/></svg>参考视频 <span class="badge">选填 · 动作迁移</span></h2><button type="button" class="plain" id="h3RefVideoRemove" hidden>移除</button></div>
+        <p>建议上传 2–5 秒、80 MB 以内的 MP4、WebM 或 MOV。按 24 fps 参考动作与镜头。移除会删除实例上的临时视频。</p>
+        <label class="file-drop" for="h3RefVideoInput">
+          <input class="file-drop-input" id="h3RefVideoInput" type="file" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" aria-label="选择参考视频">
+          <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#play"/></svg></span>
+          <span class="file-drop-text"><strong>点击选择或拖入参考视频</strong><small data-file-name>MP4 / WebM / MOV · 建议 2–5 秒 · 不超过 80 MB</small></span>
+        </label>
+        <video id="h3RefVideoPreview" controls playsinline muted hidden></video>
+        <p id="h3RefVideoMsg" class="upload-hint" role="status"></p>
+      </section>
+      <section class="sheet" id="h3RefCard">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>人物设定图 <span class="badge" id="h3RefRequirement">选填</span></h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
+        <p id="h3RefHelp">可以只填分镜，也可以搭配 H3 LoRA。想保持角色外观一致，建议上传 1–3 张同一角色的设定图。</p>
+        <div id="h3Refs"></div>
+        <input type="file" id="h3Input" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <button id="h3Drop"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>点击上传或拖入人设图<small>PNG · JPG · WebP</small></button>
+      </section>
+      <section class="sheet" id="h3Targets" hidden>
+        <div class="block-head"><h2>训练目标图</h2><small id="h3TargetCount">0 / 30 张</small></div>
+        <p>选择同一角色的 2–30 张图，可分批添加侧面、背面和不同动作。勾选后，「女生微笑.png」会填为「女生微笑」。</p>
+        <label class="chk-label filename-caption"><input type="checkbox" id="h3FilenameCaption">用文件名自动填写新图描述</label>
+        <label class="file-drop" for="h3TrainInput">
+          <input class="file-drop-input" id="h3TrainInput" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="选择训练目标图">
+          <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#up"/></svg></span>
+          <span class="file-drop-text"><strong>点击选择或拖入训练目标图</strong><small data-file-name>JPG / PNG / WebP · 可分批添加，最多 30 张</small></span>
+        </label>
+        <div id="h3TargetList"></div>
+      </section>
+      <section class="sheet" id="h3Adapter">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>H3 LoRA</h2><span class="badge">可选</span></div>
+        <p>使用 H3 LoRA 时，请在分镜中写入训练触发词。Anima 或 Krea LoRA 需先用原模型生成角色图，再从工作台选图。</p>
+        <details><summary>使用 H3 Ref2VA 专用 LoRA</summary>
+          <div class="field-grid">
+            <label>模型<select id="h3Lora"><option value="">不使用</option></select></label>
+            <label>强度<input id="h3Weight" type="number" step="0.05" min="0.05" max="1.5" value="0.8"></label>
+          </div>
+          <span class="field-label">上传 H3 Ref2VA LoRA</span>
+          <label class="file-drop file-drop-sm" for="h3Upload">
+            <input class="file-drop-input" id="h3Upload" type="file" accept=".safetensors" aria-label="上传 H3 LoRA 模型文件">
+            <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#up"/></svg></span>
+            <span class="file-drop-text"><strong>点击选择或拖入 .safetensors</strong><small data-file-name>最大 2 GB · 上传后自动选中</small></span>
+          </label>
+        </details>
+      </section>
+      <section class="sheet" id="h3Storyboard">
+        <form id="h3Form">
+          <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
+          <div class="line" style="justify-content:space-between"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
+          <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="用中文描述人物外貌、动作、运镜和声音。使用 LoRA 时请写入触发词。"></textarea>
+          <label class="chk-label" style="margin-top:8px"><input type="checkbox" checked id="h3Anime">日漫风格 · 细线稿与赛璐璐上色</label>
+          <div class="field-grid" style="margin-top:12px">
+            <label>画幅<select id="h3Size">
+              <option value="640x352">横屏预览 · 640×352</option><option value="352x640">竖屏预览 · 352×640</option>
+              <option value="512x512">方形 · 512×512</option><option value="832x480">横屏 · 832×480</option><option value="480x832">竖屏 · 480×832</option>
+              <option value="1344x768">高清横屏 · 1344×768</option><option value="768x1344">高清竖屏 · 768×1344</option>
+            </select></label>
+            <label>时长（秒）<input type="number" id="h3Duration" min="5" max="15" step="any" value="5" required aria-describedby="h3Timing"></label>
+          </div>
+          <p id="h3Timing" aria-live="polite"></p>
+          <label>动画节奏 · 24 fps<select id="h3Hold">
+            <option value="1">原始流畅 · 每秒 24 张</option>
+            <option value="2">一拍二 · 每秒 12 张</option>
+            <option value="3" selected>一拍三 · 每秒 8 张</option>
+            <option value="4">一拍四 · 每秒 6 张</option>
+          </select></label>
+          <small>整帧分拍，运镜与背景同步变化。文件管理保留原片，可随时换节奏，无需重新生成。</small>
+          <label class="chk-label" style="margin-top:8px"><input type="checkbox" checked id="h3Audio">保留模型生成的声音</label>
+          <details><summary>高级设置</summary>
+            <div class="field-grid">
+              <label>采样步数<input id="h3Steps" type="number" min="12" max="35" value="20" required></label>
+              <label>随机种子<input id="h3Seed" type="number" min="0" max="4294967295" placeholder="留空随机"></label>
+            </div>
+            <p>建议先用 20 步预览。高清或长视频会增加耗时和显存占用。</p>
+          </details>
+          <button class="btn btn-primary btn-lg" id="h3Start" disabled><svg class="ico" aria-hidden="true"><use href="#play"/></svg>生成视频</button>
+        </form>
+      </section>
+    </div>
+    <section class="sheet" id="h3Monitor">
+      <div id="h3Preview">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#play"/></svg>视频预览</h2><a class="btn btn-soft btn-sm" id="h3Download" download hidden>下载 MP4</a></div>
+        <div id="h3Result" hidden>
+          <video id="h3Video" controls playsinline preload="metadata"></video>
+          <small id="h3Current"></small>
+        </div>
+        <div id="h3Empty" class="empty">开始生成后，这里会显示实时预览。</div>
       </div>
-      <section class="sheet" id="kreaPictures">
-        <div class="block-head"><h2><svg><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
-        <p>点击查看原图。删除前请下载需要保留的作品。</p>
-        <div id="mgrBulk"></div>
-        <div class="gallery" id="mgrImgGallery"></div>
-      </section>
-    </div>
-    <div class="desk-grid" id="filesGem" data-area="gem" hidden>
-      <section class="sheet" id="gemLorasSection" hidden>
-        <div class="block-head"><h2><svg><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small></div>
-        <p>Anima-Gem 训练成品与上传的模型（与 Krea 2 不通用）。</p>
-        <div id="gemLoraBulk"></div><div id="gemLoraList"></div>
-      </section>
-      <section class="sheet" id="gemPictures">
-        <div class="block-head"><h2><svg><use href="#photo"/></svg>Anima-Gem · 生成图片</h2><small id="gemFileCount"></small></div>
-        <div id="gemFileBulk"></div><div class="gallery" id="gemFileImages"></div>
-      </section>
-    </div>
-    <div class="stack" id="filesH3" data-area="h3" hidden>
-      <section class="sheet" id="h3Models" hidden><div class="block-head"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
-      <section class="sheet" id="h3Files">
-        <div class="block-head"><h2><svg><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
-        <div id="h3VideoBulk"></div>
-        <div id="h3History"></div>
-      </section>
-    </div>
-    <div class="stack" id="filesManage" data-area="manage" hidden>
-      <section class="sheet" id="modelManager">
-        <div class="block-head"><h2><svg><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
-        <div id="modelCards"></div>
+      <form id="h3TrainForm" hidden>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>训练角色 LoRA</h2><span class="badge">Ref2VA · 实验性</span></div>
+        <p>纯触发词模式只使用训练目标图。参考图一致性模式还需一张固定人设图。两种模式都只接收图片。</p>
+        <div class="field-grid">
+          <label>模型名称<input id="h3Name" required maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="例如 snow01"></label>
+          <label>触发词<input id="h3Trigger" required maxlength="150" placeholder="生成视频时也写入此词"></label>
+        </div>
+        <div class="field-grid">
+          <label>训练步数<input id="h3TrainSteps" type="number" required min="1" max="2000" value="100"></label>
+          <label>分辨率<select id="h3Resolution"><option>384</option><option>512</option><option>640</option></select></label>
+        </div>
+        <label>训练模式<select id="h3Task">
+          <option value="t2va" selected>纯触发词模式（无需人设图）</option>
+          <option value="ref2va">参考图一致性模式（配合人设图使用）</option>
+        </select></label>
+        <details><summary>高级设置</summary>
+          <div class="field-grid">
+            <label>Rank<select id="h3Rank"><option>4</option><option>8</option><option selected>16</option></select></label>
+            <label>学习率<input id="h3LR" required type="number" min="0.000001" max="0.001" step="any" value="0.0001"></label>
+          </div>
+        </details>
+        <p>首次训练会按需安装约 6 MB 脚本。训练结束自动清理临时图片和特征缓存。Rank 16 成品约 142 MB。</p>
+        <button class="btn btn-primary btn-lg" id="h3TrainStart" disabled>开始训练</button>
+      </form>
+      <button class="btn btn-primary btn-lg" id="h3Enable" hidden>启用 MINIMAX-H3</button>
+      <div id="h3Live" hidden>
+        <div class="line"><b>实时预览</b><small id="h3Step"></small></div>
+        <img id="h3Loop" alt="当前采样步骤的动画预览">
+        <small>每步更新一次，循环展示部分画面，分拍在导出时应用。早期可能模糊，停止后可保留输入重新生成。</small>
+      </div>
+      <div class="line"><p id="h3State" role="status">正在检查 H3 模型…</p><button id="h3Stop" class="btn btn-danger btn-sm" hidden>停止任务</button></div>
+      <progress id="h3Progress" max="100" hidden aria-label="生成视频进度"></progress>
+      <small>在当前实例生成 · <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE" target="_blank" rel="noopener">模型许可</a></small>
+    </section>
+  </div>
+</div>
+<div id="paneFiles" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
+  <div class="desk-grid" id="filesKrea" data-area="krea" hidden>
+    <div class="stack">
+      <section class="sheet">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
+        <p>包括最终模型和训练中间版本。</p>
+        <div id="modelBulk"></div><div id="mgrLoraList"></div>
       </section>
       <section class="sheet">
-        <div class="block-head"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
-        <p>先核对 Krea 2 的项目数据，其他模型的个人文件可在卸载时勾选清理，再确认永久删除。保留底模、分词器和运行环境。</p>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small></div>
+        <p>从 Krea 2「图像生成」上传的人物、画风模型都在这里。</p>
+        <div id="uploadedBulk"></div><div id="uploadedList"></div>
       </section>
     </div>
+    <section class="sheet" id="kreaPictures">
+      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
+      <p>点击查看原图。删除前请下载需要保留的作品。</p>
+      <div id="mgrBulk"></div>
+      <div class="gallery" id="mgrImgGallery"></div>
+    </section>
   </div>
+  <div class="desk-grid" id="filesGem" data-area="gem" hidden>
+    <section class="sheet" id="gemLorasSection" hidden>
+      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small></div>
+      <p>Anima-Gem 训练成品与上传的模型（与 Krea 2 不通用）。</p>
+      <div id="gemLoraBulk"></div><div id="gemLoraList"></div>
+    </section>
+    <section class="sheet" id="gemPictures">
+      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>Anima-Gem · 生成图片</h2><small id="gemFileCount"></small></div>
+      <div id="gemFileBulk"></div><div class="gallery" id="gemFileImages"></div>
+    </section>
+  </div>
+  <div class="stack" id="filesH3" data-area="h3" hidden>
+    <section class="sheet" id="h3Models" hidden><div class="block-head"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
+    <section class="sheet" id="h3Files">
+      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
+      <div id="h3VideoBulk"></div>
+      <div id="h3History"></div>
+    </section>
+  </div>
+  <div class="stack" id="filesManage" data-area="manage" hidden>
+    <section class="sheet" id="modelManager">
+      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
+      <div id="modelCards"></div>
+    </section>
+    <section class="sheet">
+      <div class="block-head"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
+      <p>先核对 Krea 2 的项目数据，其他模型的个人文件可在卸载时勾选清理，再确认永久删除。保留底模、分词器和运行环境。</p>
+    </section>
+  </div>
+</div>
     </main>
 
     <footer class="colophon">
@@ -1108,12 +1123,12 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   <label class="chk-label" id="runtimeChoice" hidden><input type="checkbox" id="removeRuntime">同时移除独立 Python 环境（再次使用需重装）</label>
   <div id="removeList" role="status"></div><p id="removeNotes"></p>
   <label id="removeLabel" for="removeAnswer"></label><input id="removeAnswer" autocomplete="off">
-  <div class="line"><button class="btn" onclick="closeModal('removeModel')">取消</button><button class="btn btn-danger" id="removeGo" disabled>确认卸载</button></div>
+  <div class="line" style="justify-content:flex-end;margin-top:14px"><button class="btn" onclick="closeModal('removeModel')">取消</button><button class="btn btn-danger" id="removeGo" disabled>确认卸载</button></div>
 </dialog>
 <dialog id="loraPickDialog" aria-labelledby="loraPickTitle">
   <h2 id="loraPickTitle">多选叠加画风 LoRA</h2>
-  <p style="margin-top:6px">勾选要同时叠加的多个画风模型，添加后可分别微调各自的强度（建议从 0.4–0.6 试起）。</p>
-  <div id="loraPickList" style="margin:14px 0;max-height:50dvh;overflow:auto;display:grid;gap:8px"></div>
+  <p>勾选要同时叠加的多个画风模型，添加后可分别微调各自的强度（建议从 0.4–0.6 试起）。</p>
+  <div id="loraPickList"></div>
   <div class="line" style="justify-content:space-between;margin-top:14px">
     <button type="button" class="plain" id="loraPickAddEmpty">改用手动单条添加</button>
     <div class="line">
@@ -1145,7 +1160,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   <p>以下内容来自 Krea 2 的全部项目，包括共用 output 目录下的模型和图片。Anima-Gem 和 H3 文件请在卸载时另行清理。删除后无法恢复，请先下载需要保留的文件。</p>
   <div id="privacyInfo"></div>
   <p>保留运行环境、底模和硬件配置。不涉及其他应用、云平台快照或你的本机文件。普通删除不保证磁盘无法恢复。</p>
-  <label for="privacyAnswer" style="margin-top:14px">输入「清除隐私」确认</label><input id="privacyAnswer" autocomplete="off">
+  <label for="privacyAnswer">输入「清除隐私」确认</label><input id="privacyAnswer" autocomplete="off">
   <div class="tools"><button class="btn" onclick="byId('privacyDialog').close()">取消</button><button id="purge" class="btn btn-danger" disabled>永久清除全部项目数据</button></div>
 </dialog>
 <dialog id="splitDialog">
@@ -1184,7 +1199,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   </form>
 </dialog>
 <details id="transfers" open hidden>
-  <summary><svg><use href="#up"/></svg>传输任务 <span id="transferCount"></span></summary>
+  <summary><svg class="ico" aria-hidden="true"><use href="#up"/></svg>传输任务 <span id="transferCount"></span></summary>
   <div id="transferList"></div>
 </details>
 <div class="toast" id="toast" role="status"></div>
