@@ -951,6 +951,14 @@ def create_app(repo_root: Path) -> FastAPI:
     def studio_script():
         return FileResponse(UI_DIR / "studio.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
 
+    @app.get("/app.css")
+    def app_styles():
+        return FileResponse(UI_DIR / "app.css", media_type="text/css", headers={"Cache-Control": "no-store"})
+
+    @app.get("/ui.js")
+    def ui_script():
+        return FileResponse(UI_DIR / "ui.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
     @app.get("/api/samples/{filename}")
     def get_sample(filename: str):
         return FileResponse(existing_file(safe_child_path(state.output_dir, "sample"), filename, ALLOWED_IMG_EXTS))

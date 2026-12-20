@@ -71,6 +71,24 @@ class WebTests(unittest.TestCase):
         self.assertFalse(list((self.root / "data/krea2_easy").iterdir()))
         self.assertIn("Krea 2", self.client.get("/").text)
 
+    def test_redesign_assets_are_served(self):
+        html = self.client.get("/").text
+        self.assertIn('href="/app.css"', html)
+        self.assertIn('src="/ui.js"', html)
+        self.assertNotIn("<style>", html)
+        style = self.client.get("/app.css")
+        self.assertEqual(style.status_code, 200)
+        self.assertIn("text/css", style.headers["content-type"])
+        self.assertIn("--paper", style.text)
+        self.assertNotIn("#6A57F2", style.text)
+        script = self.client.get("/ui.js")
+        self.assertEqual(script.status_code, 200)
+        self.assertIn("javascript", script.headers["content-type"])
+        self.assertIn("onpageNav", script.text)
+        self.assertIn('id="onpageNav"', html)
+        for legacy_id in ("paneTrain", "paneGen", "gemForm", "h3Monitor", "mgrImgGallery", "privacyDialog", "imagePromptDialog"):
+            self.assertIn(f'id="{legacy_id}"', html)
+
     def test_adaptive_presets_and_training_payload_agree(self):
         self.upload(*(f"sample{i}.png" for i in range(14)))
         presets = self.status()["presets"]

@@ -1,980 +1,20 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>出图工作台</title>
-  <style>
-    /* =====================================================================
-       出图工作台 · 视觉系统
-       设计参考：lucianlabs.dev/uxui-prompt（暖白底、墨色文字、紫色强调、
-       左侧导航 + 圆角面板 + 等宽卡片网格、克制的描边与留白）
-       ===================================================================== */
-    :root {
-      color-scheme: light;
-      --page:#F3F1EC;
-      --surface:#FFFFFF;
-      --surface-2:#F7F5F0;
-      --surface-3:#EDEAE3;
-      --ink:#17161C;
-      --ink-2:#56515F;
-      --ink-3:#6F6979;
-      --line:#E7E2D9;
-      --line-2:#D5CFC4;
-      --accent:#6A57F2;
-      --accent-hover:#5441DE;
-      --accent-soft:#EFECFE;
-      --accent-line:rgba(106,87,242,.30);
-      --ok:#0F8F68;
-      --ok-soft:#E6F5EF;
-      --warn:#C4691A;
-      --warn-soft:#FBF0E3;
-      --danger:#D23B54;
-      --danger-soft:#FCECEF;
-      /* 兼容旧变量名与脚本内联样式 */
-      --primary:#6A57F2;
-      --primary-hover:#5441DE;
-      --muted:#6F6979;
-      --sub:#56515F;
-      --border:#E7E2D9;
-      --tint:#EFECFE;
-      --blue-grad:linear-gradient(135deg,#7C6BFF,#5A8DFF);
-      --blue-soft-grad:linear-gradient(135deg,#F0EDFE,#EBF3FF);
-      --red-grad:linear-gradient(135deg,#6A57F2,#5441DE);
-      --red-grad-hover:linear-gradient(135deg,#5441DE,#4332C4);
-      --ease:cubic-bezier(.2,.8,.2,1);
-      --spring:cubic-bezier(.34,1.2,.64,1);
-      --gap:20px;
-      --pad:22px;
-      --edge:32px;
-      --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
-      --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
-    }
-    * { box-sizing:border-box; min-width:0; }
-    [hidden] { display:none !important; }
-    html { -webkit-text-size-adjust:100%; scroll-padding-top:92px; }
-    body {
-      margin:0; min-height:100dvh; overflow-wrap:anywhere; color:var(--ink);
-      background:var(--page);
-      font:14px/1.55 var(--font);
-      font-variant-numeric:tabular-nums;
-      -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
-    }
-    h1,h2,h3,p,dl,dd,pre,figure { margin:0; }
-    h1 { font-size:clamp(26px,2.2vw,32px); line-height:1.15; font-weight:780; letter-spacing:-.035em; color:var(--ink); }
-    h2 { font-size:16px; line-height:1.35; font-weight:680; letter-spacing:-.015em; color:var(--ink); }
-    p, small, .adv-desc, .meta { font-size:13px; font-weight:400; color:var(--ink-2); line-height:1.6; }
-    p:empty, .upload-hint:empty, .triggerHint:empty { display:none; }
-    a { color:var(--accent-hover); text-decoration:none; }
-    a:hover { text-decoration:underline; text-underline-offset:2px; }
-    button { font:inherit; color:inherit; cursor:pointer; background:transparent; border:0; padding:0; -webkit-tap-highlight-color:transparent; }
-    button:disabled { opacity:.5; cursor:not-allowed; }
-    input,select,textarea { font:inherit; color:inherit; }
-    input[type=checkbox],input[type=range],select { cursor:pointer; }
-    summary { cursor:pointer; }
-    ::selection { background:rgba(106,87,242,.18); color:var(--ink); }
-    :focus-visible { outline:2.5px solid var(--accent); outline-offset:2px; border-radius:6px; }
-    ::placeholder { color:#787281; opacity:1; }
-    .skip-link { position:fixed; top:10px; left:10px; z-index:160; padding:9px 14px; border-radius:10px; background:var(--ink); color:#fff; font-size:13px; font-weight:600; text-decoration:none; box-shadow:0 10px 28px -12px rgba(22,21,27,.5); transform:translateY(-160%); transition:transform .16s var(--ease); }
-    .skip-link:focus-visible { transform:none; color:#fff; text-decoration:none; }
-    .main:focus { outline:none; }
-    section[id], details[id], div[id].workspace { scroll-margin-top:92px; }
-    ::-webkit-scrollbar { width:9px; height:9px; }
-    ::-webkit-scrollbar-track { background:transparent; }
-    ::-webkit-scrollbar-thumb { background:#D2CCC1; border-radius:99px; border:2px solid transparent; background-clip:content-box; }
-    ::-webkit-scrollbar-thumb:hover { background:#B4AC9E; background-clip:content-box; }
-    code { font-family:var(--mono); font-size:.92em; }
-    svg:not([viewBox]), svg.icon { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    svg.art { width:76px; height:60px; stroke:none; fill:initial; flex:none; filter:drop-shadow(0 6px 10px rgba(22,21,27,.10)); }
-
-    /* ---------- 应用外框：左侧导航 + 右侧内容 ---------- */
-    .app { display:grid; grid-template-columns:236px minmax(0,1fr); min-height:100dvh; }
-    .sidebar {
-      position:sticky; top:0; height:100dvh; z-index:30;
-      display:flex; flex-direction:column; gap:2px; padding:20px 14px 16px;
-      background:rgba(255,255,255,.78); border-right:1px solid var(--line);
-      backdrop-filter:blur(14px) saturate(140%); -webkit-backdrop-filter:blur(14px) saturate(140%);
-      overflow-y:auto;
-    }
-    .brand { display:flex; align-items:center; gap:10px; padding:0 8px 16px; font-size:16.5px; font-weight:760; letter-spacing:-.02em; color:var(--ink); white-space:nowrap; }
-    .brand svg { width:34px; height:34px; flex:none; filter:drop-shadow(0 4px 10px rgba(106,87,242,.25)); }
-    .side-group { padding:10px 10px 6px; font-size:11px; font-weight:650; letter-spacing:.09em; color:var(--ink-3); }
-    nav { position:relative; display:flex; flex-direction:column; gap:2px; }
-    nav button {
-      position:relative; z-index:1; display:flex; align-items:center; gap:10px; width:100%;
-      min-height:40px; padding:0 12px; border-radius:10px;
-      font-size:13.5px; font-weight:600; color:var(--ink-2); text-align:left; white-space:nowrap;
-      transition:background .16s var(--ease), color .16s var(--ease);
-    }
-    nav button svg { width:17px; height:17px; color:var(--ink-3); transition:color .16s; }
-    nav button:hover { background:var(--surface-3); color:var(--ink); }
-    nav button[aria-selected=true], nav button[aria-selected=true]:hover {
-      color:#fff; background:var(--ink); box-shadow:0 2px 8px rgba(22,21,27,.18);
-    }
-    nav button[aria-selected=true] svg { color:#fff; opacity:.92; }
-    nav small { margin-left:auto; padding:1px 7px; border-radius:99px; font-size:11px; font-weight:650; line-height:1.5; background:var(--surface-3); color:var(--ink-2); }
-    nav button[aria-selected=true] small { background:rgba(255,255,255,.18); color:#fff; }
-    .sidebar-foot { margin-top:auto; display:grid; gap:2px; padding-top:12px; border-top:1px solid var(--line); }
-    .side-link {
-      display:flex; align-items:center; gap:9px; min-height:36px; padding:0 10px; border-radius:9px;
-      font-size:13px; font-weight:560; color:var(--ink-2); white-space:nowrap;
-      transition:background .16s, color .16s;
-    }
-    .side-link:hover { background:var(--surface-3); color:var(--ink); text-decoration:none; }
-    .side-link svg { width:16px; height:16px; color:var(--ink-3); }
-    .side-link .side-link-arrow { margin-left:auto; }
-    .side-note { padding:10px 10px 0; font-size:11.5px; line-height:1.6; color:var(--ink-3); }
-    .main {
-      min-width:0; padding:24px clamp(18px,2.4vw,36px) 56px;
-      background:radial-gradient(1100px 520px at 80% -12%, rgba(106,87,242,.055), transparent 70%);
-    }
-    .main > * { width:100%; max-width:1480px; margin-left:auto; margin-right:auto; }
-
-    /* ---------- 页头 ---------- */
-    .heading { display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; margin:2px 0 20px; }
-    .heading-main { flex:1 1 340px; display:flex; flex-direction:column; gap:7px; min-width:0; }
-    .workspace-title { display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; }
-    .page-sub { font-size:12.5px; color:var(--ink-3); margin:0; }
-    :is(#kreaModes,#gemBar,#h3Bar,#fileModes) {
-      display:inline-flex; align-items:center; gap:2px; padding:3px; margin:0; max-width:100%;
-      border:1px solid var(--line); border-radius:11px; background:var(--surface-3);
-      overflow-x:auto; scrollbar-width:none;
-    }
-    :is(#kreaModes,#gemBar,#h3Bar,#fileModes)::-webkit-scrollbar { display:none; }
-    :is(#kreaModes,#gemBar,#h3Bar,#fileModes) button {
-      display:inline-flex; align-items:center; justify-content:center; gap:6px;
-      min-height:32px; padding:0 13px; border-radius:8px; white-space:nowrap;
-      font-size:13px; font-weight:600; color:var(--ink-2);
-      transition:background .16s, color .16s, box-shadow .16s;
-    }
-    :is(#kreaModes,#gemBar,#h3Bar,#fileModes) button svg { width:15px; height:15px; }
-    :is(#kreaModes,#gemBar,#h3Bar,#fileModes) button:hover { color:var(--ink); }
-    :is(#kreaModes,#gemBar,#h3Bar,#fileModes) button[aria-pressed=true] {
-      color:var(--ink); background:var(--surface); font-weight:680;
-      box-shadow:0 1px 2px rgba(22,21,27,.10), 0 0 0 1px var(--line);
-    }
-    :is(#fileModes) button small { padding:0 6px; border-radius:99px; font-size:11px; font-weight:600; background:var(--surface-3); color:var(--ink-3); }
-    :is(#fileModes) button[aria-pressed=true] small { background:var(--accent-soft); color:var(--accent-hover); }
-    #offline { padding:10px 14px; margin-bottom:16px; border-radius:12px; background:var(--warn-soft); color:var(--warn); font-size:12.5px; font-weight:600; }
-    #installBanner { padding:12px 16px; margin-bottom:16px; border:1px solid var(--accent-line); border-radius:14px; background:var(--accent-soft); color:var(--accent-hover); }
-    #installBanner .line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
-    #installPercent { display:block; width:100%; height:7px; margin-top:8px; }
-
-    /* ---------- 按钮 ---------- */
-    .btn, .plain { display:inline-flex; align-items:center; justify-content:center; gap:6px; font-weight:600; line-height:1.35; white-space:nowrap; }
-    .btn {
-      min-height:38px; padding:0 14px; border:1px solid var(--line-2); border-radius:10px;
-      background:var(--surface); color:var(--ink); font-size:13px;
-      box-shadow:0 1px 2px rgba(22,21,27,.04);
-      transition:background .16s, border-color .16s, color .16s, box-shadow .16s, transform .12s;
-    }
-    .btn:hover:not(:disabled) { background:var(--surface-2); border-color:#C4BDB1; }
-    .btn:active:not(:disabled) { transform:translateY(1px); }
-    .plain { min-height:30px; padding:2px 6px; border-radius:8px; font-size:12.5px; font-weight:600; color:var(--ink-2); transition:color .16s, background .16s; }
-    .plain:hover { color:var(--accent-hover); }
-    .btn-sm { min-height:32px; padding:0 11px; font-size:12.5px; border-radius:9px; }
-    .btn-lg { width:100%; min-height:44px; margin-top:14px; font-size:14px; border-radius:11px; }
-    .btn-primary { color:#fff; background:var(--accent); border-color:var(--accent); box-shadow:0 1px 2px rgba(106,87,242,.28), inset 0 1px 0 rgba(255,255,255,.16); }
-    .btn-primary:hover:not(:disabled) { background:var(--accent-hover); border-color:var(--accent-hover); }
-    .btn-primary:disabled { background:#E9E5F8; border-color:#E3DEF7; color:#8F88B8; opacity:1; }
-    .btn-soft { color:var(--accent-hover); background:var(--accent-soft); border-color:transparent; box-shadow:none; }
-    .btn-soft:hover:not(:disabled) { background:#E4DEFD; border-color:transparent; }
-    .btn-ok { color:var(--ok); background:var(--ok-soft); border-color:transparent; box-shadow:none; }
-    .btn-ok:hover:not(:disabled) { background:#DAF1E8; border-color:transparent; }
-    .btn-danger { color:var(--danger); background:var(--danger-soft); border-color:#F3CBD2; box-shadow:none; }
-    .btn-danger:hover:not(:disabled) { background:#FADFE4; border-color:#EBB0BA; }
-    .btn-ghost { color:var(--ink-2); background:transparent; border-color:transparent; box-shadow:none; }
-    .btn-ghost:hover:not(:disabled) { background:var(--surface-3); border-color:transparent; color:var(--ink); }
-    .btn.btn-xfer { color:var(--accent-hover); background:var(--accent-soft); border-color:transparent; box-shadow:none; }
-
-    /* ---------- 卡片与标题 ---------- */
-    section {
-      position:relative; padding:var(--pad);
-      background:var(--surface); border:1px solid var(--line); border-radius:18px;
-      box-shadow:0 1px 2px rgba(22,21,27,.03);
-    }
-    .card-title { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; margin-bottom:16px; }
-    .card-title > :first-child { margin-right:auto; }
-    .card-title h2 { display:flex; align-items:center; gap:9px; }
-    .card-title h2 > svg { width:18px; height:18px; color:var(--accent); }
-    .card-title p { font-size:12.5px; color:var(--ink-3); }
-    .card-title small { font-size:12px; color:var(--ink-3); }
-    .num {
-      display:inline-grid; place-items:center; flex:none; width:24px; height:24px;
-      border-radius:8px; background:var(--surface-3); color:var(--ink-2);
-      font:700 12px/1 var(--font); letter-spacing:0;
-    }
-    .badge {
-      display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:99px;
-      border:1px solid var(--line); background:var(--surface-2);
-      font-size:11.5px; font-weight:600; line-height:1.45; color:var(--ink-2); white-space:nowrap;
-    }
-    .badge.ok { color:var(--ok); background:var(--ok-soft); border-color:#CDEBDF; }
-    .badge.warn, .check-item.warn { color:var(--warn); background:var(--warn-soft); border-color:#F0DAC3; }
-    #modelBadge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
-    .model-tag { display:inline-flex; align-items:center; margin-left:7px; padding:1px 8px; border-radius:99px; font-size:10.5px; font-weight:650; letter-spacing:.02em; vertical-align:1px; white-space:nowrap; }
-    .tag-krea { color:var(--accent-hover); background:var(--accent-soft); border:1px solid var(--accent-line); }
-    .tag-gem { color:#1F6FB8; background:#E9F2FC; border:1px solid #C7DEF5; }
-
-    /* ---------- 布局栅格 ---------- */
-    .workspace, .column { display:grid; align-items:start; gap:var(--gap); grid-template-columns:minmax(0,1fr); }
-    .workspace { grid-template-columns:minmax(0,1fr) 372px; }
-    #paneGen.workspace { grid-template-columns:minmax(0,1.04fr) minmax(0,1fr); }
-    #paneGen > section { position:sticky; top:20px; }
-    #paneGem #gemTraining.workspace { grid-template-columns:minmax(0,1fr) 372px; }
-    #gemForm.workspace { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); }
-    #paneH3 .workspace { grid-template-columns:minmax(0,1.02fr) minmax(0,1fr); }
-    #filesKrea.workspace { grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr); }
-    #filesGem.workspace { grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr); }
-    #gemLorasSection[hidden] + #gemPictures { grid-column:1/-1; }
-    .line, .tools, .tool-bar, .out-row, .bulk-bar, header .tools { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
-    .tools { gap:10px; }
-
-    /* ---------- 表单 ---------- */
-    label { display:block; font-size:12.5px; font-weight:600; color:var(--ink-2); line-height:1.45; }
-    label > input:not([type=checkbox],[type=range],[type=file]), label > select, label > textarea { margin-top:6px; font-weight:400; color:var(--ink); }
-    .chk-label { display:flex; align-items:center; gap:8px; margin:0; font-size:13px; font-weight:500; color:var(--ink); cursor:pointer; }
-    .chk-label input[type=checkbox] { margin:0; flex:none; }
-    input[type=checkbox] { accent-color:var(--accent); width:16px; height:16px; margin:0; vertical-align:middle; }
-    input[type=range] { accent-color:var(--accent); width:100%; height:24px; margin:0; }
-    input:not([type=checkbox],[type=range],[type=file]), select, textarea {
-      width:100%; height:42px; padding:0 12px; border:1px solid var(--line-2); border-radius:10px;
-      background:var(--surface); color:var(--ink); font-size:13.5px; outline:none;
-      box-shadow:inset 0 1px 2px rgba(22,21,27,.03);
-      transition:border-color .16s, box-shadow .16s, background .16s;
-    }
-    textarea { height:118px; padding:11px 12px; line-height:1.6; resize:vertical; display:block; }
-    select { padding-right:30px; appearance:none; -webkit-appearance:none; line-height:40px; text-align:left;
-      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238B8694' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-      background-repeat:no-repeat; background-position:right 11px center;
-    }
-    input:not([type=checkbox],[type=range],[type=file]):hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color:#BDB6A9; }
-    input:not([type=checkbox],[type=range],[type=file]):focus, select:focus, textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(106,87,242,.15); background:#fff; }
-    input:disabled, select:disabled, textarea:disabled { background:var(--surface-2); color:var(--ink-3); cursor:not-allowed; }
-    input:user-invalid:not(:focus), select:user-invalid { border-color:var(--danger); box-shadow:0 0 0 3px rgba(210,59,84,.10); }
-    input[type=file] { width:100%; padding:8px 10px; border:1.5px dashed var(--line-2); border-radius:11px; background:var(--surface-2); color:var(--ink-2); font-size:12.5px; cursor:pointer; transition:border-color .16s, background .16s; }
-    input[type=file]:hover { border-color:var(--accent); background:var(--surface); }
-    input[type=file]::file-selector-button { margin-right:10px; padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:600 12.5px var(--font); cursor:pointer; box-shadow:0 1px 2px rgba(22,21,27,.05); transition:border-color .16s, color .16s; }
-    input[type=file]::file-selector-button:hover { border-color:var(--accent); color:var(--accent-hover); }
-    /* 统一文件选择区：原生 input 透明铺满，视觉与键盘焦点都留在外层 drop 区 */
-    .field-label { display:block; font-size:12.5px; font-weight:600; color:var(--ink-2); line-height:1.45; }
-    .file-drop {
-      position:relative; display:flex; align-items:center; gap:12px; width:100%; margin-top:8px;
-      padding:13px 15px; border:1.5px dashed var(--line-2); border-radius:13px;
-      background:var(--surface-2); color:var(--ink); cursor:pointer; overflow:hidden;
-      transition:border-color .16s, background .16s, box-shadow .16s;
-    }
-    .file-drop:hover:not(:has(.file-drop-input:disabled)), .file-drop.drag:not(:has(.file-drop-input:disabled)) {
-      border-color:var(--accent); background:var(--accent-soft);
-    }
-    .file-drop.drag:not(:has(.file-drop-input:disabled)) { border-style:solid; box-shadow:0 0 0 3px rgba(106,87,242,.15); }
-    .file-drop:focus-within { outline:2.5px solid var(--accent); outline-offset:2px; }
-    .file-drop:has(.file-drop-input:disabled) { opacity:.55; }
-    .file-drop:has(.file-drop-input:disabled) .file-drop-input { cursor:not-allowed; }
-    input[type=file].file-drop-input {
-      position:absolute; inset:0; z-index:2; width:100%; height:100%; margin:0; padding:0;
-      border:0; border-radius:0; background:transparent; opacity:0; cursor:pointer; box-shadow:none;
-    }
-    input[type=file].file-drop-input::-webkit-file-upload-button { cursor:pointer; }
-    .file-drop-icon {
-      display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:11px;
-      background:var(--accent-soft); color:var(--accent-hover); transition:background .16s, color .16s;
-    }
-    .file-drop-icon svg { width:19px; height:19px; stroke-width:2; }
-    .file-drop-text { display:flex; flex-direction:column; gap:1px; min-width:0; pointer-events:none; }
-    .file-drop-text strong { font-size:13px; font-weight:650; color:var(--ink); line-height:1.5; }
-    .file-drop-text small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:var(--ink-3); line-height:1.5; }
-    .file-drop:not(.has-files) .file-drop-text small { white-space:normal; }
-    .file-drop:hover:not(:has(.file-drop-input:disabled)) .file-drop-icon { background:var(--surface); }
-    .file-drop.has-files { border-style:solid; border-color:var(--accent-line); background:var(--accent-soft); }
-    .file-drop.has-files .file-drop-icon { background:var(--accent); color:#fff; }
-    .file-drop.has-files .file-drop-text small { color:var(--accent-hover); font-weight:600; }
-    .file-drop-sm { gap:10px; padding:10px 12px; }
-    .file-drop-sm .file-drop-icon { width:32px; height:32px; border-radius:9px; }
-    .file-drop-sm .file-drop-icon svg { width:16px; height:16px; }
-    .file-drop-sm .file-drop-text strong { font-size:12.5px; }
-    #gemTrainForm .file-drop, #gemForm .file-drop, #paneH3 .file-drop { margin-top:8px; }
-    #gemTrainForm > .field-label { margin-top:14px; }
-    #h3Adapter details .file-drop { margin-top:8px; }
-    #h3Adapter details .field-label { margin-top:12px; }
-    input + p, select + p, textarea + p, .upload-hint, #trainEta, #genMsg, #gemMsg { margin-top:7px; }
-    input + p, select + p, textarea + p, p + p { color:var(--ink-3); font-size:12px; line-height:1.6; }
-    .filename-caption { margin:14px 0 0; }
-    #gemTrainForm .filename-caption { margin:0 0 12px; }
-    .pair { display:grid; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:14px; }
-    .card-title + .pair, .card-title + div + .pair { margin-top:0; }
-    .pair label { min-width:0; }
-    .upload-hint { font-size:12px; color:var(--ink-3); }
-    #trainEta { color:var(--accent-hover); font-size:12px; }
-
-    /* 开关 */
-    .switch { position:relative; display:inline-flex; flex:none; margin:0; cursor:pointer; }
-    .switch input { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:pointer; }
-    .slider { position:relative; width:40px; height:24px; border-radius:99px; background:var(--line-2); transition:background .18s var(--ease); flex:none; }
-    .slider::before { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(22,21,27,.22); transition:transform .2s var(--spring); }
-    input:checked + .slider { background:var(--accent); }
-    input:checked + .slider::before { transform:translateX(16px); }
-    input:focus-visible + .slider { outline:2.5px solid var(--accent); outline-offset:2px; }
-
-    /* 折叠块 */
-    details { margin-top:14px; padding:10px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); transition:border-color .16s, background .16s; }
-    details[open] { border-color:var(--line-2); background:var(--surface-2); padding-bottom:14px; }
-    details > summary { display:flex; align-items:center; gap:8px; min-height:26px; list-style:none; font-size:12.5px; font-weight:600; color:var(--ink-2); }
-    details > summary::-webkit-details-marker { display:none; }
-    details > summary::after { content:""; width:6px; height:6px; margin-left:auto; border-right:1.6px solid currentColor; border-bottom:1.6px solid currentColor; transform:rotate(45deg) translateY(-2px); transition:transform .18s var(--ease); }
-    details[open] > summary::after { transform:rotate(225deg) translateY(-1px); }
-    details[open] > summary { color:var(--ink); margin-bottom:10px; }
-    details > summary svg { width:15px; height:15px; color:var(--ink-3); }
-    details > summary small { font-size:11.5px; font-weight:500; color:var(--ink-3); }
-    details > summary p { margin:0; }
-    #dlBox summary small { color:var(--ink-3); }
-    #dlBox[open] .expand-log, #dlBox:not([open]) .collapse-log { display:none; }
-    .expand-log, .collapse-log { margin-left:8px; }
-
-    /* 进度条 / 监视器 */
-    progress { appearance:none; -webkit-appearance:none; display:block; width:100%; height:6px; border:0; border-radius:99px; background:var(--surface-3); overflow:hidden; }
-    progress::-webkit-progress-bar { background:transparent; }
-    progress::-webkit-progress-value { background:var(--accent); border-radius:99px; transition:width .25s var(--ease); }
-    progress::-moz-progress-bar { background:var(--accent); border-radius:99px; }
-    progress:indeterminate { background:linear-gradient(90deg,var(--surface-3) 25%,#DAD4FF 45%,var(--surface-3) 65%) 0 0/220% 100%; animation:shimmer 1.4s linear infinite; }
-    @keyframes shimmer { to { background-position:-120% 0; } }
-    .meter { position:relative; margin-top:8px; height:6px; border-radius:99px; background:var(--surface-3); overflow:hidden; }
-    .meter progress { height:100%; margin:0; }
-    .done .meter, [data-state=done] .meter { --accent:var(--ok); }
-    .error .meter, [data-state=error] .meter { --accent:var(--danger); }
-    .monitor { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
-    .monitor .line { justify-content:space-between; gap:8px; }
-    .monitor .line strong { flex:1; font-size:12.5px; font-weight:600; color:var(--ink); }
-    .monitor #percent { font-size:12.5px; font-weight:700; color:var(--ink-2); }
-    .monitor[data-state=done] #percent, .monitor[data-state=done] #trainMsg { color:var(--ok); }
-    .monitor[data-state=error] #percent, .monitor[data-state=error] #trainMsg { color:var(--danger); }
-    .monitor details { margin-top:10px; }
-    .result-icon { display:none; width:16px; height:16px; color:var(--ok); flex:none; }
-    .done .result-icon, [data-state=done] .result-icon { display:block; }
-    .log-box {
-      margin-top:10px; padding:12px 14px; max-height:260px; overflow:auto;
-      border-radius:12px; background:#1C1B23; color:#DAD6E6; border:1px solid #2A2833;
-      font:11.5px/1.65 var(--mono); white-space:pre-wrap;
-    }
-    #tomlPreview { max-height:210px; }
-    :is(#genLogs,#trainLogs,#dlLogs):empty::before { content:"任务开始后，这里会显示运行记录。"; color:#8B86A0; }
-
-    /* 提示 / 下一步 / 检查项 */
-    .next { margin-top:14px; padding:10px 12px; border-radius:10px; background:var(--surface-2); border:1px solid var(--line); font-size:12.5px; line-height:1.6; color:var(--ink-2); }
-    .next:empty { display:none; }
-    .next button { color:var(--accent-hover); font-weight:600; text-decoration:underline; text-underline-offset:2px; font-size:inherit; }
-    .next button:hover { color:var(--accent); }
-    .check-item { margin-top:6px; padding:8px 11px; border-radius:9px; font-size:12.5px; line-height:1.55; border:1px solid transparent; background:var(--ok-soft); color:var(--ok); }
-    .check-item.error { background:var(--danger-soft); color:var(--danger); border-color:#F5D0D6; }
-    .check-item.warn { background:var(--warn-soft); color:var(--warn); border-color:#F0DAC3; }
-    #validateBox { margin-top:12px; }
-    #advice { margin:12px 0 0; padding:10px 12px; border-radius:10px; background:var(--surface-2); border:1px solid var(--line); font-size:12.5px; line-height:1.6; color:var(--ink-2); }
-    #presetInfo { margin-top:9px; font-size:12px; color:var(--ink-3); }
-
-    /* ---------- 键值列表 ---------- */
-    dl { display:grid; grid-template-columns:auto minmax(0,1fr); margin:0; }
-    dt { padding:9px 0; border-bottom:1px solid var(--line); font-size:12.5px; color:var(--ink-3); }
-    dd { padding:9px 0; margin:0; border-bottom:1px solid var(--line); text-align:right; font-size:13px; font-weight:600; color:var(--ink); overflow-wrap:anywhere; }
-    dl > :nth-last-child(-n+2) { border-bottom:0; }
-
-    /* ---------- 上传区 ---------- */
-    #dropzone {
-      position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;
-      width:100%; min-height:196px; margin-top:14px; padding:20px 16px;
-      border:1.5px dashed var(--line-2); border-radius:14px; background:var(--surface-2);
-      color:var(--ink); text-align:center; overflow:hidden;
-      transition:border-color .16s, background .16s;
-    }
-    #dropzone > * { pointer-events:none; }
-    #dropzone:hover:not(:disabled), #dropzone.drag:not(:disabled) { border-color:var(--accent); background:var(--accent-soft); }
-    #dropzone .drop-frame { display:none; }
-    #dropzone strong { margin-top:8px; font-size:14px; font-weight:650; color:var(--ink); }
-    #dropzone strong em { font-style:normal; color:var(--accent-hover); }
-    #dropzone span { margin-top:4px; font-size:12px; color:var(--ink-3); }
-    /* 已有训练图时，把大面积上传区收成一条紧凑的“继续添加”入口 */
-    #dropzone.has-files { flex-direction:row; flex-wrap:wrap; gap:4px 12px; min-height:0; padding:11px 16px; text-align:left; }
-    #dropzone.has-files .art { width:40px; height:31px; filter:drop-shadow(0 3px 6px rgba(22,21,27,.10)); }
-    #dropzone.has-files strong { margin-top:0; font-size:13px; }
-    #dropzone.has-files span { margin-top:0; }
-    #captionTools { margin-top:12px; gap:8px 12px; }
-    #captionTools p { flex:1 1 200px; margin:0; font-size:12px; color:var(--ink-3); }
-    #captionTools label { display:inline-flex; align-items:center; gap:6px; font-weight:500; color:var(--ink-2); font-size:12.5px; }
-
-    /* 缩略图 / 批量条 / 图库 */
-    .thumb-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; max-height:min(68vh,680px); overflow:auto; margin-top:12px; padding:2px; }
-    .thumb-grid:empty { display:none; }
-    .thumb { position:relative; padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
-    .thumb img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; background:var(--surface-3); }
-    .thumb input[type=text] { height:32px; margin-top:6px; padding:0 8px; font-size:12px; border-radius:8px; }
-    .thumb p { margin-top:4px; max-height:56px; overflow:auto; font-size:11.5px; color:var(--ink-3); white-space:pre-wrap; }
-    .thumb:has(input:checked) img, .gal-item:has(input:checked) { outline:2px solid var(--accent); outline-offset:-2px; }
-    .thumb:has(input:checked), .gal-item:has(input:checked) { border-color:var(--accent); }
-    .del, .gal-chk { position:absolute; z-index:2; }
-    .del { top:10px; right:10px; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:rgba(255,255,255,.94); color:var(--ink-2); font-size:16px; line-height:1; box-shadow:0 1px 4px rgba(22,21,27,.2); }
-    .del:hover { background:var(--danger); color:#fff; }
-    .thumb input.gal-chk, .gal-item input.gal-chk { top:10px; left:10px; width:17px; height:17px; }
-    .gal-chk { top:10px; right:10px; left:auto; }
-    .bulk-bar { justify-content:space-between; gap:8px 12px; margin:12px 0 4px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); font-size:12.5px; }
-    .bulk-bar label { display:flex; align-items:center; gap:7px; margin:0; font-weight:600; color:var(--ink); cursor:pointer; }
-    .bulk-bar small { font-size:11.5px; font-weight:500; color:var(--ink-3); }
-    .bulk-bar .line { gap:6px; flex-wrap:nowrap; }
-    .bulk-bar:has(input:checked), .bulk-bar:has(input:indeterminate) { background:var(--accent-soft); border-color:var(--accent-line); }
-    .gallery { display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(min(196px,100%),1fr)); }
-    .gal-item { position:relative; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--line); border-radius:14px; background:var(--surface); transition:border-color .16s, box-shadow .16s; }
-    .gal-item:hover { border-color:#CFC8BB; box-shadow:0 8px 22px -12px rgba(22,21,27,.22); }
-    .gal-item > a { display:block; aspect-ratio:1; background:var(--surface-2); overflow:hidden; }
-    .gal-item img { display:block; width:100%; height:100%; object-fit:contain; transition:transform .3s var(--ease); }
-    .gal-item:hover img { transform:scale(1.025); }
-    .gal-foot { display:grid; gap:8px; padding:10px 11px 11px; }
-    .gal-foot strong { font-size:12.5px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .gal-foot .line { gap:5px; flex-wrap:wrap; }
-    .gal-foot .btn { flex:1 1 auto; min-height:30px; padding:0 8px; font-size:11.5px; }
-    .empty { grid-column:1/-1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:36px 16px; text-align:center; color:var(--ink-3); }
-    .empty .art { width:58px; height:46px; opacity:.85; }
-    .empty strong { font-size:13.5px; font-weight:600; color:var(--ink-2); }
-
-    /* 列表行 */
-    .out-row { display:flex; align-items:center; justify-content:space-between; gap:10px 12px; flex-wrap:wrap; padding:11px 0; }
-    .out-row + .out-row { border-top:1px solid var(--line); }
-    .out-row > div:first-child, .out-row > label { flex:1 1 190px; min-width:0; }
-    .out-row .line { gap:6px; }
-    .out-row b { font-weight:600; }
-    .out-row small { display:block; margin-top:2px; font-size:11.5px; color:var(--ink-3); }
-    .out-row img { border-radius:10px; background:var(--surface-2); object-fit:cover; }
-    .out-row label.chk-label { display:flex; align-items:center; gap:9px; font-weight:500; }
-    #h3TargetList { max-height:440px; overflow:auto; margin-top:6px; }
-    #h3TargetList .out-row input:not([type=checkbox]) { flex:1 1 180px; max-width:520px; height:38px; }
-    #h3TargetRows .out-row:first-child { border-top:0; }
-    #modelCards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-    #modelCards .out-row { margin:0; padding:14px; border:1px solid var(--line); border-radius:13px; background:var(--surface-2); flex-wrap:wrap; }
-    #modelCards .out-row + .out-row { border-top:1px solid var(--line); }
-    #modelCards b { font-size:13px; font-weight:650; }
-    #removeModel .out-row { flex-wrap:wrap; }
-    #removeModel .chk-label { margin:12px 0; }
-    #removeModel .line { justify-content:flex-end; margin-top:16px; }
-
-    /* ---------- 训练页 ---------- */
-    #assistant { display:none; }
-    #profile { margin-top:0; }
-    .prompt-panel summary svg { color:var(--accent); }
-    .prompt-stack { display:grid; gap:12px; margin-top:12px; }
-    .prompt-stack .pair { margin-top:0; }
-    .prompt-stack textarea { height:86px; }
-    .prompt-result { padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-    .prompt-result .card-title { margin-bottom:6px; }
-    .prompt-result .card-title b { font-size:12.5px; font-weight:650; color:var(--ink); }
-    #manualHelp { font-size:12px; color:var(--ink-3); }
-    #commonCaption { margin-top:4px; font-size:12.5px; color:var(--ink-2); white-space:pre-wrap; overflow-wrap:anywhere; }
-    #manual_prompt { height:84px; margin-top:6px; }
-    #sceneSettings { margin-top:0; }
-    #sampleHelp { font-size:12px; color:var(--ink-3); }
-    #profile { background:var(--surface-2); }
-    #advanced { padding:0; overflow:hidden; }
-    #advanced > summary { padding:11px 14px; }
-    #advanced[open] > summary { margin-bottom:0; border-bottom:1px solid var(--line); padding-bottom:10px; }
-    .adv-section { padding:12px 14px 4px; }
-    .adv-section + .adv-section { border-top:1px solid var(--line); }
-    .adv-section:last-of-type { padding-bottom:14px; }
-    .adv-section-title { margin:0 0 2px; font-size:12.5px; font-weight:680; color:var(--ink); letter-spacing:.01em; }
-    .adv-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(220px,34%); gap:8px 18px; align-items:center; padding:12px 0; border-top:1px solid var(--line); }
-    .adv-section-title + .adv-row { border-top:0; padding-top:8px; }
-    .adv-info { min-width:0; }
-    .adv-name { margin-bottom:2px; font-size:13px; font-weight:600; color:var(--ink); }
-    .adv-key { margin-left:4px; font:11px var(--mono); color:var(--ink-3); font-weight:400; }
-    .adv-desc { font-size:12px; line-height:1.55; color:var(--ink-3); }
-    .adv-ctrl { min-width:0; }
-    .adv-ctrl > * { min-width:0; }
-    .adv-ctrl > input, .adv-ctrl > select { max-width:280px; }
-    .adv-ctrl > input[type=file] { max-width:none; }
-    .adv-ctrl > .switch { margin:0; }
-    .tool-bar { margin-top:6px; gap:8px; }
-    #tomlPreview { font-size:11px; }
-    #task .next + .btn-lg { margin-top:14px; }
-    #task .monitor { margin-top:14px; }
-
-    .presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-    .preset-card {
-      position:relative; display:grid; grid-template-columns:52px minmax(0,1fr); align-items:center;
-      column-gap:11px; padding:11px 12px; text-align:left;
-      border:1px solid var(--line); border-radius:13px; background:var(--surface);
-      transition:border-color .16s, background .16s, box-shadow .16s;
-    }
-    .preset-card svg { grid-row:span 2; width:52px; height:52px; border-radius:10px; object-fit:cover; }
-    .preset-card b { align-self:end; padding-right:16px; font-size:13px; font-weight:650; color:var(--ink); line-height:1.35; }
-    .preset-card span { align-self:start; font-size:11.5px; color:var(--ink-3); line-height:1.4; }
-    .preset-card::after { content:""; position:absolute; top:10px; right:10px; width:16px; height:16px; border:1.5px solid var(--line-2); border-radius:50%; background:var(--surface); transition:border-color .16s, background .16s; }
-    .preset-card:hover { border-color:#CFC8BB; background:var(--surface-2); }
-    .preset-card[aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent); }
-    .preset-card[aria-pressed=true] b { color:var(--accent-hover); }
-    .preset-card[aria-pressed=true]::after { border-color:var(--accent); background:var(--accent); }
-    .preset-card[aria-pressed=true]::before { content:""; position:absolute; top:14px; right:13.5px; width:8px; height:4px; border-left:1.8px solid #fff; border-bottom:1.8px solid #fff; transform:rotate(-45deg); z-index:1; }
-
-    /* 概览 / 资源 */
-    #task dl { margin-bottom:2px; }
-    .storage { padding:11px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
-    .storage + .storage { margin-top:8px; }
-    .storage .line { justify-content:space-between; gap:8px; }
-    .storage strong { font-size:12px; font-weight:600; color:var(--ink-2); }
-    .storage b { font-size:17px; font-weight:720; letter-spacing:-.02em; color:var(--ink); }
-    .storage progress { height:6px; margin:8px 0 6px; }
-    .storage small { font-size:11.5px; color:var(--ink-3); }
-    .storage p { margin-top:5px; font-size:11.5px; line-height:1.5; color:var(--ink-3); }
-    .storage.low b { color:var(--warn); }
-    .storage.low progress::-webkit-progress-value { background:var(--warn); }
-    .caution { color:var(--warn)!important; }
-    .resource-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:14px 0 6px; }
-    #gpuBadge, #gemGpuBadge { font-size:12.5px; font-weight:600; color:var(--ink); }
-    #gpuLoad, #gemGpuLoad { font-size:11.5px; color:var(--ink-3); }
-    .resource-stats { display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 10px; font-size:12px; }
-    .resource-stats dt, .resource-stats dd { padding:0; border:0; font-size:12px; }
-    .resource-stats dt { color:var(--ink-3); }
-    .resource-stats dd { text-align:right; font-weight:600; color:var(--ink); }
-    #gpuHelp { font-size:12px; color:var(--ink-3); }
-    #modelDetails { margin-top:14px; }
-    #modelSummary { margin-top:6px; font-size:12px; color:var(--ink-3); }
-    .model-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid var(--line); font-size:12.5px; }
-    .model-row span { overflow-wrap:anywhere; }
-    .model-row b { text-align:right; font-size:11.5px; font-weight:600; line-height:1.45; color:var(--ink-2); }
-    .model-row b small { display:block; margin-top:1px; font-weight:500; color:var(--ink-3); }
-    .model-row b[data-ready=true] { color:var(--ok); }
-    .model-row b[data-ready=false] { color:var(--warn); }
-    .turbo-info { margin-top:12px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
-    .turbo-info label { display:flex; align-items:center; gap:7px; margin:0; font-weight:550; }
-    .turbo-info p { margin-top:4px; font-size:11.5px; color:var(--ink-3); }
-    #modelDetails .line { margin-top:12px; }
-    #dlBox { margin-top:12px; }
-    #samples { margin-top:0; }
-    #sampleGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr)); gap:10px; }
-    #sampleGrid a { font-size:11px; color:var(--ink-3); line-height:1.5; }
-    #sampleGrid img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; background:var(--surface-2); margin-bottom:4px; }
-
-    /* ---------- Krea 图像生成 ---------- */
-    #mixRows { margin-top:4px; }
-    .mix { display:grid; gap:10px; margin:12px 0 0; padding:12px; border:1px solid var(--line); border-radius:13px; background:var(--surface-2); }
-    .mix .line { justify-content:space-between; margin:0; gap:8px; }
-    .mix .line select { width:104px; height:34px; padding:0 26px 0 9px; font-size:12px; }
-    .mix .line small { margin-right:auto; font-size:11.5px; color:var(--ink-3); }
-    .mix .line .plain { font-size:12px; }
-    .mix > select { height:38px; }
-    .mix label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0; font-size:12px; }
-    .mix output { font-variant-numeric:tabular-nums; font-weight:600; color:var(--accent-hover); }
-    .mix input[type=text] { height:38px; font-size:12.5px; }
-    .style-row { background:#FAF6EF; border-color:#EDE4D3; }
-    #mixActions { margin-top:12px; gap:8px; }
-    #mixActions button { flex:1 1 150px; }
-    #loraPickList { margin:12px 0; max-height:46dvh; overflow:auto; display:grid; gap:6px; }
-    #loraPickList .chk-label { padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); }
-    #loraPickList .chk-label:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }
-    .triggerHint { margin-top:0; font-size:11.5px; color:var(--ink-3); }
-    #refDrop { width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:124px; padding:18px 14px; border:1.5px dashed var(--line-2); border-radius:13px; background:var(--surface-2); color:var(--ink); text-align:center; overflow:hidden; transition:border-color .16s, background .16s; }
-    #refDrop:hover, #refDrop.drag { border-color:var(--accent); background:var(--accent-soft); }
-    #refDrop strong { font-size:13px; font-weight:600; color:var(--ink); }
-    #refDrop small { font-size:11.5px; color:var(--ink-3); }
-    #refPreview { width:100%; max-height:220px; object-fit:contain; border-radius:10px; margin-bottom:8px; }
-    #refSettings { margin-top:14px; }
-    #priorityRow { padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
-    #priorityRow p { margin-top:4px; font-size:11.5px; color:var(--ink-3); }
-    #refAspects { display:flex; flex-wrap:wrap; gap:7px 12px; margin-top:2px; }
-    #refAspects label { display:inline-flex; align-items:center; gap:5px; margin:0; font-size:12px; font-weight:500; color:var(--ink-2); cursor:pointer; }
-    #refStops { display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }
-    #refStops button { padding:5px 11px; border:1px solid var(--line); border-radius:99px; background:var(--surface); font-size:11.5px; font-weight:550; color:var(--ink-2); transition:border-color .16s, color .16s, background .16s; }
-    #refStops button:hover { border-color:var(--accent); color:var(--accent-hover); background:var(--accent-soft); }
-    #refHint { font-size:11.5px; color:var(--ink-3); line-height:1.55; }
-    #lastRef { font-size:12px; color:var(--ink-3); margin-top:12px; }
-    #lastRef:empty { display:none; }
-    #paneGen > section textarea#genPrompt { height:138px; }
-    #paneGen > section .pair { margin-top:14px; }
-    #genMsg { min-height:0; color:var(--ink-3); font-size:12px; }
-    #genActivity { display:flex; align-items:center; gap:8px; margin-top:12px; padding:9px 12px; border-radius:10px; background:var(--accent-soft); color:var(--accent-hover); font-size:12.5px; font-weight:550; }
-    #genActivity svg { width:16px; height:16px; }
-    #genActivity span { flex:1; }
-    #promptDetails { margin-top:12px; }
-    #effectivePrompt { margin-top:6px; white-space:pre-wrap; font-size:12px; color:var(--ink-2); }
-    #actualSettings { font-size:12px; color:var(--ink-3); }
-
-    /* ---------- 顶部任务条 ---------- */
-    #gemFeedback, #kreaTaskDock {
-      flex:1 1 320px; max-width:520px; margin-left:auto; min-height:0;
-      display:flex; align-items:center; gap:12px; padding:10px 12px 10px 14px;
-      border:1px solid var(--line); border-radius:14px; background:var(--surface);
-      box-shadow:0 1px 2px rgba(22,21,27,.04);
-    }
-    #gemFeedback.idle, #kreaTaskDock.idle { display:none; }
-    .task-dock-main { flex:1; min-width:0; display:grid; gap:7px; }
-    .task-dock-top { display:flex; align-items:center; gap:8px; min-width:0; }
-    .task-dot { width:8px; height:8px; border-radius:50%; background:var(--accent); flex:none; }
-    .task-msg { flex:1; min-width:0; font-size:12.5px; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .task-pct { flex:none; padding:2px 8px; border-radius:99px; background:var(--accent-soft); color:var(--accent-hover); font-size:11.5px; font-weight:700; }
-    .task-meter { margin:0; height:5px; width:100%; }
-    #gemFeedback[data-state=error] .task-dot, #kreaTaskDock[data-state=error] .task-dot { background:var(--danger); }
-    #gemFeedback[data-state=done] .task-dot, #kreaTaskDock[data-state=done] .task-dot { background:var(--ok); }
-    #gemStop, #kreaDockStop { flex:none; }
-
-    /* ---------- 传输任务 / Toast ---------- */
-    #transfers {
-      position:fixed; right:20px; bottom:20px; z-index:55; width:min(400px,calc(100vw - 24px));
-      margin:0; padding:12px 14px; border:1px solid var(--line); border-radius:16px;
-      background:rgba(255,255,255,.96); backdrop-filter:blur(16px) saturate(150%); -webkit-backdrop-filter:blur(16px) saturate(150%);
-      box-shadow:0 18px 46px -16px rgba(22,21,27,.3);
-    }
-    #transfers > summary { display:flex; align-items:center; gap:8px; min-height:28px; font-size:12.5px; font-weight:600; color:var(--ink); }
-    #transfers > summary svg { width:16px; height:16px; color:var(--ink-2); }
-    #transfers > summary::after { margin-left:0; }
-    #transferCount { margin-left:auto; font-size:11.5px; font-weight:600; color:var(--accent-hover); }
-    #transferCount.error { color:var(--danger); }
-    #transferList { max-height:38dvh; overflow:auto; margin-top:8px; }
-    .transfer { margin-top:6px; padding:9px 0 5px; border-top:1px solid var(--line); }
-    .transfer .line { flex-wrap:nowrap; gap:8px; font-size:12px; }
-    .transfer strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
-    .transfer b { font-weight:600; color:var(--ink-2); }
-    .transfer button { display:grid; place-items:center; width:22px; height:22px; font-size:16px; color:var(--ink-3); border-radius:6px; }
-    .transfer button:hover { background:var(--surface-3); color:var(--ink); }
-    .transfer p { margin-top:4px; font-size:11.5px; color:var(--ink-3); }
-    .transfer .meter { margin-top:6px; height:4px; }
-    .transfer.done { --accent:var(--ok); }
-    .transfer.error { --accent:var(--danger); }
-    .transfer.done b { color:var(--ok); }
-    .transfer.error b { color:var(--danger); }
-    .toast {
-      position:fixed; left:50%; bottom:24px; z-index:70; max-width:92vw;
-      padding:10px 16px; border-radius:11px; background:var(--ink); color:#fff;
-      font-size:12.5px; font-weight:550; box-shadow:0 12px 32px -10px rgba(22,21,27,.45);
-      opacity:0; pointer-events:none; transform:translate(-50%,10px);
-      transition:opacity .2s var(--ease), transform .2s var(--ease);
-    }
-    .toast.show { opacity:1; transform:translate(-50%,0); }
-
-    /* ---------- Anima-Gem ---------- */
-    #gemInstall { max-width:820px; margin:8px auto 0; padding:26px 28px; }
-    #gemInstall h2 { margin-bottom:8px; font-size:18px; font-weight:700; }
-    #gemInstall p { margin-top:8px; line-height:1.7; }
-    #gemInstall .line { margin-top:16px; gap:10px; }
-    #paneGem #gemFeedback { max-width:560px; }
-    #gemThumbs { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; max-height:380px; overflow:auto; }
-    #gemThumbs .gem-sample { display:flex; align-items:center; gap:8px; flex:1 1 250px; min-width:0; padding:6px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
-    #gemThumbs .gem-thumb { position:relative; flex:none; width:50px; height:50px; border-radius:9px; overflow:hidden; background:var(--surface-3); }
-    #gemThumbs .gem-thumb img { display:block; width:100%; height:100%; object-fit:cover; }
-    #gemThumbs .gem-thumb button { position:absolute; top:2px; right:2px; display:grid; place-items:center; width:17px; height:17px; border-radius:50%; background:rgba(22,21,27,.72); color:#fff; font-size:11px; line-height:1; }
-    #gemThumbs .gem-thumb button:hover { background:var(--danger); }
-    #gemThumbs .gem-sample input { flex:1; min-width:0; height:36px; margin:0; font-size:12.5px; }
-    #gemTrainForm > p { margin-top:9px; font-size:12px; color:var(--ink-3); }
-    #gemForm .gemChoice { margin-top:14px; }
-    #gemModels .line { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:9px 0; font-size:12.5px; }
-    #gemModels .line + .line { border-top:1px solid var(--line); }
-    #gemModels .line span { flex:1; min-width:80px; font-weight:600; overflow-wrap:anywhere; }
-    #gemFeedback .model-tag { margin-left:0!important; }
-    #gemRefPanel { margin-top:10px; }
-    #gemCanvas { display:block; max-width:100%; max-height:300px; margin:0 auto; border-radius:10px; background:var(--surface-2); touch-action:none; cursor:crosshair; }
-    #gemRefPanel .line { justify-content:space-between; margin-top:8px; font-size:12px; color:var(--ink-3); }
-    #gemRefPanel label { margin-top:10px; }
-    #gemAmount { margin-left:6px; font-weight:600; color:var(--accent-hover); }
-    #gemRefPanel p { margin-top:6px; font-size:11.5px; color:var(--ink-3); line-height:1.55; }
-    #gemRefPanel .pair { margin-top:10px; }
-    #gemSnapStrengthOut, #gemSnapStrength2Out, #gemSnapFidelityOut { margin-left:6px; font-weight:600; color:var(--accent-hover); }
-    #gemSnapHint { margin-top:8px; }
-    #gemAddRef2 { margin-top:10px; }
-    #gemSnapTwoLabel { margin-top:10px; }
-    #gemSnapOpts details { margin-top:10px; }
-    #gemSnapOpts details label { margin-top:8px; }
-    #gemRef2Box { margin-top:10px; padding:10px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
-    #gemRef2Preview { display:block; max-width:100%; max-height:150px; margin:0 auto 8px; border-radius:9px; background:var(--surface-3); }
-    #gemRef2Box .line { justify-content:space-between; margin-top:0; gap:10px; }
-    #gemRef2Box label { margin-top:10px; }
-    #gemTrainForm input#gemName { font-family:var(--mono); font-size:12.5px; }
-    #gemTrainMonitor .meter { margin-top:8px; }
-    #gemTraining .badge.ok { flex:none; }
-    #gemTraining aside #gemEnvCard dl { margin-top:2px; }
-
-    /* 艺术家标签 */
-    .artist-wrap { position:relative; margin-top:6px; }
-    #gemPrompt { height:132px; }
-    .artist-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; margin-top:8px; }
-    .artist-note { font-size:11.5px; color:var(--ink-3); line-height:1.5; }
-    .artist-menu { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:20; max-height:230px; overflow:auto; padding:5px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:0 16px 40px -14px rgba(22,21,27,.28); }
-    .artist-opt { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:7px 9px; border-radius:8px; text-align:left; }
-    .artist-opt > span { display:flex; flex-direction:column; min-width:0; }
-    .artist-opt strong { font-size:12.5px; font-weight:650; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .artist-opt code { padding:0; background:transparent; font-size:11.5px; font-weight:600; color:var(--accent-hover); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .artist-opt small { flex:none; font-size:11px; color:var(--ink-3); }
-    .artist-opt:hover, .artist-opt[aria-selected=true] { background:var(--accent-soft); }
-    .artist-panel { margin-top:8px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); }
-    .artist-panel input[type=search] { height:38px; margin:0 0 8px; }
-    .artist-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:6px; max-height:210px; overflow:auto; }
-    .artist-list button { display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:7px 9px; border:1px solid var(--line); border-radius:9px; background:var(--surface); text-align:left; }
-    .artist-list button:hover { border-color:var(--accent); background:var(--accent-soft); }
-    .artist-list button b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:650; color:var(--ink); }
-    .artist-list button span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:var(--accent-hover); }
-    .artist-list button small { font-size:10.5px; color:var(--ink-3); }
-    .artist-empty { grid-column:1/-1; padding:10px 4px; font-size:12px; color:var(--ink-3); }
-    .artist-foot { margin:8px 0 0; font-size:11.5px; line-height:1.55; color:var(--ink-3); }
-    .artist-foot code { padding:1px 5px; border-radius:5px; background:var(--accent-soft); color:var(--accent-hover); font-size:11.5px; }
-    .artist-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-    .artist-chip { display:inline-flex; align-items:center; gap:4px; max-width:100%; padding:3px 5px 3px 10px; border:1px solid var(--accent-line); border-radius:99px; background:var(--accent-soft); color:var(--accent-hover); font-size:11.5px; font-weight:600; }
-    .artist-chip code { padding:0; background:transparent; color:inherit; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    #gemForm .artist-chip select { width:auto; height:24px; margin:0; padding:0 20px 0 5px; border-radius:7px; border-color:var(--accent-line); background-color:var(--surface); background-position:right 5px center; font-size:11px; color:var(--accent-hover); }
-    .artist-chip button { display:grid; place-items:center; width:18px; height:18px; min-height:0; padding:0; border-radius:50%; background:rgba(106,87,242,.16); color:var(--accent-hover); font-size:12px; line-height:1; }
-    .artist-chip button:hover { background:var(--danger); color:#fff; }
-
-    /* ---------- MINIMAX-H3 ---------- */
-    #paneH3 .pair, #paneH3 .chk-label, #paneH3 details { margin-top:12px; }
-    #paneH3 .pair .chk-label { margin-top:0; }
-    #h3Prompt { min-height:138px; margin-top:6px; }
-    #h3Storyboard .line label { margin:0; }
-    #h3Timing, #paneH3 #h3Storyboard > form > p, #h3Storyboard small { display:block; margin-top:6px; font-size:11.5px; line-height:1.6; color:var(--ink-3); }
-    #h3Timing:empty { display:none; }
-    #h3RefVideoPreview { width:100%; max-height:220px; border-radius:10px; background:#0E0D14; margin-top:8px; }
-    #h3RefCard .card-title .btn { flex:none; }
-    #h3Refs, #h3Picker { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:4px; }
-    #h3Refs:empty { display:none; }
-    #h3Refs button, #h3Picker button { display:flex; flex-direction:column; align-items:center; gap:4px; width:100%; padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); font-size:11.5px; color:var(--ink-2); text-align:center; transition:border-color .16s, background .16s; }
-    #h3Refs button:hover, #h3Picker button:hover { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-hover); }
-    #h3Refs img, #h3Picker img { display:block; width:100%; height:118px; object-fit:contain; border-radius:8px; background:var(--surface-3); }
-    #h3Drop { width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; margin-top:12px; padding:16px 14px; border:1.5px dashed var(--line-2); border-radius:12px; background:var(--surface-2); color:var(--ink-2); font-size:12.5px; font-weight:600; transition:border-color .16s, background .16s, color .16s; }
-    #h3Drop small { font-weight:500; font-size:11.5px; color:var(--ink-3); }
-    #h3Drop svg { width:20px; height:20px; color:var(--accent); }
-    #h3Drop:hover { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-hover); }
-    #h3RefHelp { font-size:12px; color:var(--ink-3); }
-    #h3Adapter details { margin-top:0; }
-    #h3Adapter .pair { margin-top:10px; }
-    #h3Adapter details > label { margin-top:10px; }
-    #h3TrainForm > p { margin-top:8px; font-size:12px; color:var(--ink-3); }
-    #h3Monitor #h3Preview .card-title { margin-bottom:12px; }
-    #h3Result small { display:block; margin-top:6px; font-size:12px; color:var(--ink-3); }
-    #h3Video { display:block; width:100%; max-height:56vh; border-radius:12px; background:#0E0D14; }
-    #h3Empty { display:grid; place-items:center; min-height:220px; padding:24px; border:1px dashed var(--line); border-radius:14px; background:var(--surface-2); color:var(--ink-3); font-size:12.5px; text-align:center; }
-    #h3Empty:empty { display:none; }
-    #h3Monitor > .line { justify-content:space-between; margin-top:14px; gap:8px; }
-    #h3State { margin:0; font-size:12.5px; line-height:1.65; color:var(--ink-2); overflow-wrap:anywhere; }
-    #h3State.has-missing { display:grid; gap:6px; }
-    #h3State .missing-list { display:grid; gap:5px; }
-    #h3State .missing-list code { display:block; padding:6px 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); font:11px/1.55 var(--mono); color:var(--ink-2); overflow-wrap:anywhere; word-break:break-all; }
-    #h3Progress { height:6px; margin-top:10px; }
-    #h3Monitor > small { display:block; margin-top:10px; font-size:11.5px; color:var(--ink-3); }
-    #h3Live { margin-top:14px; }
-    #h3Live .line { justify-content:space-between; font-size:12px; color:var(--ink-2); }
-    #h3Loop { display:block; width:100%; height:auto; max-height:340px; object-fit:contain; background:#0E0D14; border-radius:12px; margin:8px 0 6px; }
-    #h3Live > small { display:block; font-size:11.5px; line-height:1.55; color:var(--ink-3); }
-    #h3Choose { width:min(800px,94vw); }
-    #h3Files .out-row { flex-wrap:wrap; }
-    #h3History { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr)); gap:14px; }
-    #h3History > .empty, #h3History:empty { display:block; padding:20px 0; color:var(--ink-3); font-size:12.5px; }
-    #h3History .out-row {
-      position:relative; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:9px;
-      margin:0; padding:10px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2);
-    }
-    #h3History .out-row + .out-row { border-top:1px solid var(--line); }
-    #h3History .out-row:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }
-    #h3History .out-row .gal-chk { top:16px; left:16px; }
-    #h3Files video { width:100%; aspect-ratio:16/9; object-fit:contain; background:#0E0D14; border-radius:10px; }
-    #h3Files small { margin-right:auto; font-size:11.5px; color:var(--ink-3); }
-    #h3Models { margin-top:0; }
-
-    /* ---------- 文件管理 ---------- */
-    #filesH3, #filesManage { width:100%; }
-    #modelManager { grid-column:1/-1; }
-    #filesManage #modelManager + section { margin-top:0; }
-    #filesManage > section .btn-danger { flex:none; }
-    /* 文件管理 · Krea 2：模型清单并排放在上方，生成图片铺满整行，避免长画廊旁留下整列空白 */
-    #filesKrea.workspace { grid-template-columns:minmax(0,1fr); }
-    #filesKrea > .column { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
-    #kreaPictures .gallery { grid-template-columns:repeat(auto-fill,minmax(min(188px,100%),1fr)); }
-    #privacyInfo { margin:12px 0; line-height:1.85; font-size:12.5px; color:var(--ink-2); }
-    #privacyInfo div { padding:6px 0; border-bottom:1px solid var(--line); }
-    #paneFiles .empty { padding:32px 16px; }
-    #mgrImgGallery, #gemFileImages { margin-top:6px; }
-    #paneFiles .bulk-bar { margin-bottom:12px; }
-
-    /* ---------- 弹窗 ---------- */
-    dialog {
-      width:min(520px,94vw); max-height:88dvh; padding:22px 24px; overflow:auto;
-      color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:20px;
-      box-shadow:0 24px 70px -18px rgba(22,21,27,.38);
-    }
-    dialog::backdrop { background:rgba(22,21,27,.42); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
-    dialog[open] { animation:dialog-in .2s var(--ease); }
-    @keyframes dialog-in { from { opacity:0; transform:translateY(8px) scale(.985); } }
-    dialog h2 { margin-right:36px; font-size:17px; font-weight:700; }
-    dialog p { margin-top:10px; font-size:12.5px; line-height:1.65; color:var(--ink-2); }
-    dialog .card-title { margin-top:16px; margin-bottom:8px; }
-    dialog .card-title p { margin:0; font-size:12px; color:var(--ink-3); }
-    dialog label { margin-top:12px; }
-    dialog input:not([type=checkbox]), dialog select { margin-top:8px; }
-    dialog .tools, dialog > .line { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:16px; }
-    dialog .tools p { margin:0 auto 0 0; }
-    dialog .close { position:absolute; top:14px; right:14px; display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--surface-2); color:var(--ink-2); font-size:18px; line-height:1; }
-    dialog .close:hover { background:var(--surface-3); color:var(--ink); }
-    #envDialog { width:min(620px,94vw); padding:0; }
-    #envDialog section { border:0; border-radius:20px; box-shadow:none; padding:22px 24px; }
-    #envDialog .card-title { padding-right:30px; }
-    #envDialog #transfers { position:static; width:auto; box-shadow:none; margin:0 16px 16px; }
-    #splitDialog { width:min(1120px,96vw); max-height:92dvh; }
-    #splitDialog .bulk-bar { position:sticky; bottom:0; z-index:3; margin:14px 0 0; background:var(--accent-soft); border-color:var(--accent-line); }
-    #sheetCanvas { display:block; max-width:100%; max-height:42dvh; margin:12px auto; border-radius:10px; background:var(--surface-2); cursor:crosshair; touch-action:none; }
-    #splitStatus { font-size:12px; color:var(--ink-3); }
-    #cutGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr)); gap:10px; }
-    .cut { margin:0; padding:8px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); font-size:12px; }
-    .cut:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }
-    .cut canvas { display:block; width:100%; height:140px; object-fit:contain; background:var(--surface-3); border-radius:8px; margin:6px 0; }
-    .cut .line { justify-content:space-between; }
-    .cut small { display:block; }
-    #imagePromptDialog { width:min(640px,94vw); }
-    #imagePromptDialog .prompt-info { display:flex; align-items:center; gap:12px; margin-top:14px; }
-    #imagePromptDialog .prompt-info > div { min-width:0; overflow-wrap:anywhere; }
-    #imagePromptDialog img { flex:none; width:104px; height:84px; object-fit:contain; border-radius:10px; background:var(--surface-2); border:1px solid var(--line); }
-    #imagePromptDialog .badge { margin-top:6px; }
-    #imagePromptDialog label { margin-top:14px; }
-    #savedPrompt { height:clamp(140px,26vh,240px); margin-top:6px; padding:10px 12px; line-height:1.65; font-size:12.5px; }
-    #imagePromptDialog .tools { justify-content:space-between; margin-top:14px; }
-    #imagePromptDialog .tools p { margin:0; font-size:12px; color:var(--ok); }
-    #imagePromptDialog details { margin-top:10px; }
-    #imagePromptDialog details p { white-space:pre-wrap; margin-top:4px; }
-    #savedConfigList, #historyList, #loraPickList { margin-top:12px; max-height:46dvh; overflow:auto; }
-    #savedConfigList .out-row, #historyList .out-row { padding:10px 0; }
-    #privacyDialog .tools { justify-content:flex-end; }
-    #question form { display:block; }
-    #question input { margin-top:10px; }
-    #question .tools { justify-content:flex-end; }
-    #help { width:min(640px,94vw); }
-    #help > p { margin-top:8px; }
-    #help details { margin-top:8px; padding:9px 12px; }
-    #help details > summary { font-size:12.5px; }
-    #help details[open] > summary { margin-bottom:6px; }
-    dialog .out-row .line { gap:6px; }
-    dialog .out-row img { border-radius:10px; }
-    #loraPickDialog .line { justify-content:space-between; }
-
-    /* ---------- 窄屏底部训练操作栏 ---------- */
-    .mobile-dock { display:none; }
-    @keyframes dock-pulse { 50% { opacity:.35; transform:scale(.86); } }
-
-    /* ---------- 响应式 ---------- */
-    @media (min-width:1640px) {
-      .presets { grid-template-columns:repeat(4,minmax(0,1fr)); }
-    }
-    @media (max-width:1240px) {
-      #modelCards { grid-template-columns:repeat(2,minmax(0,1fr)); }
-    }
-    @media (max-width:1180px) {
-      #filesKrea > .column { grid-template-columns:minmax(0,1fr); }
-    }
-    @media (max-width:1100px) {
-      .workspace, #paneGen.workspace, #paneGem #gemTraining.workspace, #gemForm.workspace, #paneH3 .workspace, #filesKrea.workspace, #filesGem.workspace { grid-template-columns:minmax(0,1fr); }
-      #paneGen > section { position:static; }
-      .heading { align-items:flex-start; }
-      #gemFeedback, #kreaTaskDock { max-width:none; margin-left:0; }
-      .adv-row { grid-template-columns:minmax(0,1fr) minmax(200px,38%); }
-      #paneTrain:not([hidden]) { padding-bottom:calc(82px + env(safe-area-inset-bottom,0px)); }
-      .mobile-dock {
-        position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:12px;
-        padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));
-        border-top:1px solid var(--line); background:rgba(255,255,255,.94);
-        box-shadow:0 -10px 30px -18px rgba(22,21,27,.38);
-        backdrop-filter:blur(16px) saturate(140%); -webkit-backdrop-filter:blur(16px) saturate(140%);
-      }
-      .dock-status { display:flex; align-items:center; gap:9px; flex:1 1 auto; min-width:0; }
-      .dock-text { display:flex; flex-direction:column; min-width:0; line-height:1.35; }
-      .dock-text strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; font-weight:680; color:var(--ink); }
-      .dock-text small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:var(--ink-2); }
-      .dock-actions { display:flex; align-items:center; gap:8px; flex:none; }
-      .dock-actions .btn { min-height:38px; border-radius:10px; }
-      .mobile-dock[data-state=running] .task-dot { background:var(--ok); animation:dock-pulse 1.4s ease-in-out infinite; }
-      .mobile-dock[data-state=error] .task-dot { background:var(--danger); }
-      .mobile-dock[data-state=done] .task-dot { background:var(--ok); }
-      .mobile-dock[data-state=done] .dock-text small { color:var(--ok); }
-      body:has(#paneTrain:not([hidden])) #transfers { bottom:calc(88px + env(safe-area-inset-bottom,0px)); }
-      body:has(#paneTrain:not([hidden])) .toast { bottom:calc(88px + env(safe-area-inset-bottom,0px)); }
-    }
-    @media (max-width:960px) {
-      .app { display:block; }
-      .sidebar {
-        position:sticky; top:0; height:auto; display:grid; grid-template-columns:1fr auto;
-        grid-template-areas:"brand side" "nav nav"; align-items:center; gap:8px 12px;
-        padding:10px 16px 8px; border-right:0; border-bottom:1px solid var(--line);
-        background:rgba(255,255,255,.92);
-      }
-      .brand { grid-area:brand; padding:0; font-size:15px; }
-      .brand svg { width:30px; height:30px; }
-      .side-group, .side-note { display:none; }
-      .sidebar-foot { grid-area:side; margin:0; padding:0; border:0; display:flex; gap:2px; }
-      .side-link { min-height:32px; padding:0 8px; font-size:12px; gap:6px; }
-      .side-link .side-link-arrow { display:none; }
-      nav { grid-area:nav; flex-direction:row; gap:4px; overflow-x:auto; padding-bottom:2px; margin:0 -4px; scrollbar-width:none; }
-      nav::-webkit-scrollbar { display:none; }
-      nav button { width:auto; flex:0 0 auto; min-height:36px; padding:0 12px; font-size:12.5px; gap:7px; border-radius:9px; }
-      .main { padding:18px 16px 48px; }
-      .heading { margin-bottom:16px; gap:10px 12px; }
-      .heading-main { flex-basis:100%; }
-      h1 { font-size:25px; }
-    }
-    @media (max-width:720px) {
-      :root { --pad:16px; --gap:14px; }
-      section { border-radius:15px; }
-      .pair { grid-template-columns:minmax(0,1fr); gap:12px; }
-      .adv-row { grid-template-columns:minmax(0,1fr); gap:8px; padding:12px 0; }
-      .adv-ctrl { justify-content:flex-start!important; }
-      .adv-ctrl > input, .adv-ctrl > select { max-width:100%; }
-      .adv-ctrl > input[type=number] { max-width:200px; }
-      .workspace-title { gap:8px 10px; }
-      :is(#kreaModes,#gemBar,#h3Bar,#fileModes) button { padding:0 10px; font-size:12px; min-height:30px; }
-      .presets { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-      .preset-card { grid-template-columns:42px minmax(0,1fr); column-gap:9px; padding:9px; }
-      .preset-card svg { width:42px; height:42px; border-radius:8px; }
-      .preset-card b { font-size:12.5px; padding-right:12px; }
-      .preset-card span { font-size:11px; }
-      .preset-card::after { width:14px; height:14px; top:8px; right:8px; }
-      .preset-card[aria-pressed=true]::before { top:11.5px; right:11px; width:7px; height:3.5px; }
-      .preset-card:not([aria-pressed=true])::after { display:none; }
-      .thumb-grid { grid-template-columns:repeat(auto-fill,minmax(124px,1fr)); gap:8px; }
-      #gemInstall { padding:20px 18px; }
-      #h3Refs img, #h3Picker img { height:92px; }
-      #h3Refs, #h3Picker { gap:8px; }
-      #modelCards { grid-template-columns:minmax(0,1fr); }
-      #h3History { grid-template-columns:minmax(0,1fr); }
-      .gallery { grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr)); gap:10px; }
-      #transfers { right:10px; bottom:10px; }
-      .toast { bottom:14px; }
-      #dropzone.has-files { padding:11px 12px; gap:4px 10px; }
-      #dropzone.has-files span { display:none; }
-      .file-drop { padding:12px 13px; gap:10px; }
-      .file-drop-icon { width:36px; height:36px; border-radius:10px; }
-      input:not([type=checkbox],[type=range],[type=file]), select, textarea { font-size:16px; }
-      .mix .line select, #gemForm .artist-chip select { font-size:12px; }
-      dialog { padding:18px 18px; border-radius:16px; }
-    }
-    @media (max-width:520px) {
-      .main { padding:14px 12px 44px; }
-      .sidebar { padding:9px 12px 7px; }
-      .brand { font-size:14px; gap:7px; }
-      nav button { flex:1 0 auto; justify-content:center; padding:0 8px; font-size:11.5px; }
-      nav button svg { display:none; }
-      nav small { display:none; }
-      .page-sub { font-size:12px; }
-      .presets { grid-template-columns:minmax(0,1fr); }
-      .preset-card { grid-template-columns:44px minmax(0,1fr); padding:10px; }
-      .preset-card svg { width:44px; height:44px; }
-      .card-title p { flex-basis:100%; order:3; }
-      .bulk-bar { align-items:flex-start; }
-      .bulk-bar .line { width:100%; }
-      .bulk-bar .line .btn { flex:1; }
-      #promptDetails .tools, dialog .tools { flex-wrap:wrap; }
-      #h3Refs, #h3Picker { grid-template-columns:repeat(2,minmax(0,1fr)); }
-      #gemThumbs .gem-sample { flex-basis:100%; }
-      .btn-lg { min-height:42px; font-size:13.5px; }
-      .side-link { padding:0 6px; }
-      .side-link svg { width:15px; height:15px; }
-      .mobile-dock { padding-left:12px; padding-right:12px; gap:8px; }
-      .dock-actions .btn { padding:0 11px; }
-    }
-    @media (prefers-reduced-motion:reduce) {
-      *, *::before, *::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important; }
-    }
-    @media (forced-colors:active) {
-      section, .btn, input, select, textarea { border:1px solid CanvasText; }
-    }
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151513" media="(prefers-color-scheme: dark)">
+<title>出图工作台</title>
+<link rel="stylesheet" href="/app.css">
+<script>
+/* Apply the saved theme before first paint. */
+try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || __t === "dark") document.documentElement.dataset.theme = __t; } catch (e) {}
+</script>
 </head>
 <body>
-<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+<svg class="icon-defs" aria-hidden="true" width="0" height="0">
   <defs>
     <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
     <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/></symbol>
@@ -991,97 +31,146 @@
     <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
     <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M4 9a8.6 8.6 0 0 1 16 1m0 5a8.6 8.6 0 0 1-16-1"/></symbol>
     <symbol id="tag" viewBox="0 0 24 24"><path d="M3 4h9l10 10-8 8L3 11z"/><circle cx="8" cy="9" r="1"/></symbol>
-    <symbol id="stack" viewBox="0 0 96 76">
-      <g transform="rotate(-16 43 40)"><rect x="12" y="10" width="55" height="51" rx="9" fill="#93c5fd"/><rect x="15" y="13" width="49" height="45" rx="7" fill="#dbeafe"/></g>
-      <g transform="rotate(10 54 37)"><rect x="25" y="7" width="56" height="54" rx="9" fill="#fff" stroke="#bfdbfe"/><rect x="30" y="12" width="46" height="40" rx="6" fill="#e0f2fe"/><circle cx="61" cy="23" r="5" fill="#fff"/><path d="M30 39 42 27Q44 25 46 27L69 52H36Q30 52 30 46Z" fill="#38bdf8"/><path d="M43 52 64 32Q66 30 68 32L76 40V46Q76 52 70 52Z" fill="#2563eb"/></g>
-      <circle cx="72" cy="55" r="14" fill="#ef4444" stroke="#fff" stroke-width="3"/><path d="M72 49v12m-5-7 5-5 5 5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <symbol id="stack" viewBox="0 0 96 72">
+      <rect x="10" y="12" width="52" height="40" rx="5" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-7 36 32)"/>
+      <rect x="26" y="16" width="58" height="46" rx="5" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
+      <path d="M40 31h30M40 39h22M40 47h26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
 </defs>
 </svg>
 <a class="skip-link" href="#mainContent">跳到主要内容</a>
-<div class="app">
-<aside class="sidebar">
-  <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="brandBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6A57F2"/><stop offset="100%" stop-color="#8B7BFF"/></linearGradient></defs><rect width="36" height="36" rx="11" fill="url(#brandBlue)"/><rect x="7.5" y="8" width="21" height="20" rx="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="2.6" fill="#FFD166"/><path d="m8 24 6-5 4 3 6-7 4 5v4a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4Z" fill="#fff"/></svg>出图工作台</div>
-  <div class="side-group">工作台</div>
-  <nav role="tablist" aria-label="工作区">
-    <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true"><svg><use href="#layers"/></svg>Krea 2</button>
-    <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false"><svg><use href="#photo"/></svg>Anima-Gem</button>
-    <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false"><svg><use href="#play"/></svg>MINIMAX-H3</button>
-    <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false"><svg><use href="#folder"/></svg>文件管理 <small id="filesCountBadge">0</small></button>
-  </nav>
-  <div class="sidebar-foot">
-    <button class="side-link" type="button" onclick="byId('help').showModal()"><svg><use href="#book"/></svg>新手指南</button>
-    <a class="side-link" id="proLink" target="_blank" rel="noopener noreferrer"><svg><use href="#spark"/></svg>专业版<svg class="side-link-arrow"><use href="#arrow"/></svg></a>
-    <p class="side-note">图片、模型与训练数据<br>保存在当前实例</p>
-  </div>
-</aside>
-<main class="main" id="mainContent" tabindex="-1">
-  <div id="installBanner" role="status" hidden>
-    <div class="line"><strong>正在安装 Anima-Gem</strong><span id="installDetail"></span></div>
-    <progress id="installPercent" max="100" aria-label="当前文件下载进度"></progress>
-  </div>
-  <div class="heading">
-    <div class="heading-main">
-    <div class="workspace-title">
-      <h1 id="pageTitle">Krea 2</h1>
-      <div id="kreaModes" role="group" aria-label="Krea 2 功能">
-        <button id="tabBtnTrain" onclick="switchTab('train')" aria-controls="paneTrain" aria-pressed="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
-        <button id="tabBtnGen" onclick="switchTab('gen')" aria-controls="paneGen" aria-pressed="false"><svg><use href="#photo"/></svg>图像生成</button>
-      </div>
-      <div id="fileModes" role="group" aria-label="文件分类" hidden>
-        <button data-category="krea" aria-controls="filesKrea" aria-pressed="false"><svg><use href="#layers"/></svg>Krea 2<small id="fileKreaCount">0</small></button>
-        <button data-category="gem" aria-controls="filesGem" aria-pressed="false"><svg><use href="#photo"/></svg>Anima-Gem<small id="fileGemCount">0</small></button>
-        <button data-category="h3" aria-controls="filesH3" aria-pressed="false"><svg><use href="#play"/></svg>MINIMAX-H3<small id="fileH3Count">0</small></button>
-        <button data-category="manage" aria-controls="filesManage" aria-pressed="false"><svg><use href="#tune"/></svg>模型管理</button>
-      </div>
-      <div id="h3Bar" role="group" aria-label="H3 功能" hidden>
-        <button id="h3TrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
-        <button id="h3GenerateTab" aria-pressed="true"><svg><use href="#play"/></svg>视频生成</button>
-      </div>
-      <div id="gemBar" role="group" aria-label="Anima-Gem 功能" hidden>
-        <button id="gemTrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
-        <button id="gemDrawTab" aria-pressed="true"><svg><use href="#photo"/></svg>图像生成</button>
-      </div>
+<div class="studio" id="studio">
+  <aside class="rail" id="rail" aria-label="模型与工作区">
+    <div class="rail-top">
+      <a class="rail-brand" href="#/krea/train" aria-label="出图工作台 · 回到 Krea 2">
+        <span class="rail-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 13h16M20 9v22M12 27h16M13 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg></span>
+        <span class="rail-word"><b>出图工作台</b><small>STUDIO · 6008</small></span>
+      </a>
+      <button class="rail-toggle" id="railToggle" type="button" aria-controls="rail" aria-expanded="true" aria-label="收起导航栏" title="收起 / 展开导航栏（Alt+B）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
-    <p class="page-sub" id="pageSub">日系插画 LoRA 训练与图像生成</p>
+    <p class="rail-kicker"><span>工作区</span><i>WORKSPACES</i></p>
+    <nav role="tablist" class="rail-nav" aria-label="工作区">
+      <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true" title="Krea 2（Alt+1）">
+        <span class="rail-ico"><svg><use href="#layers"/></svg></span>
+        <span class="rail-text"><b>Krea 2</b><small>LoRA 训练 · 图像生成</small></span>
+        <span class="rail-idx" aria-hidden="true">01</span>
+      </button>
+      <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false" title="Anima-Gem（Alt+2）">
+        <span class="rail-ico"><svg><use href="#photo"/></svg></span>
+        <span class="rail-text"><b>Anima-Gem</b><small>二次元出图 · 角色训练</small></span>
+        <span class="rail-idx" aria-hidden="true">02</span>
+      </button>
+      <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false" title="MINIMAX-H3（Alt+3）">
+        <span class="rail-ico"><svg><use href="#play"/></svg></span>
+        <span class="rail-text"><b>MINIMAX-H3</b><small>视频生成 · 角色 LoRA</small></span>
+        <span class="rail-idx" aria-hidden="true">03</span>
+      </button>
+      <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false" title="文件管理（Alt+4）">
+        <span class="rail-ico"><svg><use href="#folder"/></svg></span>
+        <span class="rail-text"><b>文件管理</b><small>成品 · 模型 · 清理</small></span>
+        <span class="rail-count" id="filesCountBadge">0</span>
+      </button>
+    </nav>
+    <div class="rail-foot">
+      <button class="rail-tool" id="themeToggle" type="button" aria-label="切换深浅色" title="切换深浅色">
+        <span class="theme-orb" aria-hidden="true"><svg viewBox="0 0 20 20"><circle class="orb-sun" cx="10" cy="10" r="3.4"/><path class="orb-rays" d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M15.8 4.2l-1.7 1.7M5.9 14.1l-1.7 1.7"/></svg></span>
+        <span class="rail-text"><b id="themeLabel">浅色模式</b><small>深 / 浅色主题</small></span>
+      </button>
+      <button class="rail-tool" type="button" onclick="byId('help').showModal()" title="新手指南（?）">
+        <span class="rail-ico"><svg><use href="#book"/></svg></span>
+        <span class="rail-text"><b>新手指南</b><small>第一次训练 LoRA</small></span>
+      </button>
+      <a class="rail-tool" id="proLink" target="_blank" rel="noopener noreferrer" title="打开 Next Trainer 专业版">
+        <span class="rail-ico"><svg><use href="#spark"/></svg></span>
+        <span class="rail-text"><b>专业版</b><small>Next Trainer</small></span>
+        <svg class="rail-ext" aria-hidden="true"><use href="#arrow"/></svg>
+      </a>
     </div>
-    <div id="gemFeedback" class="idle" role="status">
-      <div class="task-dock-main">
-        <div class="task-dock-top">
-          <span class="task-dot"></span>
-          <span class="model-tag tag-gem" style="margin:0;flex:none">Anima-Gem</span>
-          <span id="gemMsg" class="task-msg">正在检查模型…</span>
-          <b id="gemPct" class="task-pct" hidden>0%</b>
+    <p class="rail-meta"><i class="live-dot" aria-hidden="true"></i><span class="rail-text">数据保存在当前实例<br><small>LOCAL DATA · NO CLOUD</small></span></p>
+  </aside>
+
+  <div class="workbench">
+    <header class="topbar">
+      <div class="crumb" aria-label="当前位置">
+        <span class="crumb-root">工作台</span><i aria-hidden="true">/</i><span id="crumbTitle">Krea 2</span><i aria-hidden="true">/</i><span id="crumbMode">LoRA 训练</span>
+      </div>
+      <div class="topbar-tools">
+        <div id="gemFeedback" class="idle" role="status">
+          <div class="task-dock-main">
+            <div class="task-dock-top">
+              <span class="task-dot"></span>
+              <span class="model-tag tag-gem" style="margin:0;flex:none">Anima-Gem</span>
+              <span id="gemMsg" class="task-msg">正在检查模型…</span>
+              <b id="gemPct" class="task-pct" hidden>0%</b>
+            </div>
+            <div class="meter task-meter" id="gemMeter" hidden>
+              <progress id="gemProgress" max="100"></progress>
+            </div>
+          </div>
+          <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
         </div>
-        <div class="meter task-meter" id="gemMeter" hidden>
-          <progress id="gemProgress" max="100"></progress>
+        <div id="kreaTaskDock" class="idle" role="status">
+          <div class="task-dock-main">
+            <div class="task-dock-top">
+              <span class="task-dot"></span>
+              <span class="model-tag tag-krea" style="margin:0;flex:none">Krea 2</span>
+              <span id="kreaDockMsg" class="task-msg"></span>
+              <b id="kreaDockPct" class="task-pct" hidden>0%</b>
+            </div>
+            <div class="meter task-meter" id="kreaDockMeter">
+              <progress id="kreaDockProgress" max="100"></progress>
+            </div>
+          </div>
+          <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
+        </div>
+        <button class="btn btn-quiet" id="envBtn" hidden onclick="openEnvironment()"><svg><use href="#cpu"/></svg>运行环境</button>
+      </div>
+    </header>
+
+    <section class="masthead" aria-labelledby="pageTitle">
+      <div class="masthead-copy">
+        <p class="eyebrow"><i class="eyebrow-rule" aria-hidden="true"></i>LOCAL STUDIO<i class="eyebrow-sep" aria-hidden="true">/</i><span>VOL. 6008</span></p>
+        <h1 id="pageTitle">Krea 2</h1>
+        <p class="page-sub" id="pageSub">日系插画 LoRA 训练与图像生成</p>
+      </div>
+      <div class="masthead-modes">
+        <div class="mode-switch" id="kreaModes" role="group" aria-label="Krea 2 功能">
+          <button id="tabBtnTrain" onclick="switchTab('train')" aria-controls="paneTrain" aria-pressed="true"><svg><use href="#layers"/></svg>LoRA 训练</button>
+          <button id="tabBtnGen" onclick="switchTab('gen')" aria-controls="paneGen" aria-pressed="false"><svg><use href="#photo"/></svg>图像生成</button>
+        </div>
+        <div class="mode-switch" id="fileModes" role="group" aria-label="文件分类" hidden>
+          <button data-category="krea" aria-controls="filesKrea" aria-pressed="false"><svg><use href="#layers"/></svg>Krea 2<small id="fileKreaCount">0</small></button>
+          <button data-category="gem" aria-controls="filesGem" aria-pressed="false"><svg><use href="#photo"/></svg>Anima-Gem<small id="fileGemCount">0</small></button>
+          <button data-category="h3" aria-controls="filesH3" aria-pressed="false"><svg><use href="#play"/></svg>MINIMAX-H3<small id="fileH3Count">0</small></button>
+          <button data-category="manage" aria-controls="filesManage" aria-pressed="false"><svg><use href="#tune"/></svg>模型管理</button>
+        </div>
+        <div class="mode-switch" id="h3Bar" role="group" aria-label="H3 功能" hidden>
+          <button id="h3TrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
+          <button id="h3GenerateTab" aria-pressed="true"><svg><use href="#play"/></svg>视频生成</button>
+        </div>
+        <div class="mode-switch" id="gemBar" role="group" aria-label="Anima-Gem 功能" hidden>
+          <button id="gemTrainTab" aria-pressed="false"><svg><use href="#layers"/></svg>LoRA 训练</button>
+          <button id="gemDrawTab" aria-pressed="true"><svg><use href="#photo"/></svg>图像生成</button>
         </div>
       </div>
-      <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
-    </div>
-    <div id="kreaTaskDock" class="idle" role="status">
-      <div class="task-dock-main">
-        <div class="task-dock-top">
-          <span class="task-dot"></span>
-          <span class="model-tag tag-krea" style="margin:0;flex:none">Krea 2</span>
-          <span id="kreaDockMsg" class="task-msg"></span>
-          <b id="kreaDockPct" class="task-pct" hidden>0%</b>
-        </div>
-        <div class="meter task-meter" id="kreaDockMeter">
-          <progress id="kreaDockProgress" max="100"></progress>
-        </div>
+    </section>
+
+    <div id="onpageNav" class="onpage" role="navigation" aria-label="本页目录" hidden></div>
+    <div id="offline" class="offline" role="alert" hidden><span class="offline-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>连接中断，正在重试。显示的是上次同步的状态。</span></div>
+
+    <main class="desk" id="mainContent" tabindex="-1">
+      <div id="installBanner" role="status" hidden>
+        <div class="line"><strong>正在安装 Anima-Gem</strong><span id="installDetail"></span></div>
+        <progress id="installPercent" max="100" aria-label="当前文件下载进度"></progress>
       </div>
-      <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
-    </div>
-    <button class="btn" id="envBtn" hidden onclick="openEnvironment()"><svg><use href="#cpu"/></svg>运行环境</button>
-  </div>
-  <div id="offline" role="alert" hidden>连接中断，正在重试。显示的是上次同步的状态。</div>
-  <div id="paneKrea" role="tabpanel" aria-labelledby="tabBtnKrea">
-  <div id="paneTrain" class="workspace" role="region" aria-labelledby="tabBtnTrain">
-    <div class="column">
-      <section>
-        <div class="card-title"><h2><i class="num">1</i>训练图片</h2><span class="badge" id="imgCount">已上传 0 张</span></div>
-        <div class="pair">
+<div id="paneKrea" role="tabpanel" aria-labelledby="tabBtnKrea">
+  <div id="paneTrain" class="desk-grid" role="region" aria-labelledby="tabBtnTrain">
+    <div class="stack">
+      <section class="sheet">
+        <div class="block-head"><h2><i class="num">1</i>训练图片</h2><span class="badge" id="imgCount">已上传 0 张</span></div>
+        <div class="field-grid">
           <div>
             <label for="projectName">项目名称</label>
             <input id="projectName" type="text" placeholder="例如 my_krea2_lora" maxlength="64" aria-describedby="projectHelp" onchange="refreshStatus(true)">
@@ -1098,7 +187,7 @@
           <div class="prompt-stack">
             <label class="chk-label"><input type="checkbox" id="character_enabled"> 自动合并全局描述与每张图的独立提示词</label>
             <p>沿用上方触发词。填写任意人物特征即可启用。训练时合并，保留图片原有描述。可用「参数方案」保存设置。</p>
-            <div class="pair">
+            <div class="field-grid">
               <label>性别<input id="gender" placeholder="女性"></label>
               <label>年龄<input id="age" placeholder="21 岁"></label>
               <label>人物类型<input id="character_type" placeholder="日本动漫角色"></label>
@@ -1107,13 +196,13 @@
             <label>气质<input id="mood" placeholder="温柔、甜美、轻熟"></label>
             <label>人物特征<input id="features" placeholder="棕色长卷发、蓝色眼睛、黑色颈带"></label>
             <label>自定义提示词<input id="custom_prompt" placeholder="补充其他共同描述"></label>
-            <div class="pair">
+            <div class="field-grid">
               <div><label>固定特征<input id="fixed_traits" placeholder="蓝色眼睛"></label><p>交给触发词学习。从训练描述中略去完全匹配的词组。</p></div>
               <div><label>可变特征<input id="variable_traits" placeholder="白衬衫、微笑"></label><p>共同出现的特征明确写入描述。每张不同的内容请在图下填写。</p></div>
             </div>
             <p>词组用逗号或顿号分隔。实际年龄感和特征还取决于图片，建议使用多种服装、表情和动作。</p>
             <div class="prompt-result">
-              <div class="card-title"><b>全局训练描述</b><button class="plain" id="editCommon">手动修改</button></div>
+              <div class="block-head"><b>全局训练描述</b><button class="plain" id="editCommon">手动修改</button></div>
               <p id="manualHelp" hidden>手动内容替代上方人物描述，触发词和固定、可变规则仍生效。清空后使用自动描述。</p>
               <textarea id="manual_prompt" aria-label="手动全局描述" hidden></textarea>
               <p id="commonCaption" role="status"></p>
@@ -1121,7 +210,7 @@
             <label class="chk-label"><input id="sample_enabled" type="checkbox"> 训练中生成测试图</label>
             <div id="sceneSettings" class="prompt-stack" hidden>
               <label>测试提示词 · 每行一个场景，最多 6 个<textarea id="sample_scenes" placeholder="正面特写，温柔微笑&#10;侧面全身，站在窗边"></textarea></label>
-              <div class="pair">
+              <div class="field-grid">
                 <label>每隔几轮测试<input type="number" id="sample_interval" min="0" max="200" placeholder="留空跟随保存频率"></label>
                 <label>固定随机种子<input type="number" id="sample_seed" min="0" max="4294967295" placeholder="留空跟随训练种子"></label>
               </div>
@@ -1151,8 +240,8 @@
         <div id="trainBulk" hidden></div>
         <div class="thumb-grid" id="thumbGrid"></div>
       </section>
-      <section>
-        <div class="card-title"><h2><i class="num">2</i>训练目标</h2><p>选择后自动应用推荐参数</p></div>
+      <section class="sheet">
+        <div class="block-head"><h2><i class="num">2</i>训练目标</h2><p>选择后自动应用推荐参数</p></div>
         <div class="presets">
           <button class="preset-card" data-preset="anime" aria-pressed="true" onclick="selectPreset('anime')">
             <svg viewBox="0 0 100 88" aria-hidden="true">
@@ -1428,16 +517,16 @@
           <div class="adv-section-title">4. 配置方案与参数工具（保存 / 导出 / 历史记录）</div>
           <div class="tool-bar">
             <button class="btn btn-soft btn-sm" onclick="saveCurrentConfig()">保存当前参数</button>
-            <button class="btn btn-ghost btn-sm" onclick="exportToml()">导出 TOML</button>
-            <button class="btn btn-ghost btn-sm" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
-            <button class="btn btn-ghost btn-sm" onclick="resetDefaults()">恢复日漫默认参数</button>
+            <button class="btn btn-quiet btn-sm" onclick="exportToml()">导出 TOML</button>
+            <button class="btn btn-quiet btn-sm" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
+            <button class="btn btn-quiet btn-sm" onclick="resetDefaults()">恢复日漫默认参数</button>
           </div>
           <input type="file" id="importCfgInput" accept=".json,.toml" style="display:none" onchange="importConfigFile(this.files[0]); this.value='';" />
 
           <details style="margin-top:10px;">
             <summary style="cursor:pointer; font-size:12.5px; color:var(--muted);">查看 / 复制当前 TOML 参数代码 (<span id="tomlCount">0 项</span>)</summary>
             <div style="margin-top:6px; display:flex; justify-content:flex-end;">
-              <button class="btn btn-ghost btn-sm" onclick="copyToml()">一键复制 TOML</button>
+              <button class="btn btn-quiet btn-sm" onclick="copyToml()">一键复制 TOML</button>
             </div>
             <div class="log-box" id="tomlPreview" style="margin-top:6px; max-height:200px;"></div>
           </details>
@@ -1446,9 +535,9 @@
       </section>
     </div>
 
-    <aside class="column">
-      <section id="task">
-        <div class="card-title"><h2><i class="num">3</i>训练概览</h2><button class="plain" id="validate" onclick="validateCurrentParams()"><svg><use href="#pulse"/></svg>训练前检查</button></div>
+    <aside class="stack">
+      <section class="sheet" id="task">
+        <div class="block-head"><h2><i class="num">3</i>训练概览</h2><button class="plain" id="validate" onclick="validateCurrentParams()"><svg><use href="#pulse"/></svg>训练前检查</button></div>
         <dl>
           <dt>训练目标</dt><dd id="target"></dd>
           <dt>图片数量</dt><dd id="imageTotal">0 张</dd>
@@ -1469,13 +558,13 @@
           <details><summary>实时训练日志</summary><pre class="log-box" id="trainLogs"></pre></details>
         </div>
       </section>
-      <section id="samples" hidden>
-        <div class="card-title"><h2>训练测试图</h2><p>最近 48 张 · 点击看原图</p></div>
+      <section class="sheet" id="samples" hidden>
+        <div class="block-head"><h2>训练测试图</h2><p>最近 48 张 · 点击看原图</p></div>
         <div id="sampleGrid"></div>
       </section>
       <div id="environmentSlot">
-        <section id="modelCard">
-          <div class="card-title"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span id="modelBadge" class="badge">检测中</span></div>
+        <section class="sheet" id="modelCard">
+          <div class="block-head"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span id="modelBadge" class="badge">检测中</span></div>
           <div id="disks">正在读取磁盘空间…</div>
           <div class="line resource-heading"><strong id="gpuBadge">正在检测显卡…</strong><small id="gpuLoad"></small></div>
           <dl class="resource-stats">
@@ -1504,8 +593,8 @@
           </details>
         </section>
       </div>
-      <section id="results">
-        <div class="card-title"><h2><svg><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="switchTab('files')">查看全部</button></div>
+      <section class="sheet" id="results">
+        <div class="block-head"><h2><svg><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="switchTab('files')">查看全部</button></div>
         <div id="outputList"></div>
         <p>下载 .safetensors 文件放入 ComfyUI 的 models/loras/，或在「图像生成」里直接试用。</p>
       </section>
@@ -1526,10 +615,10 @@
       </div>
     </div>
   </div>
-  <div id="paneGen" class="workspace" role="region" aria-labelledby="tabBtnGen" hidden>
-    <div class="column">
-      <section>
-        <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 模型</h2>
+  <div id="paneGen" class="desk-grid" role="region" aria-labelledby="tabBtnGen" hidden>
+    <div class="stack">
+      <section class="sheet">
+        <div class="block-head"><h2><svg><use href="#layers"/></svg>LoRA 模型</h2>
           <input type="file" id="loraFileInput" multiple accept=".safetensors" hidden onchange="uploadModels(Array.from(this.files)); this.value=''">
           <button class="btn btn-soft btn-sm" id="uploadLora" onclick="byId('loraFileInput').click()"><svg><use href="#up"/></svg>上传 LoRA</button>
         </div>
@@ -1542,8 +631,8 @@
         <div id="loraUploadMsg" class="upload-hint" role="status"></div>
         <p style="margin-top:12px">角色和画风都会影响全图。多人同框时分别写明左右位置、发色和衣着，串脸时降低强度。画风建议从 0.5 试起。</p>
       </section>
-      <section id="reference">
-        <div class="card-title"><h2><svg><use href="#photo"/></svg>参考图生成</h2><button class="plain" id="clearRef" hidden>移除参考图</button></div>
+      <section class="sheet" id="reference">
+        <div class="block-head"><h2><svg><use href="#photo"/></svg>参考图生成</h2><button class="plain" id="clearRef" hidden>移除参考图</button></div>
         <input type="file" id="refFile" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
         <button id="refDrop">
           <img id="refPreview" alt="参考图预览" hidden>
@@ -1581,8 +670,8 @@
         <p id="lastRef"></p>
       </section>
     </div>
-    <section>
-        <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2>
+    <section class="sheet">
+        <div class="block-head"><h2><svg><use href="#spark"/></svg>画面描述</h2>
           <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
         </div>
         <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
@@ -1600,7 +689,7 @@
             <option value="1344x768" selected>16:9 电脑壁纸 / B站封面 (1344×768)</option>
             <option value="1536x640">21:9 电影超宽银幕 (1536×640)</option>
           </select>
-        <div class="pair">
+        <div class="field-grid">
           <div><label for="genNumImages">生成张数</label><select id="genNumImages">
             <option value="1">1 张</option>
             <option value="2" selected>2 张</option>
@@ -1627,16 +716,16 @@
   </div>
   </div>
   <div id="paneGem" role="tabpanel" aria-labelledby="tabBtnGem" hidden>
-    <section id="gemInstall" hidden>
+    <section class="sheet" id="gemInstall" hidden>
       <h2>Anima-Gem 2.9B · 可选安装</h2>
       <p>适合动漫出图、人物参考重绘和 LoRA 训练。安装会先检查已有 ComfyUI 和共享模型，仅补齐缺少的文件。三份模型合计约 7.3 GB，独立环境另需磁盘空间。</p>
       <p>使用前请阅读<a class="plain" href="https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md" target="_blank" rel="noopener">模型许可</a>。跳过不影响 Krea 2。</p>
       <div class="line"><button class="btn btn-primary" id="gemSetup">安装 Anima-Gem</button><button class="btn" id="gemSkip">暂不安装</button></div>
     </section>
-    <div class="workspace" id="gemTraining" hidden>
-      <div class="column">
-        <section>
-          <div class="card-title"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem · 40 层 BF16</span></div>
+    <div class="desk-grid" id="gemTraining" hidden>
+      <div class="stack">
+        <section class="sheet">
+          <div class="block-head"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem · 40 层 BF16</span></div>
           <form id="gemTrainForm">
             <label class="chk-label filename-caption"><input type="checkbox" id="gemFilenameCaption">用文件名自动填写新图描述</label>
             <span class="field-label" id="gemDatasetLabel">训练图片 · 1 至 80 张（可分批多次追加）</span>
@@ -1647,24 +736,24 @@
             </label>
             <div id="gemThumbs"></div>
             <p>选择同一角色或画风的不同图片。建议先用 10 至 20 张，图片会等比例缩放并补白。每张图共用下面的触发词。</p>
-            <div class="pair" style="margin-top:12px">
+            <div class="field-grid" style="margin-top:12px">
               <label>模型名 · 英文、数字、横线或下划线<input id="gemName" placeholder="例如 my_character" pattern="[a-zA-Z0-9_\-]{1,48}" required maxlength="48"></label>
               <label>触发词<input id="gemTrigger" placeholder="例如 sora_cat，生成时也要写进提示词" maxlength="200" required></label>
             </div>
-            <div class="pair" style="margin-top:12px">
+            <div class="field-grid" style="margin-top:12px">
               <label>训练步数<input id="gemTrainSteps" type="number" value="240" min="1" max="3000" required></label>
               <label>训练尺寸<select id="gemRes"><option value="512">512 × 512 · 快速</option><option value="768" selected>768 × 768 · 推荐，细节更清晰</option></select></label>
             </div>
-            <details style="margin-top:14px"><summary>高级设置</summary><div class="pair">
+            <details style="margin-top:14px"><summary>高级设置</summary><div class="field-grid">
               <label>秩 Rank<select id="gemRank"><option>4</option><option selected>8</option><option>16</option></select></label>
               <label>学习率<input id="gemLR" type="number" min="0.00001" max="0.001" step="0.00001" value="0.0001" required></label>
             </div></details>
           </form>
         </section>
       </div>
-      <aside class="column">
-        <section id="gemOverviewCard">
-          <div class="card-title"><h2><i class="num">2</i>训练概览</h2><span class="badge ok">Anima-Gem</span></div>
+      <aside class="stack">
+        <section class="sheet" id="gemOverviewCard">
+          <div class="block-head"><h2><i class="num">2</i>训练概览</h2><span class="badge ok">Anima-Gem</span></div>
           <dl>
             <dt>模型名称</dt><dd id="gemSumName">未填写</dd>
             <dt>触发词</dt><dd id="gemSumTrigger">未填写</dd>
@@ -1680,8 +769,8 @@
             <div class="meter"><progress id="gemTrainProgress" value="0" max="100" aria-label="Anima-Gem 训练进度"></progress></div>
           </div>
         </section>
-        <section id="gemEnvCard">
-          <div class="card-title"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span class="badge ok" id="gemEnvBadge">底模已就绪</span></div>
+        <section class="sheet" id="gemEnvCard">
+          <div class="block-head"><h2><svg><use href="#cpu"/></svg>运行环境</h2><span class="badge ok" id="gemEnvBadge">底模已就绪</span></div>
           <div id="gemDisks">正在读取磁盘空间…</div>
           <div class="line resource-heading"><strong id="gemGpuBadge">正在检测显卡…</strong><small id="gemGpuLoad"></small></div>
           <dl class="resource-stats">
@@ -1690,31 +779,31 @@
             <dt>CPU 配额</dt><dd id="gemCpuCores">检测中</dd>
           </dl>
         </section>
-        <section>
-          <div class="card-title"><h2><svg><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="openPictures('gem')">查看全部</button></div>
+        <section class="sheet">
+          <div class="block-head"><h2><svg><use href="#layers"/></svg>训练成品</h2><button class="plain" onclick="openPictures('gem')">查看全部</button></div>
           <p>完成后请下载保存。选择「用于出图」会切回图片生成。训练图片仅作为临时输入，任务结束后自动移除。</p>
           <div id="gemModels"></div>
         </section>
       </aside>
     </div>
     <div id="gemDrawing" hidden>
-      <form id="gemForm" class="workspace">
-        <div class="column">
-          <section>
-            <div class="card-title">
+      <form id="gemForm" class="desk-grid">
+        <div class="stack">
+          <section class="sheet">
+            <div class="block-head">
               <h2><svg><use href="#layers"/></svg>Anima LoRA 模型</h2>
               <input type="file" id="gemLoraFile" multiple accept=".safetensors" hidden>
               <button type="button" class="btn btn-soft btn-sm" id="gemUploadLora"><svg><use href="#up"/></svg>上传 Anima LoRA</button>
             </div>
             <p>独立使用 Anima 模型，与 Krea 2 的 LoRA 不通用。支持 .safetensors（最大 2 GB）。</p>
-            <div class="pair gemChoice">
+            <div class="field-grid gemChoice">
               <label>我的 Anima LoRA<select id="gemLora"><option value="">不使用</option></select></label>
               <label>LoRA 强度<input id="gemWeight" type="number" min="0.05" max="1.5" step="0.05" value="0.65" required></label>
             </div>
             <div id="gemLoraMsg" class="upload-hint" role="status"></div>
           </section>
-          <section>
-            <div class="card-title">
+          <section class="sheet">
+            <div class="block-head">
               <h2><svg><use href="#photo"/></svg>参考图生成 <span class="badge">SnapRef v3</span></h2>
               <button type="button" class="plain" id="gemRemove" hidden>移除参考图</button>
             </div>
@@ -1728,7 +817,7 @@
               <div id="gemRefPanel" hidden>
                 <canvas id="gemCanvas" aria-label="拖选人设图中的人物区域"></canvas>
                 <div class="line"><small>拖框选取人物，或用整图；只把框内区域当作参考</small><button type="button" id="gemReset" class="plain">恢复整图</button></div>
-                <div class="pair">
+                <div class="field-grid">
                   <label>参考方式<select id="gemRefEngine">
                     <option value="snapref" selected>SnapRef v3 · 角色与画风参考</option>
                     <option value="img2img">传统重绘 · 原图图生图</option>
@@ -1764,8 +853,8 @@
             </div>
           </section>
         </div>
-        <section>
-          <div class="card-title"><h2><svg><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
+        <section class="sheet">
+          <div class="block-head"><h2><svg><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
           <label for="gemPrompt">正向提示词</label>
           <div class="artist-wrap">
             <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风；输入 @ 可搜索艺术家画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
@@ -1782,7 +871,7 @@
           </div>
           <div id="gemArtistChips" class="artist-chips" aria-label="已选艺术家" hidden></div>
           <label class="chk-label" style="margin-top:10px"><input type="checkbox" id="gemAutoQuality" checked> 自动补齐完稿画质与上色词（SnapRef 角色 / 画风参考时只补基础画质词，避免盖住参考画风）</label>
-          <div class="pair" style="margin-top:12px">
+          <div class="field-grid" style="margin-top:12px">
             <label>画幅与比例<select id="gemSize">
               <option value="1024x1024">1:1 正方形 / 头像 (1024×1024)</option>
               <option value="896x1152">3:4 竖图 / 人像 (896×1152)</option>
@@ -1801,7 +890,7 @@
               <option value="4">4K 超清 · 自动 4× 放大</option>
             </select></label>
           </div>
-          <div class="pair" style="margin-top:12px">
+          <div class="field-grid" style="margin-top:12px">
             <label>生成张数<select id="gemCount">
               <option value="1">1 张</option>
               <option value="2" selected>2 张</option>
@@ -1818,7 +907,7 @@
           <details><summary>高级设置</summary>
             <label for="gemNeg">负向提示词 · 不想出现的内容</label>
             <textarea id="gemNeg" maxlength="4000"></textarea>
-            <div class="pair">
+            <div class="field-grid">
               <label>采样步数<input id="gemSteps" type="number" min="8" max="50" value="28" required></label>
               <label>提示词强度 CFG<input id="gemCfg" type="number" step="0.1" min="1" max="10" value="4.0" required></label>
             </div>
@@ -1830,10 +919,10 @@
     </div>
   </div>
   <div id="paneH3" role="tabpanel" aria-labelledby="tabBtnH3" hidden>
-    <div class="workspace">
-      <div class="column">
-        <section id="h3RefVideoCard">
-          <div class="card-title"><h2><svg><use href="#play"/></svg>参考视频 <span class="badge">选填 · 动作迁移</span></h2><button type="button" class="plain" id="h3RefVideoRemove" hidden>移除</button></div>
+    <div class="desk-grid">
+      <div class="stack">
+        <section class="sheet" id="h3RefVideoCard">
+          <div class="block-head"><h2><svg><use href="#play"/></svg>参考视频 <span class="badge">选填 · 动作迁移</span></h2><button type="button" class="plain" id="h3RefVideoRemove" hidden>移除</button></div>
           <p>建议上传 2–5 秒、80 MB 以内的 MP4、WebM 或 MOV。按 24 fps 参考动作与镜头。移除会删除实例上的临时视频。</p>
           <label class="file-drop" for="h3RefVideoInput">
             <input class="file-drop-input" id="h3RefVideoInput" type="file" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" aria-label="选择参考视频">
@@ -1843,15 +932,15 @@
           <video id="h3RefVideoPreview" controls playsinline muted style="width:100%;max-height:220px;border-radius:10px;background:#081530;margin-top:10px" hidden></video>
           <p id="h3RefVideoMsg" class="upload-hint" role="status"></p>
         </section>
-        <section id="h3RefCard">
-          <div class="card-title"><h2><svg><use href="#photo"/></svg>人物设定图 <span class="badge" id="h3RefRequirement">选填</span></h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
+        <section class="sheet" id="h3RefCard">
+          <div class="block-head"><h2><svg><use href="#photo"/></svg>人物设定图 <span class="badge" id="h3RefRequirement">选填</span></h2><button class="btn btn-soft btn-sm" id="h3Library">从工作台选图</button></div>
           <p id="h3RefHelp">可以只填分镜，也可以搭配 H3 LoRA。想保持角色外观一致，建议上传 1–3 张同一角色的设定图。</p>
           <div id="h3Refs"></div>
           <input type="file" id="h3Input" accept="image/png,image/jpeg,image/webp" multiple hidden>
           <button id="h3Drop"><svg><use href="#up"/></svg>点击上传或拖入人设图<small>PNG · JPG · WebP</small></button>
         </section>
-        <section id="h3Targets" hidden>
-          <div class="card-title"><h2>训练目标图</h2><small id="h3TargetCount">0 / 30 张</small></div>
+        <section class="sheet" id="h3Targets" hidden>
+          <div class="block-head"><h2>训练目标图</h2><small id="h3TargetCount">0 / 30 张</small></div>
           <p>选择同一角色的 2–30 张图，可分批添加侧面、背面和不同动作。勾选后，「女生微笑.png」会填为「女生微笑」。</p>
           <label class="chk-label filename-caption"><input type="checkbox" id="h3FilenameCaption">用文件名自动填写新图描述</label>
           <label class="file-drop" for="h3TrainInput">
@@ -1861,11 +950,11 @@
           </label>
           <div id="h3TargetList"></div>
         </section>
-        <section id="h3Adapter">
-          <div class="card-title"><h2><svg><use href="#layers"/></svg>H3 LoRA</h2><span class="badge">可选</span></div>
+        <section class="sheet" id="h3Adapter">
+          <div class="block-head"><h2><svg><use href="#layers"/></svg>H3 LoRA</h2><span class="badge">可选</span></div>
           <p>使用 H3 LoRA 时，请在分镜中写入训练触发词。Anima 或 Krea LoRA 需先用原模型生成角色图，再从工作台选图。</p>
           <details><summary>使用 H3 Ref2VA 专用 LoRA</summary>
-            <div class="pair"><label>模型<select id="h3Lora"><option value="">不使用</option></select></label>
+            <div class="field-grid"><label>模型<select id="h3Lora"><option value="">不使用</option></select></label>
               <label>强度<input id="h3Weight" type="number" step="0.05" min="0.05" max="1.5" value="0.8"></label></div>
             <span class="field-label">上传 H3 Ref2VA LoRA</span>
             <label class="file-drop file-drop-sm" for="h3Upload">
@@ -1875,13 +964,13 @@
             </label>
           </details>
         </section>
-        <section id="h3Storyboard">
+        <section class="sheet" id="h3Storyboard">
           <form id="h3Form">
-            <div class="card-title"><h2><svg><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
+            <div class="block-head"><h2><svg><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
             <div class="line"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
             <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="用中文描述人物外貌、动作、运镜和声音。使用 LoRA 时请写入触发词。"></textarea>
             <label class="chk-label"><input type="checkbox" checked id="h3Anime">日漫风格 · 细线稿与赛璐璐上色</label>
-            <div class="pair">
+            <div class="field-grid">
               <label>画幅<select id="h3Size">
                 <option value="640x352">横屏预览 · 640×352</option><option value="352x640">竖屏预览 · 352×640</option>
                 <option value="512x512">方形 · 512×512</option><option value="832x480">横屏 · 832×480</option><option value="480x832">竖屏 · 480×832</option>
@@ -1899,7 +988,7 @@
             <small>整帧分拍，运镜与背景同步变化。文件管理保留原片，可随时换节奏，无需重新生成。</small>
             <label class="chk-label"><input type="checkbox" checked id="h3Audio">保留模型生成的声音</label>
             <details><summary>高级设置</summary>
-              <div class="pair"><label>采样步数<input id="h3Steps" type="number" min="12" max="35" value="20" required></label>
+              <div class="field-grid"><label>采样步数<input id="h3Steps" type="number" min="12" max="35" value="20" required></label>
                 <label>随机种子<input id="h3Seed" type="number" min="0" max="4294967295" placeholder="留空随机"></label></div>
               <p>建议先用 20 步预览。高清或长视频会增加耗时和显存占用。</p>
             </details>
@@ -1907,9 +996,9 @@
           </form>
         </section>
       </div>
-      <section id="h3Monitor">
+      <section class="sheet" id="h3Monitor">
         <div id="h3Preview">
-          <div class="card-title"><h2><svg><use href="#play"/></svg>视频预览</h2><a class="btn btn-soft btn-sm" id="h3Download" download hidden>下载 MP4</a></div>
+          <div class="block-head"><h2><svg><use href="#play"/></svg>视频预览</h2><a class="btn btn-soft btn-sm" id="h3Download" download hidden>下载 MP4</a></div>
           <div id="h3Result" hidden>
             <video id="h3Video" controls playsinline preload="metadata"></video>
             <small id="h3Current"></small>
@@ -1917,13 +1006,13 @@
           <div id="h3Empty" class="empty">开始生成后，这里会显示实时预览。</div>
         </div>
         <form id="h3TrainForm" hidden>
-          <div class="card-title"><h2><svg><use href="#layers"/></svg>训练角色 LoRA</h2><span class="badge">Ref2VA · 实验性</span></div>
+          <div class="block-head"><h2><svg><use href="#layers"/></svg>训练角色 LoRA</h2><span class="badge">Ref2VA · 实验性</span></div>
           <p>纯触发词模式只使用训练目标图。参考图一致性模式还需一张固定人设图。两种模式都只接收图片。</p>
-          <div class="pair">
+          <div class="field-grid">
             <label>模型名称<input id="h3Name" required maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="例如 snow01"></label>
             <label>触发词<input id="h3Trigger" required maxlength="150" placeholder="生成视频时也写入此词"></label>
           </div>
-          <div class="pair">
+          <div class="field-grid">
             <label>训练步数<input id="h3TrainSteps" type="number" required min="1" max="2000" value="100"></label>
             <label>分辨率<select id="h3Resolution"><option>384</option><option>512</option><option>640</option></select></label>
           </div>
@@ -1932,7 +1021,7 @@
             <option value="ref2va">参考图一致性模式（配合人设图使用）</option>
           </select></label>
           <details><summary>高级设置</summary>
-            <div class="pair"><label>Rank<select id="h3Rank"><option>4</option><option>8</option><option selected>16</option></select></label>
+            <div class="field-grid"><label>Rank<select id="h3Rank"><option>4</option><option>8</option><option selected>16</option></select></label>
             <label>学习率<input id="h3LR" required type="number" min="0.000001" max="0.001" step="any" value="0.0001"></label></div>
           </details>
           <p>首次训练会按需安装约 6 MB 脚本。训练结束自动清理临时图片和特征缓存。Rank 16 成品约 142 MB。</p>
@@ -1951,58 +1040,66 @@
     </div>
   </div>
   <div id="paneFiles" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
-    <div class="workspace" id="filesKrea" data-area="krea" hidden>
-      <div class="column">
-        <section>
-          <div class="card-title"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
+    <div class="desk-grid" id="filesKrea" data-area="krea" hidden>
+      <div class="stack">
+        <section class="sheet">
+          <div class="block-head"><h2><svg><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
           <p>包括最终模型和训练中间版本。</p>
           <div id="modelBulk"></div><div id="mgrLoraList"></div>
         </section>
-        <section>
-          <div class="card-title"><h2><svg><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small></div>
+        <section class="sheet">
+          <div class="block-head"><h2><svg><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small></div>
           <p>从 Krea 2「图像生成」上传的人物、画风模型都在这里。</p>
           <div id="uploadedBulk"></div><div id="uploadedList"></div>
         </section>
       </div>
-      <section id="kreaPictures">
-        <div class="card-title"><h2><svg><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
+      <section class="sheet" id="kreaPictures">
+        <div class="block-head"><h2><svg><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
         <p>点击查看原图。删除前请下载需要保留的作品。</p>
         <div id="mgrBulk"></div>
         <div class="gallery" id="mgrImgGallery"></div>
       </section>
     </div>
-    <div class="workspace" id="filesGem" data-area="gem" hidden>
-      <section id="gemLorasSection" hidden>
-        <div class="card-title"><h2><svg><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small></div>
+    <div class="desk-grid" id="filesGem" data-area="gem" hidden>
+      <section class="sheet" id="gemLorasSection" hidden>
+        <div class="block-head"><h2><svg><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small></div>
         <p>Anima-Gem 训练成品与上传的模型（与 Krea 2 不通用）。</p>
         <div id="gemLoraBulk"></div><div id="gemLoraList"></div>
       </section>
-      <section id="gemPictures">
-        <div class="card-title"><h2><svg><use href="#photo"/></svg>Anima-Gem · 生成图片</h2><small id="gemFileCount"></small></div>
+      <section class="sheet" id="gemPictures">
+        <div class="block-head"><h2><svg><use href="#photo"/></svg>Anima-Gem · 生成图片</h2><small id="gemFileCount"></small></div>
         <div id="gemFileBulk"></div><div class="gallery" id="gemFileImages"></div>
       </section>
     </div>
-    <div class="column" id="filesH3" data-area="h3" hidden>
-      <section id="h3Models" hidden><div class="card-title"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
-      <section id="h3Files">
-        <div class="card-title"><h2><svg><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
+    <div class="stack" id="filesH3" data-area="h3" hidden>
+      <section class="sheet" id="h3Models" hidden><div class="block-head"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
+      <section class="sheet" id="h3Files">
+        <div class="block-head"><h2><svg><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
         <div id="h3VideoBulk"></div>
         <div id="h3History"></div>
       </section>
     </div>
-    <div class="column" id="filesManage" data-area="manage" hidden>
-      <section id="modelManager">
-        <div class="card-title"><h2><svg><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
+    <div class="stack" id="filesManage" data-area="manage" hidden>
+      <section class="sheet" id="modelManager">
+        <div class="block-head"><h2><svg><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
         <div id="modelCards"></div>
       </section>
-      <section>
-        <div class="card-title"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
+      <section class="sheet">
+        <div class="block-head"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
         <p>先核对 Krea 2 的项目数据，其他模型的个人文件可在卸载时勾选清理，再确认永久删除。保留底模、分词器和运行环境。</p>
       </section>
     </div>
   </div>
-</main>
+    </main>
+
+    <footer class="colophon">
+      <span>出图工作台 <i>·</i> 本地实例</span>
+      <span>图片、模型与训练资料只保存在当前实例</span>
+      <span class="colophon-no">LOCAL ONLY — 6008</span>
+    </footer>
+  </div>
 </div>
+
 <dialog id="h3Choose"><h2>选择工作台图片</h2><p>可多次选取同一人物的不同视角。</p><div id="h3Picker"></div></dialog>
 <dialog id="removeModel" aria-labelledby="removeTitle">
   <h2 id="removeTitle">卸载模型</h2>
@@ -2055,7 +1152,7 @@
   <h2>角色设定图智能拆分</h2>
   <p id="splitStatus"></p>
   <canvas id="sheetCanvas" aria-label="在设定图上拖动框选"></canvas>
-  <div class="card-title"><div class="line"><button class="btn btn-sm" id="pickPeople">只选推荐</button><button class="btn btn-sm" id="pickNone">取消全选</button></div><p>可在原图拖出新框，或点「重框」后重画。独立物件、模糊和小图默认不选。</p></div>
+  <div class="block-head"><div class="line"><button class="btn btn-sm" id="pickPeople">只选推荐</button><button class="btn btn-sm" id="pickNone">取消全选</button></div><p>可在原图拖出新框，或点「重框」后重画。独立物件、模糊和小图默认不选。</p></div>
   <div id="cutGrid"></div>
   <div class="bulk-bar"><strong id="cutCount"></strong><button class="btn btn-primary" id="confirmCuts">加入训练集</button></div>
 </dialog>
@@ -3839,5 +2936,6 @@
 <script src="/split.js"></script>
 <script src="/gem.js"></script>
 <script src="/h3.js"></script>
+<script src="/ui.js"></script>
 </body>
 </html>
