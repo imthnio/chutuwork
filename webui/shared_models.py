@@ -230,7 +230,7 @@ def matches(path, key):
                 )
             if key == VAE:
                 return any(
-                    k.endswith("decoder.conv_in.weight")
+                    k.endswith(("decoder.conv1.weight", "decoder.conv_in.weight"))
                     and v.get("shape") == [384, 16, 3, 3, 3]
                     for k, v in header.items()
                 )

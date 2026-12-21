@@ -57,6 +57,20 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(shared.link_krea(self.target, [self.pool]), 0)
             self.assertEqual((self.target / shared.RAW).read_bytes(), b"keep")
 
+    def test_krea_vae_comfy_and_diffusers_layouts(self):
+        for name, key in (
+            ("qwen_image_vae.safetensors", "decoder.conv1.weight"),
+            ("diffusion_pytorch_model.safetensors", "decoder.conv_in.weight"),
+        ):
+            src = self.pool / name
+            for channels in (8, 16):
+                with self.subTest(name=name, channels=channels):
+                    tensor = {"shape": [384, channels, 3, 3, 3], "data_offsets": [0, 3]}
+                    header = json.dumps({key: tensor}).encode()
+                    src.write_bytes(len(header).to_bytes(8, "little") + header + b"abc")
+                    with patch.dict(shared.SIZES, {shared.VAE: (src.stat().st_size,)}):
+                        self.assertEqual(shared.matches(src, shared.VAE), channels == 16)
+
     def test_explicit_and_no_recursive_links(self):
         folder = self.pool / "shared/split_files/text_encoders"
         folder.mkdir(parents=True)
