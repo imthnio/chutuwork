@@ -26,7 +26,7 @@ from contextlib import asynccontextmanager, suppress
 from functools import wraps
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote
 
 import uvicorn
@@ -276,7 +276,7 @@ class SingleCaptionPayload(BaseModel):
 
 
 class DownloadModelsPayload(BaseModel):
-    variant: str = "auto"  # auto | bf16 | fp8 | both
+    variant: Literal["auto", "bf16", "fp8", "both"] = "auto"
     include_turbo: bool = False
 
 
@@ -422,6 +422,8 @@ class AppState:
         self.h3_status = {"state": "idle", "message": "等待生成视频"}
         self.gem_proc = None
         self.gem_status = {"state":"idle","message":"选择操作以开始"}
+        self.audio_proc = None
+        self.audio_status = {"state": "idle", "message": "等待开始", "progress": 0, "logs": []}
         self.files_lock = threading.Lock()
         self.uploads = 0
         self.parts = Uploads(self.custom_loras_dir)
@@ -468,7 +470,8 @@ class AppState:
 
     def busy(self) -> bool:
         return self.closing or any(s["state"] in ("running", "stopping")
-                                   for s in (self.train_status, self.gen_status, self.gem_status, self.h3_status))
+                                   for s in (self.train_status, self.gen_status, self.gem_status, self.h3_status,
+                                             self.audio_status))
 
     def runner(self, stage: str) -> list[str]:
         return [str(UI_DIR / "musubi_runner.py"), str(self.models_dir / "qwen3-vl-tokenizer"), stage]
@@ -489,7 +492,7 @@ class AppState:
             if self.closing or getattr(self, f"{kind}_status")["state"] != "running":
                 return None
             proc = subprocess.Popen(
-                cmd, cwd=str(self.repo_root if kind in {"h3", "gem"} else self.musubi_dir), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                cmd, cwd=str(self.repo_root if kind in {"h3", "gem", "audio"} else self.musubi_dir), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace", env=env, start_new_session=True,
             )
             setattr(self, f"{kind}_proc", proc)
@@ -528,7 +531,7 @@ class AppState:
     def cleanup_all(self) -> None:
         with self.lock:
             self.closing = True
-            procs = [self.train_proc, self.gen_proc, self.download_proc, self.gem_proc, self.h3_proc]
+            procs = [self.train_proc, self.gen_proc, self.download_proc, self.gem_proc, self.h3_proc, self.audio_proc]
         for proc in procs:
             _terminate_proc(proc)
 
@@ -906,12 +909,20 @@ class UploadLimit:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["method"] == "POST":
+        if scope["type"] == "http" and scope["method"] in {"POST", "DELETE"}:
             request = Request(scope)
-            limit = {"/api/h3/upload_ref_video": 80 * 1024**2, "/api/h3/train": 32 * 1024**2, "/api/h3/start": 40 * 1024**2, "/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
-            maximum = limit.get(request.url.path, 2 * 1024**2)
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                response = JSONResponse({"detail": "请在工作台页面中执行操作"}, status_code=403)
+                return await response(scope, receive, send)
+            if scope["method"] == "DELETE":
+                return await self.app(scope, receive, send)
+            path = scope["path"]
+            limit = {"/api/h3/upload_ref_video": 80 * 1024**2, "/api/h3/train": 32 * 1024**2, "/api/h3/start": 40 * 1024**2, "/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES, "/api/audio/refs": 101 * 1024**2}
+            audio_voice_upload = path == "/api/audio/voices" or (path.startswith("/api/audio/voices/") and path.endswith("/index"))
+            maximum = 601 * 1024**2 if audio_voice_upload else limit.get(path, 2 * 1024**2)
             size = request.headers.get("content-length", "0")
-            if "content-length" not in request.headers and "transfer-encoding" in request.headers and request.url.path != "/api/upload_lora":
+            streamed = path in {"/api/upload_lora", "/api/audio/refs"} or audio_voice_upload
+            if "content-length" not in request.headers and "transfer-encoding" in request.headers and not streamed:
                 response = JSONResponse({"detail": "请提供上传内容大小"}, status_code=411)
                 return await response(scope, receive, send)
             if not size.isdecimal() or len(size) > 12 or int(size) > maximum:
@@ -957,13 +968,15 @@ def create_app(repo_root: Path) -> FastAPI:
 
     app.add_middleware(UploadLimit)
     if __package__:
-        from . import gem_backend, h3_backend, uninstall
+        from . import audio_backend, gem_backend, h3_backend, uninstall
     else:
+        import audio_backend
         import gem_backend
         import h3_backend
         import uninstall
     gem_backend.install(app, state)
     h3_backend.install(app, state)
+    audio_backend.install(app, state)
     uninstall.install(app, state)
 
     @app.get("/", response_class=HTMLResponse)
@@ -1203,7 +1216,7 @@ def create_app(repo_root: Path) -> FastAPI:
 
     @app.post("/api/download_models")
     def download_models(payload: DownloadModelsPayload) -> JSONResponse:
-        variant = "both" if payload.variant == "both" else "bf16"
+        variant = "bf16" if payload.variant == "auto" else payload.variant
         with state.lock:
             if state.busy():
                 raise HTTPException(409, "请等待训练或出图结束后再下载模型")
@@ -1214,7 +1227,7 @@ def create_app(repo_root: Path) -> FastAPI:
             script = state.repo_root / "krea2_easy_scripts" / "download_models.sh"
             if not script.is_file():
                 raise HTTPException(status_code=500, detail=f"找不到下载脚本: {script}")
-            state.transfer = ModelTransfer(state.check_models(), variant == "both", payload.include_turbo)
+            state.transfer = ModelTransfer(state.check_models(), variant == "both", payload.include_turbo, fp8_only=variant == "fp8")
             state.download_status = {
                 "state": "running",
                 "message": "正在启动 16 线程极速下载...",

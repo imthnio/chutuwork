@@ -1,0 +1,680 @@
+/* ChuX Studio · 语音工坊
+   Reference-audio cloning TTS (VoxCPM2) and self-trained RVC timbre conversion. */
+(() => {
+  "use strict";
+
+  const el = key => byId("audio" + key);
+  const api = "/api/audio/";
+  const ui = {
+    data: null, selectedRefs: new Set(), knownRefs: new Set(),
+    refsSig: "", sourceSig: "", voicesSig: "", outputsSig: "",
+    voiceId: "", sourceId: "", activeOutput: "", outputShown: "",
+    lastVoiceId: "", lastHasIndex: null,
+    uploading: 0, fetching: false, firstStatus: true,
+  };
+
+  const fmtDuration = value => {
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return "时长未知";
+    const seconds = Math.max(0, Number(value));
+    if (seconds < 60) return seconds.toFixed(seconds < 10 ? 1 : 0) + " 秒";
+    const m = Math.floor(Math.round(seconds) / 60), s = Math.round(seconds) % 60;
+    return m + " 分 " + s + " 秒";
+  };
+  const fmtTime = stamp => {
+    if (!stamp) return "";
+    try {
+      return new Date(Number(stamp) * 1000).toLocaleString("zh-CN", {
+        month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+      });
+    } catch { return ""; }
+  };
+  const stateRunning = () => ["running", "stopping"].includes(ui.data?.state);
+  const isBusy = () => !!ui.data?.busy || ui.uploading > 0 || ui.fetching;
+  const orderedSelected = () => {
+    const byId = new Map((ui.data?.refs || []).map(ref => [ref.id, ref]));
+    return Array.from(ui.selectedRefs, id => byId.get(id)).filter(Boolean);
+  };
+
+  async function json(url, options = {}) {
+    const timeout = options.timeout || 60000;
+    const response = await fetch(url, {
+      cache: "no-store", ...options, signal: AbortSignal.timeout(timeout),
+    });
+    let data = {};
+    try { data = await response.json(); } catch {}
+    if (!response.ok) {
+      const detail = data && data.detail;
+      throw new Error(typeof detail === "string" ? detail : "请求失败（" + response.status + "）");
+    }
+    return data;
+  }
+
+  function uploadFile(url, file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url, true);
+      xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable && onProgress) onProgress(event.loaded, event.total);
+      };
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || "{}"); } catch {}
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new Error(typeof data.detail === "string" ? data.detail : "上传失败（" + xhr.status + "）"));
+      };
+      xhr.onerror = () => reject(new Error("上传中断，请检查网络后重试"));
+      xhr.ontimeout = () => reject(new Error("上传超时，请重试"));
+      xhr.send(file);
+    });
+  }
+
+  function renderRuntime(runtime) {
+    const chips = [];
+    const add = (label, ok, detail) => {
+      const chip = document.createElement("span");
+      chip.className = "audio-chip " + (ok ? "ok" : "missing");
+      chip.textContent = label + (ok ? " ✓" : " · 待安装");
+      chip.title = detail || "";
+      chips.push(chip);
+    };
+    add("VoxCPM2 运行环境", runtime.tts_runtime);
+    add("VoxCPM2 模型", runtime.tts_model);
+    add("RVC 运行环境", runtime.rvc_runtime);
+    add("RVC 推理资源", runtime.rvc_assets);
+    add("FFmpeg", runtime.ffmpeg);
+    el("RuntimeChips").replaceChildren(...chips);
+
+    const allReady = runtime.tts_ready && runtime.rvc_ready && runtime.tts_model;
+    const partial = runtime.tts_ready || runtime.rvc_ready;
+    const badge = el("EngineBadge");
+    badge.textContent = allReady ? "已就绪" : partial ? "部分就绪" : "未安装";
+    badge.className = "badge " + (allReady ? "ok" : partial ? "warn" : "");
+    const installing = stateRunning() && ui.data?.mode === "install";
+    const installButton = el("InstallBtn");
+    installButton.hidden = allReady && !installing;
+    installButton.disabled = isBusy() || stateRunning();
+    installButton.textContent = installing ? "正在安装语音引擎…" : "安装 / 补全语音引擎";
+    let hint;
+    if (installing) hint = "安装进行中，可在右侧查看进度与运行日志。";
+    else if (allReady) hint = "语音引擎已就绪。VoxCPM2 克隆 TTS 与 RVC 音色转换均可使用。";
+    else if (runtime.tts_runtime && runtime.rvc_runtime) hint = runtime.ffmpeg ? "运行环境已安装，仍有模型或推理资源待补全。" : "缺少 ffmpeg，请点击安装 / 补全语音引擎。";
+    else hint = "首次使用需安装独立运行环境并下载约 5 GB 模型，建议预留 20 GB 磁盘空间与 NVIDIA 显卡。";
+    el("RuntimeHint").textContent = hint;
+  }
+
+  function updateTtsHint() {
+    const refs = ui.data?.refs || [];
+    const chosen = orderedSelected();
+    let text;
+    if (!refs.length) text = "还没有参考音频，请先在上方上传。";
+    else if (!chosen.length) text = "请至少勾选一段参考音频用于克隆。";
+    else {
+      const known = chosen.every(ref => Number.isFinite(Number(ref.duration)) && ref.duration !== null);
+      const total = chosen.reduce((sum, ref) => sum + (Number(ref.duration) || 0), 0);
+      text = "已选 " + chosen.length + " 段参考音频" + (known ? " · 合计 " + fmtDuration(total) : "") +
+        " · 克隆时按顺序使用，最多取前 45 秒。";
+    }
+    el("TtsRefsHint").textContent = text;
+  }
+
+  function renderRefs(refs) {
+    const ids = new Set(refs.map(ref => ref.id));
+    for (const id of Array.from(ui.selectedRefs)) if (!ids.has(id)) ui.selectedRefs.delete(id);
+    for (const id of ids) if (!ui.knownRefs.has(id)) ui.selectedRefs.add(id);
+    ui.knownRefs = ids;
+    const signature = JSON.stringify(refs.map(ref => [ref.id, ref.name, ref.duration, ref.size]));
+    if (signature !== ui.refsSig) {
+      ui.refsSig = signature;
+      if (!refs.length) {
+        const none = document.createElement("p");
+        none.className = "audio-none";
+        none.textContent = "还没有参考音频。上传 1–8 段清晰人声即可开始克隆。";
+        el("RefList").replaceChildren(none);
+      } else {
+        el("RefList").replaceChildren(...refs.map((ref, index) => {
+          const row = document.createElement("div");
+          row.className = "audio-ref-item" + (ui.selectedRefs.has(ref.id) ? " selected" : "");
+          row.dataset.id = ref.id;
+
+          const check = document.createElement("label");
+          check.className = "audio-ref-check";
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.checked = ui.selectedRefs.has(ref.id);
+          box.setAttribute("aria-label", "使用参考音频 " + ref.name + " 进行克隆");
+          box.onchange = () => {
+            if (box.checked) ui.selectedRefs.add(ref.id); else ui.selectedRefs.delete(ref.id);
+            row.classList.toggle("selected", box.checked);
+            updateTtsHint();
+            updateButtons();
+          };
+          const number = document.createElement("span");
+          number.className = "audio-ref-index";
+          number.textContent = String(index + 1).padStart(2, "0");
+          check.append(box, number);
+
+          const info = document.createElement("div");
+          info.className = "audio-ref-info";
+          const name = document.createElement("b");
+          name.textContent = ref.name;
+          name.title = ref.name;
+          const meta = document.createElement("small");
+          meta.textContent = fmtDuration(ref.duration) + " · " + formatBytes(ref.size);
+          info.append(name, meta);
+
+          const player = document.createElement("audio");
+          player.controls = true;
+          player.preload = "none";
+          player.src = ref.url;
+
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "plain audio-ref-del";
+          remove.textContent = "移除";
+          remove.title = "移除 " + ref.name;
+          remove.onclick = () => deleteRef(ref);
+
+          row.append(check, info, player, remove);
+          return row;
+        }));
+      }
+    }
+    // Keep existing checkbox states in sync after re-renders.
+    for (const row of el("RefList").querySelectorAll(".audio-ref-item")) {
+      const on = ui.selectedRefs.has(row.dataset.id);
+      const box = row.querySelector("input[type=checkbox]");
+      if (box) box.checked = on;
+      row.classList.toggle("selected", on);
+    }
+    updateTtsHint();
+
+    const signatureSource = JSON.stringify(refs.map(ref => [ref.id, ref.name]));
+    const select = el("VcSource");
+    if (signatureSource !== ui.sourceSig) {
+      ui.sourceSig = signatureSource;
+      const previous = ui.sourceId || select.value;
+      select.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = refs.length ? "选择一段原声音频" : "先上传参考音频";
+      select.append(placeholder);
+      for (const ref of refs) {
+        const option = document.createElement("option");
+        option.value = ref.id;
+        option.textContent = ref.name + " · " + fmtDuration(ref.duration);
+        select.append(option);
+      }
+      if (ids.has(previous)) ui.sourceId = previous;
+      else ui.sourceId = refs.length ? refs[refs.length - 1].id : "";
+      select.value = ui.sourceId;
+    }
+    updateTtsHint();
+  }
+
+  function updateVoiceMeta() {
+    const voices = ui.data?.voices || [];
+    const voice = voices.find(item => item.id === ui.voiceId);
+    const rate = el("IndexRate");
+    if (!voice) {
+      el("VoiceMeta").textContent = voices.length
+        ? "请选择一个目标音色；未选音色时无法转换。"
+        : "还没有上传 RVC 音色，请在下方音色库上传自己训练好的 .pth 模型。";
+      rate.disabled = true;
+      rate.value = "0";
+      ui.lastVoiceId = "";
+      ui.lastHasIndex = null;
+      return;
+    }
+    rate.disabled = !voice.has_index;
+    if (ui.lastVoiceId !== voice.id || ui.lastHasIndex !== voice.has_index) {
+      rate.value = voice.has_index ? "0.75" : "0";
+    }
+    ui.lastVoiceId = voice.id;
+    ui.lastHasIndex = voice.has_index;
+    el("VoiceMeta").textContent = voice.name + " · " + formatBytes(voice.size) + " · " +
+      (voice.has_index ? "已配检索索引 " + voice.index_name : "未配 .index，检索融合度按 0 运行");
+  }
+
+  function renderVoices(voices) {
+    const ids = new Set(voices.map(voice => voice.id));
+    const select = el("VcVoice");
+    if (!ids.has(ui.voiceId)) ui.voiceId = voices.length ? voices[0].id : "";
+    const signature = JSON.stringify([voices.map(voice => [voice.id, voice.name, voice.has_index, voice.size, voice.index_name]), ui.voiceId]);
+    if (signature !== ui.voicesSig) {
+      ui.voicesSig = signature;
+      select.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = voices.length ? "选择目标音色" : "先上传 .pth 音色";
+      select.append(placeholder);
+      for (const voice of voices) {
+        const option = document.createElement("option");
+        option.value = voice.id;
+        option.textContent = voice.name + (voice.has_index ? " · 含索引" : " · 无索引");
+        select.append(option);
+      }
+      select.value = ui.voiceId;
+      el("VoiceCount").textContent = voices.length ? "· " + voices.length + " 个" : "";
+      if (!voices.length) {
+        const none = document.createElement("p");
+        none.className = "audio-none";
+        none.textContent = "还没有音色。上传训练好的 .pth 后即可用于转换。";
+        el("VoiceList").replaceChildren(none);
+      } else {
+        el("VoiceList").replaceChildren(...voices.map(voice => {
+          const row = document.createElement("div");
+          row.className = "audio-voice-item" + (voice.id === ui.voiceId ? " active" : "");
+          const info = document.createElement("div");
+          info.className = "audio-ref-info";
+          const name = document.createElement("b");
+          name.textContent = voice.name;
+          name.title = voice.name;
+          const meta = document.createElement("small");
+          meta.textContent = formatBytes(voice.size) + (voice.has_index ? " · 索引 " + voice.index_name : " · 无索引");
+          info.append(name, meta);
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "plain audio-ref-del";
+          remove.textContent = "移除";
+          remove.onclick = () => deleteVoice(voice);
+          row.append(info, remove);
+          return row;
+        }));
+      }
+    }
+    updateVoiceMeta();
+  }
+
+  function showOutput(item, autoplay = false) {
+    if (!item) return;
+    ui.activeOutput = item.name;
+    el("Now").hidden = false;
+    el("Empty").hidden = true;
+    el("NowTitle").textContent = item.title || item.name;
+    const kindLabel = item.kind === "vc" ? "RVC 音色转换" : "VoxCPM2 克隆语音";
+    el("NowMeta").textContent = [kindLabel, fmtDuration(item.duration), fmtTime(item.created)].filter(Boolean).join(" · ");
+    const player = el("Player");
+    const sourceUrl = item.url || (api + "outputs/" + encodeURIComponent(item.name));
+    if (player.dataset.src !== sourceUrl) {
+      player.dataset.src = sourceUrl;
+      player.src = sourceUrl;
+      player.load();
+    }
+    const download = el("Download");
+    download.href = item.download || (sourceUrl + "?download=1");
+    download.setAttribute("download", item.name);
+    download.hidden = false;
+    if (autoplay) {
+      const playing = player.play();
+      if (playing && playing.catch) playing.catch(() => {});
+    }
+  }
+
+  function clearOutput() {
+    ui.activeOutput = "";
+    const player = el("Player");
+    player.pause();
+    delete player.dataset.src;
+    player.removeAttribute("src");
+    player.load();
+    el("Now").hidden = true;
+    el("Empty").hidden = false;
+    el("Download").hidden = true;
+  }
+
+  function renderOutputs(outputs) {
+    const signature = JSON.stringify(outputs.map(item => [item.name, item.title, item.created, item.duration, item.size]));
+    if (signature !== ui.outputsSig) {
+      ui.outputsSig = signature;
+      el("OutputCount").textContent = outputs.length + " 条";
+      if (!outputs.length) {
+        const none = document.createElement("p");
+        none.className = "audio-none";
+        none.textContent = "还没有生成记录。";
+        el("History").replaceChildren(none);
+      } else {
+        el("History").replaceChildren(...outputs.map(item => {
+          const row = document.createElement("div");
+          row.className = "audio-history-item" + (item.name === ui.activeOutput ? " active" : "");
+          row.dataset.name = item.name;
+          const info = document.createElement("div");
+          info.className = "audio-history-info";
+          const title = document.createElement("b");
+          title.textContent = item.title || item.name;
+          title.title = item.title || item.name;
+          const meta = document.createElement("small");
+          const kind = item.kind === "vc" ? "RVC 音色转换" : "VoxCPM2 克隆";
+          meta.textContent = [kind, fmtDuration(item.duration), fmtTime(item.created), formatBytes(item.size)].filter(Boolean).join(" · ");
+          info.append(title, meta);
+          const actions = document.createElement("div");
+          actions.className = "audio-history-actions";
+          const play = document.createElement("button");
+          play.type = "button";
+          play.className = "btn btn-soft btn-sm";
+          play.textContent = "播放";
+          play.onclick = () => {
+            const itemNow = (ui.data?.outputs || []).find(entry => entry.name === item.name) || item;
+            showOutput(itemNow, true);
+            highlightHistory();
+          };
+          const download = document.createElement("a");
+          download.className = "btn btn-soft btn-sm";
+          download.href = item.download;
+          download.setAttribute("download", item.name);
+          download.textContent = "下载";
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "plain audio-ref-del";
+          remove.textContent = "删除";
+          remove.onclick = () => deleteOutput(item);
+          actions.append(play, download, remove);
+          row.append(info, actions);
+          return row;
+        }));
+      }
+    }
+    highlightHistory();
+  }
+
+  function highlightHistory() {
+    for (const row of el("History").querySelectorAll(".audio-history-item")) {
+      row.classList.toggle("active", row.dataset.name === ui.activeOutput);
+    }
+  }
+
+  function renderJob(data) {
+    const state = data.state || "idle";
+    const running = state === "running" || state === "stopping";
+    const label = state === "running" ? "进行中" : state === "stopping" ? "正在停止" : state === "done" ? "已完成" : state === "error" ? "失败" : state === "stopped" ? "已停止" : "空闲";
+    el("State").textContent = (data.message || "等待开始") + (running && Number.isFinite(Number(data.progress)) ? " · " + label + " " + Math.round(Number(data.progress) || 0) + "%" : "");
+    el("State").dataset.state = state;
+    el("Stop").hidden = state !== "running";
+    el("Progress").hidden = !running;
+    if (running) el("Progress").value = Number(data.progress) || 0;
+    updateLogBox("audioLogs", data.logs || []);
+    const logBox = el("LogBox");
+    logBox.hidden = !(data.logs && data.logs.length);
+    if (state === "error") logBox.open = true;
+  }
+
+  function updateButtons() {
+    const runtime = ui.data?.runtime || {};
+    const blocked = isBusy() || stateRunning();
+    el("TtsStart").disabled = blocked || !runtime.tts_ready || orderedSelected().length === 0 || !el("Text").value.trim();
+    el("VcStart").disabled = blocked || !runtime.rvc_ready || !ui.sourceId || !ui.voiceId;
+    el("InstallBtn").disabled = blocked || stateRunning();
+  }
+
+  async function refresh(force = false) {
+    if (ui.fetching) return;
+    if (!force && document.hidden) return;
+    if (!force && byId("paneAudio").hidden && !stateRunning()) return;
+    ui.fetching = true;
+    try {
+      const data = await json(api + "status", { timeout: 30000 });
+      ui.data = data;
+      renderRuntime(data.runtime || {});
+      renderRefs(data.refs || []);
+      renderVoices(data.voices || []);
+      renderOutputs(data.outputs || []);
+      renderJob(data);
+      if (ui.activeOutput && !data.outputs.some(item => item.name === ui.activeOutput)) clearOutput();
+      if (data.state === "done" && data.output && data.output.name !== ui.outputShown &&
+          data.outputs.some(item => item.name === data.output.name)) {
+        ui.outputShown = data.output.name;
+        showOutput(data.output, !ui.firstStatus && !byId("paneAudio").hidden && !document.hidden);
+      }
+      if (!ui.activeOutput && (data.outputs || []).length) {
+        showOutput(data.outputs[0], false);
+        highlightHistory();
+      }
+      ui.firstStatus = false;
+    } catch (error) {
+      if (force) showToast("读取语音状态失败：" + error.message);
+      el("State").textContent = "读取语音状态失败：" + (error && error.message ? error.message : error) + "，正在重试…";
+    } finally {
+      ui.fetching = false;
+      updateButtons();
+    }
+  }
+
+  async function deleteRef(ref) {
+    if (isBusy()) return showToast("请等待当前任务结束");
+    if (!confirm("移除参考音频「" + ref.name + "」？")) return;
+    try {
+      await json(api + "refs/" + encodeURIComponent(ref.id), { method: "DELETE" });
+      ui.selectedRefs.delete(ref.id);
+      ui.knownRefs.delete(ref.id);
+      showToast("已移除参考音频");
+    } catch (error) { showToast(error.message); }
+    await refresh(true);
+  }
+
+  async function deleteVoice(voice) {
+    if (isBusy()) return showToast("请等待当前任务结束");
+    if (!confirm("移除音色「" + voice.name + "」？模型与索引文件都会被删除。")) return;
+    try {
+      await json(api + "voices/" + encodeURIComponent(voice.id), { method: "DELETE" });
+      if (ui.voiceId === voice.id) ui.voiceId = "";
+      showToast("已移除音色");
+    } catch (error) { showToast(error.message); }
+    await refresh(true);
+  }
+
+  async function deleteOutput(item) {
+    if (isBusy()) return showToast("请等待当前任务结束");
+    if (!confirm("删除成品「" + (item.title || item.name) + "」？")) return;
+    try {
+      await json(api + "outputs/" + encodeURIComponent(item.name), { method: "DELETE" });
+      if (ui.activeOutput === item.name) {
+        ui.activeOutput = "";
+        ui.outputShown = "";
+        clearOutput();
+      }
+      showToast("已删除成品");
+    } catch (error) { showToast(error.message); }
+    await refresh(true);
+    if (!ui.activeOutput && (ui.data?.outputs || []).length) {
+      showOutput(ui.data.outputs[0], false);
+      highlightHistory();
+    }
+  }
+
+  async function uploadRefs(files) {
+    if (!files.length) return;
+    const maxRefs = ui.data?.limits?.max_refs || 8;
+    const current = (ui.data?.refs || []).length;
+    let remaining = Math.max(0, maxRefs - current);
+    if (!remaining) {
+      el("RefInput").value = "";
+      if (el("RefInput")._refreshDrop) el("RefInput")._refreshDrop();
+      return showToast("参考音频最多保留 " + maxRefs + " 段，请先移除不用的片段");
+    }
+    const queue = Array.from(files).slice(0, remaining);
+    if (files.length > remaining) showToast("最多保留 " + maxRefs + " 段参考音频，已跳过多余文件");
+    const limit = ui.data?.limits?.ref_limit || 100 * 1024**2;
+    ui.uploading += queue.length;
+    updateButtons();
+    let index = 0;
+    for (const file of queue) {
+      index++;
+      if (file.size > limit) {
+        showToast("「" + file.name + "」超过 100 MB，已跳过");
+        ui.uploading--;
+        continue;
+      }
+      const msg = el("RefMsg");
+      try {
+        msg.textContent = "正在上传 " + index + " / " + queue.length + "：" + file.name + " · 0%";
+        const data = await uploadFile(api + "refs?filename=" + encodeURIComponent(file.name), file, (loaded, total) => {
+          msg.textContent = "正在上传 " + index + " / " + queue.length + "：" + file.name + " · " + Math.round(loaded * 100 / total) + "%";
+        });
+        ui.selectedRefs.add(data.ref.id);
+        ui.knownRefs.add(data.ref.id);
+        msg.textContent = "已上传：" + data.ref.name;
+        showToast("已上传参考音频：" + data.ref.name);
+      } catch (error) {
+        msg.textContent = "「" + file.name + "」上传失败：" + error.message;
+        showToast("「" + file.name + "」上传失败：" + error.message);
+      } finally {
+        ui.uploading--;
+        updateButtons();
+      }
+    }
+    el("RefInput").value = "";
+    if (el("RefInput")._refreshDrop) el("RefInput")._refreshDrop();
+    await refresh(true);
+  }
+
+  async function uploadVoice(file) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".pth")) return showToast("请选择 RVC 的 .pth 音色模型");
+    if (file.size > (ui.data?.limits?.voice_model_limit || 600 * 1024**2)) return showToast("音色模型不能超过 600 MB");
+    const msg = el("VoiceMsg");
+    ui.uploading++;
+    updateButtons();
+    try {
+      msg.textContent = "正在上传音色模型：" + file.name + " · 0%";
+      const data = await uploadFile(api + "voices?filename=" + encodeURIComponent(file.name), file, (loaded, total) => {
+        msg.textContent = "正在上传音色模型：" + file.name + " · " + Math.round(loaded * 100 / total) + "%";
+      });
+      ui.voiceId = data.voice.id;
+      msg.textContent = "已上传音色：" + data.voice.name + (data.voice.has_index ? "（含索引）" : "（未配索引）");
+      showToast("已上传 RVC 音色：" + data.voice.name);
+    } catch (error) {
+      msg.textContent = "音色上传失败：" + error.message;
+      showToast("音色上传失败：" + error.message);
+    } finally {
+      ui.uploading--;
+      el("VoiceInput").value = "";
+      if (el("VoiceInput")._refreshDrop) el("VoiceInput")._refreshDrop();
+      await refresh(true);
+    }
+  }
+
+  async function uploadIndex(file) {
+    if (!file) return;
+    if (!ui.voiceId) return showToast("请先选择或上传一个目标音色，再上传它的 .index");
+    if (!file.name.toLowerCase().endsWith(".index")) return showToast("请选择 RVC 的 .index 检索索引文件");
+    if (file.size > (ui.data?.limits?.voice_index_limit || 600 * 1024**2)) return showToast("索引文件不能超过 600 MB");
+    const msg = el("VoiceMsg");
+    ui.uploading++;
+    updateButtons();
+    try {
+      msg.textContent = "正在上传索引：" + file.name + " · 0%";
+      const data = await uploadFile(api + "voices/" + encodeURIComponent(ui.voiceId) + "/index?filename=" + encodeURIComponent(file.name), file, (loaded, total) => {
+        msg.textContent = "正在上传索引：" + file.name + " · " + Math.round(loaded * 100 / total) + "%";
+      });
+      msg.textContent = "已为「" + data.voice.name + "」上传索引：" + file.name;
+      showToast("已上传检索索引");
+    } catch (error) {
+      msg.textContent = "索引上传失败：" + error.message;
+      showToast("索引上传失败：" + error.message);
+    } finally {
+      ui.uploading--;
+      el("IndexInput").value = "";
+      if (el("IndexInput")._refreshDrop) el("IndexInput")._refreshDrop();
+      await refresh(true);
+    }
+  }
+
+  el("RefInput").onchange = event => {
+    const files = Array.from(event.target.files || []);
+    if (files.length) uploadRefs(files);
+  };
+  el("VoiceInput").onchange = event => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (event.target._refreshDrop) event.target._refreshDrop();
+    uploadVoice(file);
+  };
+  el("IndexInput").onchange = event => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (event.target._refreshDrop) event.target._refreshDrop();
+    uploadIndex(file);
+  };
+  el("Text").addEventListener("input", updateButtons);
+  el("VcSource").onchange = event => { ui.sourceId = event.target.value; updateButtons(); };
+  el("VcVoice").onchange = event => {
+    ui.voiceId = event.target.value;
+    ui.voicesSig = "";
+    renderVoices(ui.data?.voices || []);
+    updateButtons();
+  };
+  el("InstallBtn").onclick = async () => {
+    if (isBusy() || stateRunning()) return;
+    try {
+      await json(api + "install", { method: "POST", timeout: 30000 });
+      showToast("已开始安装语音引擎");
+      await refresh(true);
+    } catch (error) { showToast(error.message); }
+  };
+  el("Stop").onclick = async () => {
+    try {
+      await json(api + "stop", { method: "POST" });
+      showToast("已发送停止信号");
+      await refresh(true);
+    } catch (error) { showToast(error.message); }
+  };
+  el("TtsForm").onsubmit = async event => {
+    event.preventDefault();
+    if (isBusy() || stateRunning()) return showToast("请等待当前任务结束");
+    const refs = orderedSelected().map(ref => ref.id);
+    if (!refs.length) return showToast("请至少勾选一段参考音频");
+    const text = el("Text").value.trim();
+    if (!text) return showToast("请输入要生成的文字");
+    const payload = {
+      text, refs,
+      steps: Number(el("Steps").value),
+      cfg: Number(el("Cfg").value),
+    };
+    el("TtsStart").disabled = true;
+    try {
+      await json(api + "tts", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      showToast("已提交克隆语音任务");
+      await refresh(true);
+    } catch (error) {
+      showToast(error.message);
+      updateButtons();
+    }
+  };
+  el("VcForm").onsubmit = async event => {
+    event.preventDefault();
+    if (isBusy() || stateRunning()) return showToast("请等待当前任务结束");
+    if (!ui.sourceId) return showToast("请选择一段原声音频");
+    if (!ui.voiceId) return showToast("请选择目标 RVC 音色");
+    const speakerRaw = el("Speaker").value.trim();
+    const payload = {
+      input: ui.sourceId, voice: ui.voiceId,
+      pitch: Number(el("Pitch").value), f0_method: el("F0").value,
+      index_rate: Number(el("IndexRate").value), rms_mix_rate: Number(el("Rms").value),
+      protect: Number(el("Protect").value), resample_sr: Number(el("Resample").value),
+      speaker_id: speakerRaw === "" ? null : Number(speakerRaw),
+    };
+    el("VcStart").disabled = true;
+    try {
+      await json(api + "vc", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      showToast("已提交音色转换任务");
+      await refresh(true);
+    } catch (error) {
+      showToast(error.message);
+      updateButtons();
+    }
+  };
+
+  window.refreshAudio = refresh;
+  refresh(true);
+  setInterval(() => {
+    const active = !byId("paneAudio").hidden;
+    if (!document.hidden && (active || stateRunning())) refresh();
+  }, 1500);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && (!byId("paneAudio").hidden || stateRunning())) refresh();
+  });
+})();

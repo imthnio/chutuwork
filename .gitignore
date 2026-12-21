@@ -47,6 +47,10 @@ config/autosave/
 output_anima_loras/
 output_h3/
 output_h3_loras/
+output_audio/
+audio_voices/
 config/h3.enabled
 config/h3-refs/
+config/audio-refs/
+config/audio-tmp/
 extensions/

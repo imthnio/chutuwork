@@ -25,6 +25,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></symbol>
     <symbol id="tune" viewBox="0 0 24 24"><path d="M3 6h3m5 0h10M3 18h10m5 0h3"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 5q0-2 2-1l12 7q1.5 1 0 2L8 20q-2 1-2-1z"/></symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></symbol>
     <symbol id="up" viewBox="0 0 24 24"><path d="M12 16V3m-6 6 6-6 6 6M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
     <symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
     <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
@@ -82,9 +83,10 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   </div>
   <nav role="tablist" class="studio-nav mode-switch" id="studioNav" aria-label="工作区">
       <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true" title="Krea 2（Alt+1）"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg><span>Krea 2</span></button>
-      <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false" title="Anima-Gem（Alt+2）"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg><span>Anima-Gem</span></button>
-      <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false" title="MINIMAX-H3（Alt+3）"><svg class="ico" aria-hidden="true"><use href="#play"/></svg><span>MINIMAX-H3</span></button>
-      <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false" title="文件管理（Alt+4）"><svg class="ico" aria-hidden="true"><use href="#folder"/></svg><span>文件管理</span><small class="nav-count" id="filesCountBadge">0</small></button>
+      <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false" aria-label="Anima-Gem" title="Anima-Gem（Alt+2）"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg><span>Anima<span class="nav-long">-Gem</span></span></button>
+      <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false" aria-label="MINIMAX-H3" title="MINIMAX-H3（Alt+3）"><svg class="ico" aria-hidden="true"><use href="#play"/></svg><span><span class="nav-long">MINIMAX-</span>H3</span></button>
+      <button role="tab" id="tabBtnAudio" aria-controls="paneAudio" aria-selected="false" title="语音工坊（Alt+4）"><svg class="ico" aria-hidden="true"><use href="#mic"/></svg><span>语音工坊</span></button>
+      <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false" title="文件管理（Alt+5）"><svg class="ico" aria-hidden="true"><use href="#folder"/></svg><span>文件管理</span><small class="nav-count" id="filesCountBadge">0</small></button>
     </nav>
 
   <div class="workbench">
@@ -1032,6 +1034,109 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     </section>
   </div>
 </div>
+<div id="paneAudio" role="tabpanel" aria-labelledby="tabBtnAudio" hidden>
+  <div class="desk-grid">
+    <div class="stack">
+      <section class="sheet" id="audioEngineCard">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg>语音引擎</h2><span class="badge" id="audioEngineBadge">检查中</span></div>
+        <p>文字克隆使用 <b>VoxCPM2</b>（30 种语言、短参考音频零样本克隆）；音色转换使用 <b>RVC</b>（加载你自己训练的 .pth 音色）。两套环境独立安装，不影响出图与视频。</p>
+        <div id="audioRuntimeChips" class="audio-chips" aria-live="polite"></div>
+        <p class="optimize-hint" id="audioRuntimeHint">首次使用需安装独立运行环境并下载约 5 GB 模型，建议预留 20 GB 磁盘空间与 NVIDIA 显卡。</p>
+        <button class="btn btn-soft" id="audioInstallBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>安装 / 补全语音引擎</button>
+      </section>
+      <section class="sheet" id="audioRefsCard">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#mic"/></svg>参考音频</h2><span class="badge">可多段 · 最多 8 段</span></div>
+        <p>上传你想克隆的音色片段，可一次选择多段。文字转语音会按勾选顺序拼接参考（只取前 45 秒）；音色转换时选择其中一段作为原声。建议每段 3–10 秒清晰人声。</p>
+        <label class="file-drop file-drop-sm" for="audioRefInput">
+          <input class="file-drop-input" id="audioRefInput" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg,.opus,.webm,.aac,.mp4" multiple aria-label="上传参考音频">
+          <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#up"/></svg></span>
+          <span class="file-drop-text"><strong>点击选择或拖入音频</strong><small data-file-name>WAV / MP3 / FLAC / M4A / OGG / OPUS / WebM / AAC · 单段 ≤ 100 MB</small></span>
+        </label>
+        <p class="upload-hint" id="audioRefMsg" role="status"></p>
+        <div id="audioRefList" class="audio-ref-list"></div>
+      </section>
+      <section class="sheet" id="audioTtsCard">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>文字生成语音</h2><span class="badge">VoxCPM2 · 零样本克隆</span></div>
+        <p>勾选参考音频并输入台词，模型会按参考音色生成新的中文、英文或其他语言语音。多段参考会合并为同一音色的提示。</p>
+        <form id="audioTtsForm">
+          <label for="audioText">要说的文字</label>
+          <textarea id="audioText" required maxlength="3000" rows="5" placeholder="例如：欢迎来到语音工坊，这是一段用参考音色生成的旁白。"></textarea>
+          <p class="optimize-hint" id="audioTtsRefsHint">还没有参考音频，请先在上方上传。</p>
+          <details>
+            <summary>高级设置</summary>
+            <div class="field-grid">
+              <label>采样步数<input id="audioSteps" type="number" min="4" max="30" step="1" value="10" required></label>
+              <label>引导强度 CFG<input id="audioCfg" type="number" min="1" max="3" step="0.1" value="2" required></label>
+            </div>
+            <p>10 步适合快速试听；提高步数或 CFG 可增强细节，也会增加耗时。</p>
+          </details>
+          <button class="btn btn-primary btn-lg" id="audioTtsStart" type="submit" disabled><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>生成克隆语音</button>
+        </form>
+      </section>
+      <section class="sheet" id="audioVcCard">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#pulse"/></svg>音色转换</h2><span class="badge">RVC · 自训练音色</span></div>
+        <p>上传自己训练好的 RVC 音色（.pth，可附 .index），选择一段原声，把说话内容和语气转换成目标音色的声线。</p>
+        <form id="audioVcForm">
+          <div class="field-grid">
+            <label>原声音频<select id="audioVcSource" required><option value="">先上传参考音频</option></select></label>
+            <label>目标音色<select id="audioVcVoice" required><option value="">先上传 .pth 音色</option></select></label>
+          </div>
+          <p class="optimize-hint" id="audioVoiceMeta"></p>
+          <div class="field-grid audio-main-grid">
+            <label>变调（半音）<input id="audioPitch" type="number" min="-24" max="24" step="1" value="0" required></label>
+          </div>
+          <p class="optimize-hint">同性别音色通常用 0；男声转女声可试 +12，女声转男声可试 -12，再按试听效果微调。</p>
+          <details>
+            <summary>高级音质设置</summary>
+            <div class="field-grid">
+              <label>检索融合度（index_rate）<input id="audioIndexRate" type="number" min="0" max="1" step="0.05" value="0.75"></label>
+              <label>音高提取<select id="audioF0"><option value="rmvpe" selected>RMVPE（推荐）</option><option value="pm">PM（更快）</option></select></label>
+              <label>保护清辅音（protect）<input id="audioProtect" type="number" min="0" max="0.5" step="0.01" value="0.33"></label>
+              <label>响度包络（rms_mix_rate）<input id="audioRms" type="number" min="0" max="1" step="0.05" value="1"></label>
+              <label>输出采样率<select id="audioResample"><option value="0" selected>跟随音色模型</option><option value="32000">32000 Hz</option><option value="44100">44100 Hz</option><option value="48000">48000 Hz</option></select></label>
+              <label>说话人 ID（多说话人模型）<input id="audioSpeaker" type="number" min="0" max="1024" step="1" placeholder="自动"></label>
+            </div>
+            <p>未提供 .index 时检索融合度按 0 运行。短音频或清辅音被吞时可把 protect 调到 0.33–0.5。</p>
+          </details>
+          <details class="audio-voice-lib" open>
+            <summary>我的 RVC 音色库 <span id="audioVoiceCount"></span></summary>
+            <p>仅上传自己训练或确认来源可信的模型和索引。文件扩展名不能证明内容安全。</p>
+            <div id="audioVoiceList" class="audio-voice-list"></div>
+            <p class="upload-hint" id="audioVoiceMsg" role="status"></p>
+            <label class="file-drop file-drop-sm" for="audioVoiceInput">
+              <input class="file-drop-input" id="audioVoiceInput" type="file" accept=".pth" aria-label="上传 RVC 音色模型">
+              <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#up"/></svg></span>
+              <span class="file-drop-text"><strong>上传 RVC 音色模型 .pth</strong><small data-file-name>自训练 RVC v1 / v2 模型 · ≤ 600 MB</small></span>
+            </label>
+            <label class="file-drop file-drop-sm" for="audioIndexInput">
+              <input class="file-drop-input" id="audioIndexInput" type="file" accept=".index" aria-label="上传 RVC 检索索引">
+              <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#up"/></svg></span>
+              <span class="file-drop-text"><strong>为选中的音色上传 .index（可选）</strong><small data-file-name>检索索引可提升音色相似度 · ≤ 600 MB</small></span>
+            </label>
+          </details>
+          <button class="btn btn-primary btn-lg" id="audioVcStart" type="submit" disabled><svg class="ico" aria-hidden="true"><use href="#pulse"/></svg>转换为目标音色</button>
+        </form>
+      </section>
+    </div>
+    <section class="sheet audio-monitor" id="audioMonitor">
+      <div class="audio-monitor-head">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#play"/></svg>试听与成品</h2></div>
+        <a class="btn btn-soft btn-sm" id="audioDownload" download hidden>下载 WAV</a>
+      </div>
+      <div id="audioNow" hidden>
+        <div class="audio-now-head"><b id="audioNowTitle"></b><small id="audioNowMeta"></small></div>
+        <audio id="audioPlayer" controls preload="metadata"></audio>
+      </div>
+      <div id="audioEmpty" class="empty">生成后在这里试听，成品会保存为 WAV。</div>
+      <div class="line audio-status-line"><p id="audioState" role="status">正在检查语音引擎…</p><button id="audioStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button></div>
+      <progress id="audioProgress" max="100" value="0" hidden aria-label="语音任务进度"></progress>
+      <details id="audioLogBox" class="audio-log-box" hidden><summary>运行日志</summary><pre id="audioLogs" class="log-box"></pre></details>
+      <div class="block-head audio-history-head"><h2>历史成品</h2><small id="audioOutputCount">0 条</small></div>
+      <div id="audioHistory" class="audio-history"><p class="audio-none">还没有生成记录。</p></div>
+      <p class="audio-tech">参考音频克隆：<a href="https://github.com/OpenBMB/VoxCPM" target="_blank" rel="noopener">VoxCPM2</a>（Apache-2.0） · 音色转换：<a href="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI" target="_blank" rel="noopener">RVC</a>（MIT）</p>
+    </section>
+  </div>
+</div>
 <div id="paneFiles" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
   <input type="file" id="filesLoraInput" accept=".safetensors" multiple hidden>
   <p class="upload-hint files-upload-hint" id="filesUploadMsg" role="status"></p>
@@ -1081,7 +1186,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     </section>
     <section class="sheet">
       <div class="block-head"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
-      <p>先核对 Krea 2 的项目数据，其他模型的个人文件可在卸载时勾选清理，再确认永久删除。保留底模、分词器和运行环境。</p>
+      <p>此处只清理 Krea 2 项目数据。Anima-Gem 和 H3 的个人文件可在卸载时勾选清理。参考音频、音色和语音成品请到语音工坊分别删除。</p>
     </section>
   </div>
 </div>
@@ -1148,7 +1253,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 </dialog>
 <dialog id="privacyDialog" aria-labelledby="privacyTitle">
   <h2 id="privacyTitle">清除训练机隐私数据</h2>
-  <p>以下内容来自 Krea 2 的全部项目，包括共用 output 目录下的模型和图片。Anima-Gem 和 H3 文件请在卸载时另行清理。删除后无法恢复，请先下载需要保留的文件。</p>
+  <p>以下内容来自 Krea 2 的全部项目，包括共用 output 目录下的模型和图片。Anima-Gem 和 H3 文件请在卸载时另行清理。语音工坊中的音频、台词及音色不会被清理。删除后无法恢复，请先下载需要保留的文件。</p>
   <div id="privacyInfo"></div>
   <p>保留运行环境、底模和硬件配置。不涉及其他应用、云平台快照或你的本机文件。普通删除不保证磁盘无法恢复。</p>
   <label for="privacyAnswer">输入「清除隐私」确认</label><input id="privacyAnswer" autocomplete="off">
@@ -2310,7 +2415,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   }
 
   const tabs = Array.from(document.querySelectorAll("nav button"));
-  const names = ["krea","gem","h3","files"];
+  const names = ["krea","gem","h3","audio","files"];
   let kreaMode = "train";
   const fileTabs=Array.from(byId("fileModes").querySelectorAll("[data-category]"));
   let currentArea="krea", currentModel=null;
@@ -2326,7 +2431,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     if (!raw) return null;
     const parts=raw.split("/");
     if (parts[0]==="krea") return {tab:parts[1]==="gen"?"gen":parts[1]==="train"?"train":"krea"};
-    if (parts[0]==="gem" || parts[0]==="h3") return {tab:parts[0]};
+    if (parts[0]==="gem" || parts[0]==="h3" || parts[0]==="audio") return {tab:parts[0]};
     if (parts[0]==="files") return {tab:"files", area:["krea","gem","h3","manage"].includes(parts[1])?parts[1]:null};
     return null;
   }
@@ -2389,10 +2494,12 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     }
     if(tab==="h3") window.refreshH3?.();
     else byId("h3Video").pause();
+    if(tab==="audio") window.refreshAudio?.(true);
+    else byId("paneAudio").querySelectorAll("audio").forEach(player=>player.pause());
     byId("envBtn").hidden = tab === "train" || (tab === "gem" && !!window.gemTrainingMode);
-    setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",h3:"MINIMAX-H3",files:"文件管理"}[tab]);
-    document.title = {train:"Krea 2 · LoRA 训练",gen:"Krea 2 · 图像生成",gem:"Anima-Gem",h3:"MINIMAX-H3",files:"文件管理"}[tab] + " · 出图工作台";
-    setText("pageSub", {train:"日系插画 LoRA 训练与图像生成",gen:"日系插画图像生成与参考图重绘",gem:"Anima-Gem 2.9B · 二次元出图与角色训练",h3:"MINIMAX-H3 · 视频生成与角色 LoRA 训练",files:"统一管理模型、生成图片与视频成品"}[tab]);
+    setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",h3:"MINIMAX-H3",audio:"语音工坊",files:"文件管理"}[tab]);
+    document.title = {train:"Krea 2 · LoRA 训练",gen:"Krea 2 · 图像生成",gem:"Anima-Gem",h3:"MINIMAX-H3",audio:"语音工坊",files:"文件管理"}[tab] + " · 出图工作台";
+    setText("pageSub", {train:"日系插画 LoRA 训练与图像生成",gen:"日系插画图像生成与参考图重绘",gem:"Anima-Gem 2.9B · 二次元出图与角色训练",h3:"MINIMAX-H3 · 视频生成与角色 LoRA 训练",audio:"VoxCPM2 参考音频克隆 · RVC 自训练音色转换",files:"统一管理模型、生成图片与视频成品"}[tab]);
     try { sessionStorage.setItem("krea2_tab", tab); } catch {}
     if(!opts.fromHistory) writeRoute(tab, true);
     routeStarted=true;
@@ -2438,7 +2545,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     initialArea = initialRoute.area || null;
   } else try {
     const t = sessionStorage.getItem("krea2_tab");
-    if (["train", "gen", "gem", "h3", "files"].includes(t)) initialTab = t;
+    if (["train", "gen", "gem", "h3", "audio", "files"].includes(t)) initialTab = t;
   } catch {}
   switchTab(initialTab, {area:initialArea});
   function syncRouteFromLocation() {
@@ -3023,6 +3130,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 <script src="/prompt-optimizer.js"></script>
 <script src="/gem.js"></script>
 <script src="/h3.js"></script>
+<script src="/audio.js"></script>
 <script src="/ui.js"></script>
 </body>
 </html>

@@ -87,10 +87,10 @@
   var onpageInk = null;
   var pinnedSheet = '';
   var pinnedTimer = 0;
-  var workspaceIds = ['tabBtnKrea', 'tabBtnGem', 'tabBtnH3', 'tabBtnFiles'];
+  var workspaceIds = ['tabBtnKrea', 'tabBtnGem', 'tabBtnH3', 'tabBtnAudio', 'tabBtnFiles'];
 
   function activePanel() {
-    var panels = ['paneKrea', 'paneGem', 'paneH3', 'paneFiles'];
+    var panels = ['paneKrea', 'paneGem', 'paneH3', 'paneAudio', 'paneFiles'];
     for (var i = 0; i < panels.length; i++) {
       var panel = doc.getElementById(panels[i]);
       if (panel && !panel.hidden) return panel;
@@ -285,7 +285,7 @@
     var min = parseFloat(getComputedStyle(area).minHeight) || 150;
     area.style.height = Math.min(Math.max(min, area.scrollHeight + 2), 560) + 'px';
   }
-  var growAreas = $$('#genPrompt, #h3Prompt, #gemPrompt').filter(function (element) { return element && element.tagName === 'TEXTAREA'; });
+  var growAreas = $$('#genPrompt, #h3Prompt, #gemPrompt, #audioText').filter(function (element) { return element && element.tagName === 'TEXTAREA'; });
   growAreas.forEach(function (area) {
     area.classList.add('auto-grow');
     area.addEventListener('input', function () { autoGrow(area); });
@@ -424,7 +424,7 @@
   doc.addEventListener('keydown', function (event) {
     if (event.defaultPrevented) return;
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      if (event.key === '1' || event.key === '2' || event.key === '3' || event.key === '4') {
+      if (/^[1-9]$/.test(event.key) && Number(event.key) <= workspaceIds.length) {
         var target = doc.getElementById(workspaceIds[Number(event.key) - 1]);
         if (target) { event.preventDefault(); target.click(); target.focus({ preventScroll: true }); }
       }

@@ -65,6 +65,24 @@ class TransferTests(unittest.TestCase):
         job.feed(self.start)
         self.assertEqual(job.snapshot()["later_bytes"], 0)
 
+    def test_variant_and_pending_sizes(self):
+        job = ModelTransfer(self.models, both=False, turbo=True, fp8_only=True)
+        self.assertEqual(job.pending["krea2_turbo_fp8_scaled.safetensors"], 13141730784)
+        self.assertNotIn("krea2_raw_bf16.safetensors", job.pending)
+        self.assertNotIn("krea2_turbo_bf16.safetensors", job.pending)
+        script = self.root / "krea2_easy_scripts/download_models.sh"
+        script.parent.mkdir(exist_ok=True)
+        script.write_text('echo "$1 $2" > args')
+        with closing(TestClient(create_app(self.root))) as client, patch("webui.app.subprocess.Popen") as popen:
+            response = client.post("/api/download_models", json={"variant": "bad"})
+            self.assertEqual(response.status_code, 422)
+            popen.assert_not_called()
+            with patch.object(AppState, "run_worker", lambda self, kind, worker: worker()):
+                popen.return_value.wait.return_value = 0
+                response = client.post("/api/download_models", json={"variant": "fp8", "include_turbo": True})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(popen.call_args.args[0][-2:], ["fp8", "1"])
+
     def test_download_worker_reports_while_running_then_clears(self):
         script = self.root / "krea2_easy_scripts/download_models.sh"
         script.parent.mkdir(exist_ok=True)

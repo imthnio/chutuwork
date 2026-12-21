@@ -72,7 +72,7 @@ _detect_github() {
 detect_best_network() {
   local tmp i pid pids=() cu="${CUDA_EXTRA:-cu128}"
   local pip_sources=(https://pypi.org/simple https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple https://mirrors.aliyun.com/pypi/simple https://pypi.mirrors.ustc.edu.cn/simple)
-  local torch_sources=("https://download.pytorch.org/whl/$cu" "https://mirrors.tuna.tsinghua.edu.cn/pytorch-wheels/$cu" "https://mirrors.aliyun.com/pytorch-wheels/$cu" "https://mirror.nju.edu.cn/pytorch-wheels/$cu")
+  local torch_sources=("https://download.pytorch.org/whl/$cu" "https://mirrors.nju.edu.cn/pytorch/whl/$cu")
   local hubs=(huggingface hf-mirror modelscope)
   local hosts=(https://huggingface.co https://hf-mirror.com https://modelscope.cn)
   local paths=(Comfy-Org/Krea-2/resolve/main/README.md Comfy-Org/Krea-2/resolve/main/README.md models/Comfy-Org/Krea-2/resolve/master/README.md)

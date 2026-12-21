@@ -67,9 +67,10 @@ def memory_usage(root: Path = CGROUP) -> dict | None:
 
 def cpu_capacity(root: Path = CGROUP) -> float | None:
     cores = os.cpu_count()
-    if hasattr(os, "sched_getaffinity"):
+    affinity = getattr(os, "sched_getaffinity", None)
+    if affinity is not None:
         with suppress(OSError):
-            cores = len(os.sched_getaffinity(0))
+            cores = len(affinity(0))
     with suppress(OSError, ValueError):
         if (root / "cpu.max").is_file():
             quota, period = map(int, (root / "cpu.max").read_text().split())

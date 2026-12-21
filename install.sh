@@ -11,6 +11,7 @@
 # 可选参数:
 #   --start            部署/更新完成后立即启动（或重启）服务
 #   --with-models      同时检查并补齐缺失的 Krea 2 模型
+#   --with-audio       同时安装「语音工坊」独立环境（VoxCPM2 克隆 TTS + RVC 音色转换）
 #   --force-reinstall  强制完整重装 Python 环境与依赖
 #   --update-upstream  在更新模式下同步拉取上游 lora-scripts-next 最新代码
 #   --no-self-update   跳过从 GitHub 自动拉取 krea2xunlian 最新代码（离线/本地调试用）
@@ -128,6 +129,7 @@ _bootstrap_fetch_repo() {
 
 # 解析命令行参数
 WITH_MODELS=0
+WITH_AUDIO=0
 AUTO_START=0
 FORCE_REINSTALL=0
 UPDATE_UPSTREAM=0
@@ -135,6 +137,7 @@ NO_SELF_UPDATE=0
 for arg in "$@"; do
   case "$arg" in
     --with-models) WITH_MODELS=1 ;;
+    --with-audio) WITH_AUDIO=1 ;;
     --start) AUTO_START=1 ;;
     --force-reinstall) FORCE_REINSTALL=1 ;;
     --update-upstream) UPDATE_UPSTREAM=1 ;;
@@ -534,6 +537,11 @@ EOF
   # 同步最新小白 WebUI、脚本与启动器
   _sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
 
+  if [[ "$WITH_AUDIO" == "1" ]]; then
+    echo "[更新] 正在检查 / 安装语音工坊独立运行环境（VoxCPM2 + RVC）..."
+    python "$REPO_ROOT/krea2_easy_ui/audio_setup.py" "$REPO_ROOT" || echo "[警告] 语音引擎安装未完成，可在网页「语音工坊」重试"
+  fi
+
   if [[ "$WITH_MODELS" == "1" ]]; then
     export KREA2_MODELS_DIR="$REPO_ROOT/sd-models/krea2"
     bash "$REPO_ROOT/krea2_easy_scripts/download_models.sh" auto 0
@@ -598,7 +606,7 @@ fi
 echo "[2/6] 正在检查基础工具与网络测速..."
 if command -v apt-get >/dev/null 2>&1; then
   NEED_APT=()
-  for pkg in git curl aria2 wget unzip; do
+  for pkg in git curl aria2 wget unzip ffmpeg; do
     tool="$pkg"
     [[ "$pkg" != aria2 ]] || tool=aria2c
     command -v "$tool" >/dev/null 2>&1 || NEED_APT+=("$pkg")
@@ -742,6 +750,12 @@ python -c "import fastapi, uvicorn, PIL, psutil, torch, torchaudio, torchvision"
 _setup_phase "正在同步工作台文件"
 echo "[6/6] 正在安装小白训练 WebUI 与启动脚本..."
 _sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
+
+if [[ "$WITH_AUDIO" == "1" ]]; then
+  _setup_phase "正在安装语音工坊运行环境"
+  echo "[语音工坊] 正在安装独立环境（VoxCPM2 + RVC）..."
+  python "$REPO_ROOT/krea2_easy_ui/audio_setup.py" "$REPO_ROOT" || echo "[警告] 语音引擎安装未完成，可在网页「语音工坊」重试"
+fi
 
 _setup_phase "正在核对模型与工作台文件"
 if [[ "$WITH_MODELS" == "1" ]]; then

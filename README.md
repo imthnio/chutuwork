@@ -1,6 +1,6 @@
 # 出图工作台
 
-在 Linux GPU 实例上安装 Next Trainer、Musubi 和中文训练台。上传图片，选「二次元人物单人」「二次元人物双人」「二次元人物3人-10人」或「笔触光影画风」预设，即可训练 LoRA、预览进度、下载成品和出图。图像与视频模型都支持中英文一键优化提示词。
+在 Linux GPU 实例上安装 Next Trainer、Musubi 和中文训练台。上传图片，选「二次元人物单人」「二次元人物双人」「二次元人物3人-10人」或「笔触光影画风」预设，即可训练 LoRA、预览进度、下载成品和出图。图像与视频模型都支持中英文一键优化提示词；「语音工坊」还支持参考音频克隆配音与 RVC 自训练音色转换。
 
 **首次运行一键命令会安装工作台，同一实例再次运行同一条命令就会更新。** 日常开机只需启动工作台。更新前请等训练、生成和文件传输结束。
 
@@ -73,6 +73,58 @@ vae/minimax_h3_audio_vae_fp32.safetensors
 
 首次训练按需获取独立版本的 Musubi 脚本，共用 Krea 的 Python 环境。分词器与配置来自公盘的 `MiniMax/MiniMax-H3/{processor,text_encoder}`，其他位置可设置 `H3_CONFIG_DIR` 指向包含这两个目录的根目录。训练临时目录随任务结束清理，默认 Rank 16 成品约 142 MiB（Rank 4 约 36 MiB）。模型与训练素材不会提交到 Git。
 
+## 语音工坊：参考音频克隆与 RVC 音色转换
+
+顶部「语音工坊」新增两项能力：
+
+1. **上传一段或多段音频，打字生成音频**：上传 1–8 段清晰人声作为参考，勾选要使用的片段，输入要说的文字，生成沿用参考音色与说话风格的新语音。支持中文、英文等 30 种语言，输出 48 kHz WAV，可直接在页面试听、下载或删除。
+2. **上传自己的原声，转换成自己训练好的音色**：在「我的 RVC 音色库」上传自己训练好的 RVC 模型 `.pth`（可选再上传同名音色的 `.index` 检索索引），选择一段已上传的原声和该音色，即可做任意说话人 → 目标音色的转换。适合把同一段台词替换成自己的虚拟形象/角色声线。
+
+### 引擎选择与调研依据
+
+实现前对比了 GitHub 上当前热门的开源语音项目（星标数为 2026-12-21 查询时的量级）：
+
+| 方向 | 项目 | 星标 | 许可 | 取舍 |
+| --- | --- | ---: | --- | --- |
+| 零样本克隆 TTS | [OpenBMB/VoxCPM](https://github.com/OpenBMB/VoxCPM) | 44k+ | Apache-2.0（代码与权重） | **采用 VoxCPM2**：2B 模型，30 种语言，48 kHz，参考音频即可克隆（不强制参考文字稿），`pip install voxcpm` 接入简单；权重约 5 GB，RTX 4090 上 RTF 约 0.3 |
+| 零样本克隆 TTS | [bilibili/GPT-SoVITS](https://github.com/bilibili/GPT-SoVITS) | 65k+ | MIT | 少样本微调与社区生态很强，但完整流程包含训练/参考音频转写等更多环节，集成面更大 |
+| 零样本克隆 TTS | [QwenAudio/CosyVoice](https://github.com/QwenAudio/CosyVoice) | 24k+ | Apache-2.0 | Fun-CosyVoice3 质量强，但需要递归子模块、独立 Python 3.10 环境和较多上游依赖，维护成本高于当前方案 |
+| 零样本克隆 TTS | [index-tts/index-tts](https://github.com/index-tts/index-tts) | 25k+ | 非标准许可 | 中文表现和控制能力好，但权重/代码许可需逐项核对，安装依赖也更重 |
+| 零样本克隆 TTS | [k2-fsa/OmniVoice](https://github.com/k2-fsa/OmniVoice) | 18k+ | Apache-2.0 | 600+ 语言，新项目；与 VoxCPM2 定位相近，当前版本的合集/量化生态尚在发展 |
+| 音色转换 VC | [RVC-Project/Retrieval-based-Voice-Conversion-WebUI](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) | 39k+ | MIT | **采用 RVC**：社区最主流的自训练音色格式，直接加载 `.pth` + 可选 `.index`；官方提供 `infer/cli.py`，可无界面批处理；少量数据即可训练自己的音色 |
+| 音色转换 VC | [IAHispano/Applio](https://github.com/IAHispano/Applio) | 4k+ | MIT | 同样基于 RVC，但官方说明后续主要做维护更新，核心推理并不比上游 RVC 更省集成成本 |
+| 音色转换 VC | [Plachtaa/seed-vc](https://github.com/Plachtaa/seed-vc) | 3.9k+ | GPL-3.0 | 零样本转换方便，但它用参考音频实时模仿，不是加载用户自己训练好的音色模型，不满足第二项需求的“选择训练好的音色” |
+| 语音工作室 | [jamiepine/voicebox](https://github.com/jamiepine/voicebox) | 63k+ | MIT | 多引擎桌面应用（含 Qwen3-TTS 等），面向桌面客户端而非嵌入式后端，不适合直接并入当前 FastAPI 工作台 |
+
+最终方案为 **VoxCPM2（克隆 TTS）+ RVC（自训练音色转换）**，分别装入 `extensions/audio-studio` 下的独立虚拟环境。它们的 PyTorch、Transformers 版本与出图/视频环境完全隔离，不会影响 Krea 2、Anima-Gem 或 MINIMAX-H3。
+
+### 安装语音引擎
+
+两种方式任选其一：
+
+- **页面一键安装（推荐给已部署实例）**：更新并重启工作台后，进入「语音工坊」，点击「安装 / 补全语音引擎」。页面会显示安装进度和日志；安装期间不要同时运行其他任务。安装包括 ffmpeg、VoxCPM2 独立环境与约 5 GB 权重、RVC 独立环境及约 370 MB 的 HuBERT/RMVPE 推理资源，建议预留约 20 GB 可用磁盘空间和 NVIDIA 显卡。
+- **安装脚本一并安装**：在实例终端执行原安装命令并加上 `--with-audio`，例如：
+
+  ```bash
+  curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/imthnio/chutuwork/main/install.sh -o ~/krea2-install.sh && bash ~/krea2-install.sh --start --with-audio
+  ```
+
+  或已登录实例在仓库内执行：
+
+  ```bash
+  bash install.sh --no-self-update --with-audio
+  ```
+
+安装脚本沿用现有 PyPI / PyTorch / Hugging Face 镜像配置，模型权重下载会优先读取 `HF_ENDPOINT`（或 `config/download-sources.local.json`）。也可以手动指定：`VOXCPM_MODEL_DIR` 指向已有的可信 VoxCPM2 本地模型目录（只读复用，需自行核验来源，自动下载的版本会逐文件核验 SHA-256）；`AUDIO_STUDIO_DIR` 改变独立运行环境位置；`AUDIO_DEVICE` 指定 VoxCPM2 的运行设备（默认 `auto`，可选 `cuda`、`cuda:0`、`cpu`、`mps`）；`AUDIO_RVC_REPO_URL` 指定 RVC 代码镜像。固定版本：VoxCPM `2.0.3`，RVC 推理代码提交 `81eed5e8f68b6bed1789f682fe78cdd324495afc`。
+
+### 使用说明
+
+1. **克隆配音**：在「参考音频」点击或拖入音频，可一次选择多段。每段建议 3–10 秒、背景干净、只有目标说话人；支持 WAV、MP3、FLAC、M4A、OGG、OPUS、WebM、AAC，单段不超过 100 MB、10 分钟，最多保留 8 段，合计不超过 1 GB。勾选要用的片段后，在「文字生成语音」输入台词并点击「生成克隆语音」。系统会按勾选顺序把多段参考整理为 16 kHz 单声道并拼成一段提示（总长最多取前 45 秒），再用 VoxCPM2 克隆音色，输出 48 kHz WAV。高级设置可调采样步数（4–30，默认 10）和 CFG（1–3，默认 2）。
+2. **RVC 音色转换**：仅使用已获得授权的声音和来源可信的模型及检索索引。在「我的 RVC 音色库」上传自己训练好的 `.pth`（RVC v1/v2，单文件不超过 600 MB），同目录下会得到独立音色条目；需要检索索引时，先在「目标音色」选中该音色，再上传它的 `.index`。在「原声音频」选择要转换的已上传片段，在「目标音色」选择训练好的音色，按需调整变调（半音，同性别通常 0，跨性别可先试 ±12）、`index_rate`、`protect`、`rms_mix_rate`、`f0_method`、输出采样率和多说话人 ID，然后点击「转换为目标音色」。未提供 `.index` 时自动按 `index_rate=0` 运行。
+3. 右侧「试听与成品」显示任务状态、进度与日志；完成的克隆语音和转换语音都保存为 WAV，可播放、下载、删除。关闭页面不会中断正在运行的任务；同一时间只运行一个语音任务，任务运行期间不允许修改参考音频或音色。
+
+数据目录：上传的参考音频/原声在 `config/audio-refs/`，自训练 RVC 音色在 `audio_voices/<音色ID>/`（`model.pth`、可选 `index.index`、`voice.json`），语音成品在 `output_audio/`，均不进入 Git。接口集中在 `/api/audio/` 下（`status`、`refs`、`voices`、`tts`、`vc`、`install`、`stop`、`outputs`），自动化测试见 `tests/test_audio.py`。
+
 ## 卸载模型与节省空间
 
 在「文件管理 → 模型管理」选择对应模型，核对清单和预计释放空间，输入界面显示的完整确认词。默认保留个人 LoRA、训练资料和成品。勾选额外清理选项前先下载备份，删除无法撤销。任务或上传进行中会禁止卸载。
@@ -112,6 +164,7 @@ curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.g
 | 可选参数 | 作用 |
 | --- | --- |
 | `--with-models` | 检查并补齐训练所需模型 |
+| `--with-audio` | 同时安装「语音工坊」独立环境（VoxCPM2 克隆 TTS + RVC 音色转换） |
 | `--start` | 安装后启动服务。发现现有后台任务时保留原服务，等任务结束后可再次运行 |
 | `--no-self-update` | 使用当前仓库的代码，跳过本项目的在线更新 |
 | `--update-upstream` | 快速更新时同步上游 Next Trainer |
@@ -270,7 +323,7 @@ ssh -N -L 16006:127.0.0.1:16006 -L 16007:127.0.0.1:16007 -p SSH端口 用户名@
 
 ### 退租前清理
 
-先下载要保留的文件，结束任务，再到「文件管理 → 退租前清理」查看清单，输入「清除隐私」并确认。此处清理 Krea 2 的全部训练项目、上传模型、生成图片、训练历史和保存的方案，也包括共用 `output` 目录里的权重、续训状态和图片。Anima-Gem 和 H3 的个人文件请在模型管理中分别核对卸载清单。外部 ComfyUI 目录中的图片需单独处理。Krea 2 的退租清理保留底模、分词器和运行环境。此操作不提供撤销，不处理其他应用目录、平台快照或本机备份，也不保证磁盘数据无法恢复。
+先下载要保留的文件，结束任务，再到「文件管理 → 退租前清理」查看清单，输入「清除隐私」并确认。此处清理 Krea 2 的全部训练项目、上传模型、生成图片、训练历史和保存的方案，也包括共用 `output` 目录里的权重、续训状态和图片。Anima-Gem 和 H3 的个人文件请在模型管理中分别核对卸载清单。语音工坊的参考音频、音色模型、索引和成品（含台词）须在语音工坊中分别移除。外部 ComfyUI 目录中的图片需单独处理。Krea 2 的退租清理保留底模、分词器和运行环境。此操作不提供撤销，不处理其他应用目录、平台快照或本机备份，也不保证磁盘数据无法恢复。
 
 ## 二次元训练目标与 Krea 2 默认参数
 
@@ -315,7 +368,7 @@ Krea 2、Anima-Gem、MINIMAX-H3 三个文件分类的 LoRA 区域右上角都有
 
 ## 开发与测试
 
-在本项目根目录用 Python 3.11 创建测试环境。以下测试使用临时目录，无需下载模型或连接 GPU。
+在本项目根目录用 Python 3.11 创建独立测试环境。测试依赖使用支持 Pydantic 1 的 FastAPI 0.125.0。Next Trainer 的运行环境由其上游依赖文件管理，请勿将测试依赖安装到训练环境中。以下测试使用临时目录，无需下载模型或连接 GPU。
 
 ```bash
 python3.11 -m venv .venv

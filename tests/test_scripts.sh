@@ -97,4 +97,20 @@ if fast_git_clone "file://$work/source" "$work/invalid" --commit no; then exit 1
   _detect_github
   [[ "$GH_PREFIX" == https://hk.gh-proxy.com/ ]]
 )
+(
+  _detect_github() { export GH_PREFIX="" NET_REGION=cn; }
+  _probe_url_ms() {
+    case "$1" in
+      https://mirrors.nju.edu.cn/pytorch/whl/cu128/torch/) echo 50 ;;
+      *) echo 99999 ;;
+    esac
+  }
+  CUDA_EXTRA=cu128 detect_best_network
+  [[ "$PYTORCH_INDEX_URL" == https://mirrors.nju.edu.cn/pytorch/whl/cu128 ]]
+)
+# Preview only. Standard HTTPS origins omit the port, custom ports must match.
+default_gateway=$(bash scripts/mornai_https.sh studio.example.com 443 --preview)
+custom_gateway=$(bash scripts/mornai_https.sh studio.example.com 18443 --preview)
+grep -Fq 'https://studio[.]example[.]com(:443)?$' <<< "$default_gateway"
+grep -Fq 'https://studio[.]example[.]com:18443$' <<< "$custom_gateway"
 echo "脚本测试通过"

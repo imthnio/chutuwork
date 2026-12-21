@@ -14,7 +14,13 @@ src=/.mornai/tools/pkg/comfyui/comfyui.sh
 render_config() {
   local origin
   origin=$(printf '%s' "$host" | sed 's/[.]/[.]/g')
-  sed -e "s/@HOST@/$host/g" -e "s/@ORIGIN@/$origin:$port/g" <<'NGINX'
+  # Browsers omit the default port from HTTPS origins.
+  if [[ "$port" == 443 ]]; then
+    origin+="(:443)?"
+  else
+    origin+=":$port"
+  fi
+  sed -e "s/@HOST@/$host/g" -e "s/@ORIGIN@/$origin/g" <<'NGINX'
 load_module /opt/krea-gateway/ngx_stream_module.so;
 worker_processes 2;
 user www-data;

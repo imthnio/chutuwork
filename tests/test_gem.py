@@ -306,7 +306,8 @@ class GemTests(unittest.TestCase):
         html = self.client.get("/").text
         self.assertIn("<title>出图工作台</title>", html)
         nav = html.split('<nav role="tablist"')[1].split("</nav>")[0]
-        self.assertEqual(nav.count('role="tab"'), 4)
+        self.assertEqual(nav.count('role="tab"'), 5)
+        self.assertIn('id="tabBtnAudio"', nav)
         self.assertNotIn("tabBtnGen", nav)
         self.assertIn('id="kreaModes"', html)
         self.assertNotIn('id="genGallery"', html)

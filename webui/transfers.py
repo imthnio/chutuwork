@@ -9,22 +9,24 @@ from pathlib import Path
 # Only used to estimate time for *subsequent* missing files. The active
 # transfer always uses the length announced by the server/download client.
 MODELS = [
-    ("vae", "qwen_image_vae.safetensors", 507591892),
-    ("text_encoder", "qwen3_vl_4b.safetensors", 8875715136),
-    ("tokenizer_ready", "tokenizer.json", 11422650),
-    ("tokenizer_ready", "tokenizer_config.json", 664),
+    ("vae", "qwen_image_vae.safetensors", 253806246),
+    ("text_encoder", "qwen3_vl_4b.safetensors", 8875719384),
+    ("tokenizer_ready", "tokenizer.json", 7032403),
+    ("tokenizer_ready", "tokenizer_config.json", 10868),
     ("dit_bf16", "krea2_raw_bf16.safetensors", 26283332608),
-    ("dit_fp8", "krea2_raw_fp8_scaled.safetensors", 13141666304),
+    ("dit_fp8", "krea2_raw_fp8_scaled.safetensors", 13141730784),
     ("turbo_bf16", "krea2_turbo_bf16.safetensors", 26283332608),
-    ("turbo_fp8", "krea2_turbo_fp8_scaled.safetensors", 13141666304),
+    ("turbo_fp8", "krea2_turbo_fp8_scaled.safetensors", 13141730784),
 ]
 
 
 class ModelTransfer:
-    def __init__(self, models: dict, both: bool, turbo: bool):
+    def __init__(self, models: dict, both: bool, turbo: bool, *, fp8_only: bool = False):
         self.pending: dict[str, int] = {}
         for key, name, size in MODELS:
-            if (not both and key.endswith("_fp8")) or (not turbo and key.startswith("turbo")):
+            if not turbo and key.startswith("turbo"):
+                continue
+            if not both and key.endswith("_bf16" if fp8_only else "_fp8"):
                 continue
             if not (models[key] if key == "tokenizer_ready" else models[key]["exists"]):
                 self.pending[name] = size

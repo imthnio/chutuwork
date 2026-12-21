@@ -76,7 +76,7 @@ fast_download() {
     echo "[跳过] 已就绪: $name"
     return 0
   fi
-  if [[ -L "$local_path" || -L "$part" ]]; then
+  if [[ -L "$local_path" || -L "$part" || -L "$part.aria2" || -d "$local_path" ]]; then
     echo "[错误] 共享模型链接异常，请检查挂载：$local_path" >&2
     return 1
   fi

@@ -1,8 +1,8 @@
-fastapi==0.95.1
+fastapi==0.125.0
 pydantic>=1.10,<2
-httpx==0.24.1
-# 与 FastAPI 0.95.1 所用的 Starlette TestClient 保持兼容
-anyio==4.12.1
+httpx==0.28.1
+anyio>=4.14.2,<5
+h11>=0.16
 uvicorn==0.22.0
 pillow>=11.3
 psutil

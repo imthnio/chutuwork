@@ -27,7 +27,7 @@ cp scripts/{platform,autodl,net_detect}.sh "$src/scripts/"
 cat > "$src/start.sh" <<'STUB'
 echo started >> "$HOME/start.log"
 STUB
-touch "$src/webui/"{index.html,gem_workflow.json,artists.json,app.py,studio.js} "$musubi/src/musubi_tuner/krea2_train_network.py"
+touch "$src/webui/"{index.html,gem_workflow.json,artists.json,app.py,studio.js,audio_backend.py,audio_setup.py,audio.js} "$musubi/src/musubi_tuner/krea2_train_network.py"
 mkdir -p "$src/webui/snapref_runtime"
 echo 'RUNTIME = 1' > "$src/webui/snapref_runtime/__init__.py"
 echo 'conda() { [[ "$*" == "activate lora-next" ]]; }' > "$HOME/miniconda3/etc/profile.d/conda.sh"
@@ -65,6 +65,9 @@ rm "$HOME/busy"
 run_update || { cat "$work/log"; exit 1; }
 cmp "$src/webui/index.html" "$root/krea2_easy_ui/index.html"
 cmp "$src/webui/artists.json" "$root/krea2_easy_ui/artists.json"
+for file in audio_backend.py audio_setup.py audio.js; do
+  cmp "$src/webui/$file" "$root/krea2_easy_ui/$file"
+done
 cmp "$src/webui/snapref_runtime/__init__.py" "$root/krea2_easy_ui/snapref_runtime/__init__.py"
 grep -q "^$(git -C "$src" rev-parse --short HEAD) " "$root/krea2_easy_ui/VERSION"
 grep -q modelscope "$root/config/krea2_hardware.json"
