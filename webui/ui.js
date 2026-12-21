@@ -408,6 +408,16 @@
     openMediaPreview('image', a.href, img.alt || '', a.href);
   }, true);
 
+  /* Native <dialog> restores focus to the opener. When help is opened from the "?" shortcut
+     the opener is <body>, so explicitly return focus to the guide button for keyboard users. */
+  var guideDialog = doc.getElementById('help');
+  var guideButton = Array.prototype.find.call(doc.querySelectorAll('.rail-tool'), function (btn) {
+    return (btn.textContent || '').indexOf('新手指南') !== -1;
+  });
+  if (guideDialog && guideButton) {
+    guideDialog.addEventListener('close', function () { guideButton.focus({ preventScroll: true }); });
+  }
+
   /* ---------- First-load skeleton placeholders — #439 Skeleton card ---------- */
   function addSkeletons() {
     var plan = [['#thumbGrid', 4], ['#sampleGrid', 3], ['#outputList', 2], ['#mgrImgGallery', 3], ['#gemFileImages', 3]];

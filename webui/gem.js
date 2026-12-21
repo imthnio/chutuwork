@@ -843,7 +843,7 @@
         const title=name.includes("--")?name.split("--")[0]+".png":name;
         card.innerHTML=`${pickBox("gemimg",name)}
           <a target="_blank" rel="noopener" href="${url}"><img loading="lazy" src="${url}" alt="${escapeHtml(title)}"></a>
-          <div class="gal-foot"><strong>${escapeHtml(title)}</strong>
+          <div class="gal-foot"><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong>
           <div class="line"><button class="btn btn-soft btn-sm" data-reuse>复用参数</button>${downloadLink(url,title)}
           <button class="btn btn-sm" data-rename>重命名</button><button class="btn btn-sm btn-danger" data-delete>删除</button></div></div>`;
         card.querySelector("[data-reuse]").onclick=async()=>{
