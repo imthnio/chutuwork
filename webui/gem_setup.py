@@ -23,9 +23,9 @@ AUTODL = Path("/.autodl-model/data")
 FILES = (
     (
         "diffusion_models",
-        "Anima-Gem-2.9B-v1.safetensors",
+        "Anima-Gem-2.9B-v3.safetensors",
         5843204206,
-        "6cfe2857272505123905a3aa883de7633bace73f35a3f2e7712747249b72f209",
+        "0bae4ce9a7373d419e4cf76b8e5362fb3431004eca6c3abfc7f3aed6cb36aa0a",
     ),
     (
         "text_encoders",

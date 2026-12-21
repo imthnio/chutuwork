@@ -173,14 +173,18 @@ curl -fSL --connect-timeout 15 --max-time 120 https://gh-proxy.com/https://raw.g
 ### 让下次安装更快
 
 - 同一实例开机后先访问工作台。需要更新才再次运行安装命令。有可用的私有克隆或私有镜像时，可复用已经安装的环境。确认数据目录和软链接目标也能随实例保留，留意服务商的存储费。不要公开含个人数据、密钥或账户信息的镜像。
-- [AutoDL.Art 公盘](https://autodl.art/docs/app_model/) 有对应文件时，Krea 2 可复用 Raw、Turbo、编码器、VAE 和分词器。Anima 可以复用 `circlestone-labs/Anima/split_files/` 下的编码器和 VAE。Anima Preview 无法替代 Gem v1。
-- 私有盘挂载后可把已校验的 `Anima-Gem-2.9B-v1.safetensors` 放在 `~/autodl-fs/krea2-cache/anima/`、`/workspace/krea2-cache/anima/` 或 `/data/krea2-cache/anima/`。工作台安装时自动找这些目录。其他路径可在启动工作台前设置 `GEM_MODEL_DIR`，或把已有文件软链接到 `~/lora-scripts-next/sd-models/anima/`。设置目录本身不会创建持久存储。
+- [AutoDL.Art 公盘](https://autodl.art/docs/app_model/) 有对应文件时，Krea 2 可复用 Raw、Turbo、编码器、VAE 和分词器。Anima 可以复用 `circlestone-labs/Anima/split_files/` 下的编码器和 VAE。Anima Preview 无法替代 Anima-Gem 底模。
+- 私有盘挂载后可把已校验的 `Anima-Gem-2.9B-v3.safetensors` 放在 `~/autodl-fs/krea2-cache/anima/`、`/workspace/krea2-cache/anima/` 或 `/data/krea2-cache/anima/`。工作台安装时自动找这些目录。其他路径可在启动工作台前设置 `GEM_MODEL_DIR`，或把已有文件软链接到 `~/lora-scripts-next/sd-models/anima/`。设置目录本身不会创建持久存储。
 - GitHub 线路并行取样，训练项目只取所需提交。Anima 文件支持分段续传。Linux x86_64、Python 3.11 和 CUDA 12.8 组合可用 aria2 分段下载官方 PyTorch 包，校验 SHA-256 后保存在 `~/.cache/krea2-wheels`，约占 1.8 GB。失败时回退到常规安装。用 `KREA2_FAST_TORCH=0` 关闭。保留 uv 缓存有利于不同环境复用依赖。
 - 安装器显示的整机网速包含其他任务。并行下载时请参考各文件的完成量与速度。AutoDL 的旧学术加速脚本默认不加载。
 
-## 可选安装 Anima-Gem 2.9B v1
+## 可选安装 Anima-Gem 2.9B v3
 
 按上方命令启动工作台。在顶部选 **Anima-Gem**，点击 **安装 Anima-Gem** 或 **暂不安装**。跳过时不会下载 Anima 权重或另外安装 ComfyUI。以后随时可以回到这个标签页。直接进入此页可在工作台地址末尾加 `/#anima`。
+
+**已有实例升级**时，等任务结束后重新运行顶部安装命令，再到 Anima-Gem 页点击「安装 Anima-Gem」。出图和 LoRA 训练共用新版底模。若编码器、VAE 和 SnapRef 已通过校验，只需补齐约 5.84 GB 的底模。旧版底模、LoRA 和成品图都会保留。
+
+[自动同步任务](https://github.com/imthnio/chutuwork/actions/workflows/anima-gem.yml) 每天检查上游 2.9B 单文件正式版，支持整数和小数版本号。只有版本更高、张量结构与 v3 一致且测试通过，才会更新 `main` 的权重信息、工作流、界面和文档。实例仍按需安装，下载后校验完整 SHA-256。
 
 | 想做什么 | 操作 |
 | --- | --- |
@@ -196,8 +200,8 @@ SnapRef v3 用参考适配器把参考图的角色与画风带入新场景，不
 
 安装会核对文件大小和 SHA-256，优先使用已有模型、ComfyUI 目录和公盘。缺少文件时从 [Anima-Gem](https://huggingface.co/zamay/Anima-Gem-2.9B) 和 [Anima](https://huggingface.co/circlestone-labs/Anima) 下载。请先阅读[模型许可](https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md)。三份底模权重共约 7.3 GB，另加约 764 MB 的 SnapRef v3 参考适配器，都不随代码分发。
 
-- 已下载时可把 `Anima-Gem-2.9B-v1.safetensors`、`qwen_3_06b_base.safetensors` 和 `qwen_image_vae.safetensors` 放入 Next Trainer 的 `sd-models/anima/` 再点击安装。托管目录为 `sd-models/anima-gem/`。同名但校验失败的原文件不会被替换。
-- SnapRef v3 适配器 `snapref_v3.safetensors`（763,737,160 字节，SHA-256 `bb386052…bbc655`）由安装器从 [0ppxnhximxr/snapref-v3](https://huggingface.co/0ppxnhximxr/snapref-v3) 下载到 `sd-models/anima-gem/loras/`，也支持 `HF_ENDPOINT` 和分段续传。已有 ComfyUI 的 `models/loras/` 或 Next Trainer 目录下已有校验通过的同名文件时会直接复用。旧版 Anima-Gem 的安装记录没有这一项，页面会重新显示安装按钮，点击后只补缺失的适配器。权重适用 CircleStone Labs 非商业许可，详见模型卡。
+- 已下载时可把 `Anima-Gem-2.9B-v3.safetensors`、`qwen_3_06b_base.safetensors` 和 `qwen_image_vae.safetensors` 放入 Next Trainer 的 `sd-models/anima/` 再点击安装。托管目录为 `sd-models/anima-gem/`。同名但校验失败的原文件不会被替换。
+- SnapRef v3 适配器 `snapref_v3.safetensors`（763,737,160 字节，SHA-256 `bb386052…bbc655`）由安装器从 [0ppxnhximxr/snapref-v3](https://huggingface.co/0ppxnhximxr/snapref-v3) 下载到 `sd-models/anima-gem/loras/`，也支持 `HF_ENDPOINT` 和分段续传。已有 ComfyUI 的 `models/loras/` 或 Next Trainer 目录下已有校验通过的同名文件时会直接复用。权重适用 CircleStone Labs 非商业许可，详见模型卡。
 - 支持已有 ComfyUI，可用 `GEM_COMFY` 和 `GEM_PYTHON` 指定受信任的源码目录和对应 Python。找不到兼容版本时在 `extensions/gem-comfy` 安装独立内核和虚拟环境，另预留约 15 GB。不会为内核新开网页端口。
 - LoRA 存放在 Next Trainer 的 `output_anima_loras/`，图片存放在所用 ComfyUI 的 `output/Anima-Gem/`。当前结果在出图页预览，完整历史在「文件管理」中查看、重命名、批量下载或删除。PNG 带提示词和生成参数，复用参考图时需重新选择图片。上传图片会在浏览器缩小至最长边 1600 像素，任务完成后删除临时输入，未提交的上传会在下次上传时清理超过 24 小时的文件。释放实例前请下载成品。
 

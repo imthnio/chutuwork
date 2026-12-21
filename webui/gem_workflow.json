@@ -16,7 +16,7 @@
       "flags": {},
       "order": 0,
       "mode": 0,
-      "title": "Anima-Gem 2.9B · v1",
+      "title": "Anima-Gem 2.9B · v3",
       "inputs": [],
       "outputs": [
         {
@@ -32,7 +32,7 @@
         "Node name for S&R": "UNETLoader"
       },
       "widgets_values": [
-        "Anima-Gem-2.9B-v1.safetensors",
+        "Anima-Gem-2.9B-v3.safetensors",
         "default"
       ]
     },
@@ -347,7 +347,7 @@
         "Node name for S&R": "SaveImage"
       },
       "widgets_values": [
-        "Anima-Gem/Anima-Gem-v1"
+        "Anima-Gem/Anima-Gem-v3"
       ]
     }
   ],

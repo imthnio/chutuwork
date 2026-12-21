@@ -144,7 +144,7 @@ def training_conditions(job, encode):
     return conditions[:1] if len(encoded) == 1 else conditions
 
 
-def train(job, model, clip, vae):
+def train(job, model, clip, vae, base_model):
     import comfy.model_management as mm
 
     # Fused RMS+RoPE has no backward in comfy-kitchen 0.2.41. Only change
@@ -209,7 +209,7 @@ def train(job, model, clip, vae):
         tensors,
         str(tmp),
         metadata={
-            "base_model": "Anima-Gem-2.9B-v1",
+            "base_model": base_model,
             "trigger": job["trigger"],
             "steps": str(len(losses)),
         },
@@ -243,7 +243,7 @@ def render(job):
         return by_id[i]["widgets_values"]
 
     with torch.no_grad():
-        print("GEM:加载 Anima-Gem 2.9B")
+        print("GEM:加载 " + val(1)[0])
         (model,) = nodes.UNETLoader().load_unet(*val(1))
         if len(model.model.diffusion_model.blocks) != 40:
             raise ValueError("Expected 40 transformer blocks")
@@ -251,7 +251,7 @@ def render(job):
         (clip,) = nodes.CLIPLoader().load_clip(*val(2))
         (vae,) = nodes.VAELoader().load_vae(*val(3))
     if job["mode"] == "train":
-        return train(job, model, clip, vae)
+        return train(job, model, clip, vae, Path(val(1)[0]).stem)
     w, h = map(int, job["size"].split("x"))
     val(4)[0] = job["prompt"]
     val(5)[0] = job["negative"]

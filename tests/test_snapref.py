@@ -44,8 +44,8 @@ class SnapRefAssetTests(unittest.TestCase):
         self.assertEqual(gem_setup.ASSETS[-1], gem_snapref.adapter_entry())
         self.assertEqual(len(gem_setup.FILES), 3)
         self.assertEqual(
-            gem_snapref.remote_route("diffusion_models", "Anima-Gem-2.9B-v1.safetensors"),
-            "zamay/Anima-Gem-2.9B/resolve/main/Anima-Gem-2.9B-v1.safetensors",
+            gem_snapref.remote_route("diffusion_models", gem_setup.FILES[0][1]),
+            "zamay/Anima-Gem-2.9B/resolve/main/" + gem_setup.FILES[0][1],
         )
         self.assertEqual(
             gem_snapref.remote_route("vae", "qwen_image_vae.safetensors"),
@@ -100,6 +100,11 @@ class SnapRefAssetTests(unittest.TestCase):
         config.parent.mkdir(parents=True)
         config.write_text(json.dumps(info))
         self.assertIsNotNone(gem_setup.configured(root))
+        # An older checkpoint can have the same size, but cannot satisfy this release.
+        previous = stamps.copy()
+        previous["Anima-Gem-2.9B-v1.safetensors"] = previous.pop(gem_setup.FILES[0][1])
+        config.write_text(json.dumps(dict(info, stamps=previous)))
+        self.assertIsNone(gem_setup.configured(root))
         # Records written before SnapRef existed must trigger the opt-in install path.
         old = dict(info, stamps={k: v for k, v in stamps.items() if k != gem_snapref.ADAPTER})
         config.write_text(json.dumps(old))

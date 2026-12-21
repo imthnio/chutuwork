@@ -10,6 +10,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from webui import gem_setup
 from webui import h3_backend as h3
 from webui.app import AppState, create_app
 
@@ -250,7 +251,7 @@ class H3Tests(unittest.TestCase):
 
     def test_uninstall_gem(self):
         public = self.file("public/gem")
-        link = self.root / "sd-models/anima-gem/diffusion_models/Anima-Gem-2.9B-v1.safetensors"
+        link = self.root / "sd-models/anima-gem/diffusion_models" / gem_setup.FILES[0][1]
         link.parent.mkdir(parents=True)
         link.symlink_to(public)
         local = self.file("sd-models/anima/"+link.name)

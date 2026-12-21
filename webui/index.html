@@ -666,8 +666,8 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 </div>
 <div id="paneGem" role="tabpanel" aria-labelledby="tabBtnGem" hidden>
   <section class="sheet" id="gemInstall" hidden>
-    <h2>Anima-Gem 2.9B · 可选安装</h2>
-    <p>适合动漫出图、人物参考重绘和 LoRA 训练。安装会先检查已有 ComfyUI 和共享模型，仅补齐缺少的文件。三份模型合计约 7.3 GB，独立环境另需磁盘空间。</p>
+    <h2>Anima-Gem 2.9B · v3 · 可选安装</h2>
+    <p>适合动漫出图、人物参考重绘和 LoRA 训练。安装会先检查已有 ComfyUI 和共享模型，仅补齐缺少的文件。首次安装权重共约 8.1 GB（含 SnapRef）。从旧版升级需另备约 5.84 GB，旧底模会保留。独立环境另需磁盘空间。</p>
     <p>使用前请阅读<a class="plain" href="https://huggingface.co/zamay/Anima-Gem-2.9B/blob/main/LICENSE.md" target="_blank" rel="noopener">模型许可</a>。跳过不影响 Krea 2。</p>
     <div class="line"><button class="btn btn-primary" id="gemSetup">安装 Anima-Gem</button><button class="btn" id="gemSkip">暂不安装</button></div>
   </section>
@@ -675,7 +675,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   <div class="desk-grid" id="gemTraining" hidden>
     <div class="stack">
       <section class="sheet">
-        <div class="block-head"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem · 40 层 BF16</span></div>
+        <div class="block-head"><h2><i class="num">1</i>训练图片与参数</h2><span class="badge">Anima-Gem 2.9B · v3 · 40 层 BF16</span></div>
         <form id="gemTrainForm">
           <label class="chk-label filename-caption"><input type="checkbox" id="gemFilenameCaption">用文件名自动填写新图描述</label>
           <span class="field-label" id="gemDatasetLabel">训练图片 · 1 至 80 张（可分批多次追加）</span>
@@ -807,7 +807,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         </section>
       </div>
       <section class="sheet">
-        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v1</span></div>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>画面描述</h2><span class="badge">Anima-Gem 2.9B · v3</span></div>
         <label for="gemPrompt">正向提示词</label>
         <div class="artist-wrap">
           <textarea id="gemPrompt" maxlength="4000" required placeholder="用英文描述主体、场景、光线和画风；输入 @ 可搜索艺术家画风（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
