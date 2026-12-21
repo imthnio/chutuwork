@@ -237,6 +237,53 @@ class WebTests(unittest.TestCase):
         self.assertNotIn('data-preset="object"', html)
         self.assertNotIn('data-preset="character"', html)
 
+    def test_style_target_swaps_character_fields_for_style_binding_controls(self):
+        html = self.client.get("/").text
+        profile = html.split('<details id="profile"')[1].split("</details>")[0]
+        for marker in ('id="profileTitle"', 'id="characterProfile"', 'id="styleProfile"', 'id="style_bind_enabled"',
+                       'id="style_anchor_prompt"', 'id="style_exclude"', 'id="commonCaptionTitle"', 'id="sampleScenesLabel"'):
+            self.assertIn(marker, profile)
+        self.assertRegex(profile, r'<div id="styleProfile"[^>]*hidden')
+        self.assertRegex(profile, r'<input type="checkbox" id="style_bind_enabled" checked>')
+        script = self.client.get("/studio.js").text
+        for token in ("画风绑定与训练提示词", "style_bind_enabled", "style_anchor_prompt", "style_exclude",
+                      "applyPresetMode", "isStyleMode", "不要重复写画风词"):
+            self.assertIn(token, script)
+        self.assertIn("applyPresetMode(key)", html)
+        self.assertIn('restorePrompts(cfg, currentPreset)', html)
+        self.assertIn('restorePrompts({}, "anime")', html)
+
+    def test_style_binding_preview_uses_trigger_anchor_and_excludes_style_words(self):
+        self.upload("style-a.png", "style-b.png")
+        self.post("captions/single", project="my_krea2_lora", filename="style-a.png", caption="厚涂, 逆光, 银发少女, 雪地, 微笑")
+        self.post("captions/single", project="my_krea2_lora", filename="style-b.png", caption="厚涂, 逆光, 黑发少年, 窗边, 看书")
+        form = {
+            "project": "my_krea2_lora", "trigger_word": "my_artist_style", "preset": "style",
+            "character_enabled": True, "manual_prompt": "my_artist_style, artist_brush", "fixed_traits": "厚涂、逆光",
+            "variable_traits": "", "gender": "", "age": "", "character_type": "", "face": "", "mood": "", "features": "", "custom_prompt": "",
+        }
+        data = self.post("prompts/preview", **form).json()
+        self.assertEqual(data["common"], "my_artist_style, artist_brush")
+        self.assertEqual(data["draft"], "my_artist_style, artist_brush")
+        self.assertEqual(data["captions"]["style-a.png"], "my_artist_style, artist_brush, 银发少女, 雪地, 微笑")
+        self.assertEqual(data["captions"]["style-b.png"], "my_artist_style, artist_brush, 黑发少年, 窗边, 看书")
+        for caption in data["captions"].values():
+            self.assertNotIn("厚涂", caption)
+            self.assertNotIn("逆光", caption)
+        disabled = self.post("prompts/preview", **dict(form, character_enabled=False)).json()
+        self.assertEqual(disabled["common"], "")
+        self.assertIn("厚涂", disabled["captions"]["style-a.png"])
+        # A style preset only uses its own binding fields; stale character traits must not leak in.
+        clean = self.post("prompts/preview", **dict(form, manual_prompt="", gender="女性", features="红色眼睛", mood="温柔")).json()
+        self.assertEqual(clean["common"], "my_artist_style")
+        self.assertNotIn("红色眼睛", clean["captions"]["style-a.png"])
+        self.assertNotIn("温柔", clean["captions"]["style-a.png"])
+        self.assertEqual(clean["captions"]["style-a.png"], "my_artist_style, 银发少女, 雪地, 微笑")
+        # Excluding style words without a trigger is rejected with a clear client error.
+        missing_trigger = self.post("prompts/preview", **dict(form, manual_prompt="", trigger_word="", fixed_traits="厚涂"))
+        self.assertEqual(missing_trigger.status_code, 400)
+        self.assertIn("画风触发词", missing_trigger.json()["detail"])
+
     def test_manual_schedule_and_legacy_sampling_are_preserved(self):
         plan = AppState(self.root).resolve_train_params(TrainPayload(
             preset="character", epochs=14, num_repeats=2, timestep_sampling="sigmoid",

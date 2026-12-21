@@ -143,33 +143,49 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           </div>
         </div>
         <details id="profile" class="prompt-panel">
-          <summary><svg class="ico" aria-hidden="true"><use href="#tag"/></svg>人物特征与训练提示词 <small id="profileMode">可选</small></summary>
+          <summary><svg class="ico" aria-hidden="true"><use href="#tag"/></svg><span id="profileTitle">人物特征与训练提示词</span> <small id="profileMode">可选</small></summary>
           <div class="prompt-stack">
-            <label class="chk-label"><input type="checkbox" id="character_enabled"> 自动合并全局描述与每张图的独立提示词</label>
-            <p>沿用上方触发词。填写任意人物特征即可启用。训练时合并，保留图片原有描述。可用「参数方案」保存设置。</p>
-            <div class="field-grid">
-              <label>性别<input id="gender" placeholder="女性"></label>
-              <label>年龄<input id="age" placeholder="21 岁"></label>
-              <label>人物类型<input id="character_type" placeholder="日本动漫角色"></label>
-              <label>脸型<input id="face" placeholder="微长鹅蛋脸"></label>
+            <div id="characterProfile" class="prompt-stack">
+              <label class="chk-label"><input type="checkbox" id="character_enabled"> 自动合并全局描述与每张图的独立提示词</label>
+              <p>沿用上方触发词。填写任意人物特征即可启用。训练时合并，保留图片原有描述。可用「参数方案」保存设置。</p>
+              <div class="field-grid">
+                <label>性别<input id="gender" placeholder="女性"></label>
+                <label>年龄<input id="age" placeholder="21 岁"></label>
+                <label>人物类型<input id="character_type" placeholder="日本动漫角色"></label>
+                <label>脸型<input id="face" placeholder="微长鹅蛋脸"></label>
+              </div>
+              <label>气质<input id="mood" placeholder="温柔、甜美、轻熟"></label>
+              <label>人物特征<input id="features" placeholder="棕色长卷发、蓝色眼睛、黑色颈带"></label>
+              <label>自定义提示词<input id="custom_prompt" placeholder="补充其他共同描述"></label>
+              <div class="field-grid">
+                <div><label>固定特征<input id="fixed_traits" placeholder="蓝色眼睛"></label><p>交给触发词学习。从训练描述中略去完全匹配的词组。</p></div>
+                <div><label>可变特征<input id="variable_traits" placeholder="白衬衫、微笑"></label><p>共同出现的特征明确写入描述。每张不同的内容请在图下填写。</p></div>
+              </div>
+              <p id="promptTraitNote">词组用逗号或顿号分隔。实际年龄感和特征还取决于图片，建议使用多种服装、表情和动作。</p>
             </div>
-            <label>气质<input id="mood" placeholder="温柔、甜美、轻熟"></label>
-            <label>人物特征<input id="features" placeholder="棕色长卷发、蓝色眼睛、黑色颈带"></label>
-            <label>自定义提示词<input id="custom_prompt" placeholder="补充其他共同描述"></label>
-            <div class="field-grid">
-              <div><label>固定特征<input id="fixed_traits" placeholder="蓝色眼睛"></label><p>交给触发词学习。从训练描述中略去完全匹配的词组。</p></div>
-              <div><label>可变特征<input id="variable_traits" placeholder="白衬衫、微笑"></label><p>共同出现的特征明确写入描述。每张不同的内容请在图下填写。</p></div>
+
+            <div id="styleProfile" class="prompt-stack" hidden>
+              <label class="chk-label"><input type="checkbox" id="style_bind_enabled" checked> 统一把画风触发词绑定到每张训练图的描述</label>
+              <p id="styleBindHelp">推荐开启。开启后使用上方触发词作为画风锚点，任何漏写触发词的训练图都会在训练时自动补齐，原图片和描述文件不会被修改。</p>
+              <label for="style_anchor_prompt">补充画风锚点短语 <small>可选 · 通常留空</small>
+                <textarea id="style_anchor_prompt" placeholder="只使用上方触发词即可。需要多个同义触发词时用逗号分隔，例如 my_artist_style, artist_brush"></textarea>
+              </label>
+              <p>这里只填写画风触发词或同义锚点。不要写线条、厚涂、逆光、Bloom、色调等画风词，这些特征应交给触发词从训练图片中学习。</p>
+              <label for="style_exclude">从训练描述中略去的画风词 <small>可选</small>
+                <input id="style_exclude" type="text" placeholder="例如 厚涂、逆光、赛璐璐、暖色调">
+              </label>
+              <p>如果训练图已有描述里混入画风词，可填在这里。训练时会从每张图的描述中移除这些词，只让触发词与画风绑定；用逗号或顿号分隔。</p>
             </div>
-            <p>词组用逗号或顿号分隔。实际年龄感和特征还取决于图片，建议使用多种服装、表情和动作。</p>
+
             <div class="prompt-result">
-              <div class="block-head"><b>全局训练描述</b><button class="plain" id="editCommon">手动修改</button></div>
+              <div class="block-head"><b id="commonCaptionTitle">全局训练描述</b><button class="plain" id="editCommon">手动修改</button></div>
               <p id="manualHelp" hidden>手动内容替代上方人物描述，触发词和固定、可变规则仍生效。清空后使用自动描述。</p>
               <textarea id="manual_prompt" aria-label="手动全局描述" hidden></textarea>
               <p id="commonCaption" role="status"></p>
             </div>
             <label class="chk-label"><input id="sample_enabled" type="checkbox"> 训练中生成测试图</label>
             <div id="sceneSettings" class="prompt-stack" hidden>
-              <label>测试提示词 · 每行一个场景，最多 6 个<textarea id="sample_scenes" placeholder="正面特写，温柔微笑&#10;侧面全身，站在窗边"></textarea></label>
+              <label><span id="sampleScenesLabel">测试提示词 · 每行一个场景，最多 6 个</span><textarea id="sample_scenes" placeholder="正面特写，温柔微笑&#10;侧面全身，站在窗边"></textarea></label>
               <div class="field-grid">
                 <label>每隔几轮测试<input type="number" id="sample_interval" min="0" max="200" placeholder="留空跟随保存频率"></label>
                 <label>固定随机种子<input type="number" id="sample_seed" min="0" max="4294967295" placeholder="留空跟随训练种子"></label>
@@ -1925,11 +1941,12 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     const legacyPresets = {character:"anime", object:"anime", anime_character:"anime", anime_style:"style"};
     if (Object.hasOwn(labels, cfg.preset)) currentPreset = cfg.preset;
     else if (legacyPresets[cfg.preset]) currentPreset = legacyPresets[cfg.preset];
+    applyPresetMode(currentPreset);
     const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = v; };
     const setChk = (id, v) => { if (v !== undefined) document.getElementById(id).checked = Boolean(v); };
     setVal("projectName", cfg.project);
     setVal("triggerWord", cfg.trigger_word);
-    restorePrompts(cfg);
+    restorePrompts(cfg, currentPreset);
     setVal("epochs", cfg.epochs);
     setVal("saveEvery", cfg.save_every_n_epochs);
     setVal("savePrecision", cfg.save_precision);
@@ -2017,6 +2034,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     invalidateChecks();
     currentPreset = key;
     autoSchedule = true;
+    applyPresetMode(key);
     applySchedule(d);
     byId("learningRate").value = d.learning_rate;
     byId("learningRate").setCustomValidity("");
@@ -2044,7 +2062,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     byId("gradCkpt").checked = true;
     byId("blocksToSwap").value = "";
     byId("useTurboDit").checked = byId("turboDitCache").checked = false;
-    restorePrompts({});
+    restorePrompts({}, "anime");
     selectPreset("anime");
     showToast("已恢复二次元人物单人推荐参数");
   }

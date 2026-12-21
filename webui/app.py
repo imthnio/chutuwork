@@ -51,7 +51,7 @@ if TYPE_CHECKING or __package__:
     )
     from .privacy import clear_private, inventory
     from .prompt_optimizer import OptimizePayload, optimize_prompt
-    from .prompts import PromptSettings
+    from .prompts import PromptSettings, merge, tags
     from .resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from .shared_models import public_roots
     from .transfers import ModelTransfer
@@ -69,7 +69,7 @@ else:
     )
     from privacy import clear_private, inventory
     from prompt_optimizer import OptimizePayload, optimize_prompt
-    from prompts import PromptSettings
+    from prompts import PromptSettings, merge, tags
     from resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from shared_models import public_roots
     from transfers import ModelTransfer
@@ -310,6 +310,22 @@ class TrainPayload(PromptSettings):
     guidance_scale: float = 1.0
     use_turbo_dit: bool = False
     turbo_dit_cache: bool = False
+
+    def global_caption(self):
+        """笔触光影画风只绑定画风触发词与可选锚点，不读取人物特征字段。"""
+        if self.preset == "style":
+            if not self.character_enabled:
+                return ""
+            fixed = tags(self.fixed_traits)
+            if fixed and not self.trigger_word.strip():
+                raise HTTPException(400, "设置要略去的画风词时，请先填写画风触发词")
+            return merge(self.trigger_word, merge(self.manual_prompt, "", omit=fixed))
+        return super().global_caption()
+
+    def trait_description(self):
+        if self.preset == "style":
+            return self.manual_prompt.strip()
+        return super().trait_description()
 
 
 class SaveConfigPayload(BaseModel):

@@ -5,46 +5,119 @@ const characterKeys = ["gender","age","character_type","face","mood","features",
 let previewTimer, previewVersion = 0, sampleSignature = "";
 let referenceImage = "", readingReference = false;
 
+function activePresetKey() {
+  return typeof currentPreset === "string" ? currentPreset : "anime";
+}
+
+function isStyleMode() {
+  return activePresetKey() === "style";
+}
+
 function promptFields() {
   const values = {};
-  for (const id of [...characterKeys,"sample_scenes"]) values[id] = byId(id).value.trim();
-  values.character_enabled = byId("character_enabled").checked;
+  if (isStyleMode()) {
+    // 画风模式复用后端的三项训练描述能力，但不读取隐藏的人物特征：
+    // character_enabled = 统一绑定触发词；manual_prompt = 补充画风锚点；
+    // fixed_traits = 从每张描述中略去的画风词。
+    for (const id of characterKeys) values[id] = "";
+    values.character_enabled = byId("style_bind_enabled").checked;
+    values.manual_prompt = byId("style_anchor_prompt").value.trim();
+    values.fixed_traits = byId("style_exclude").value.trim();
+  } else {
+    for (const id of characterKeys) values[id] = byId(id).value.trim();
+    values.character_enabled = byId("character_enabled").checked;
+  }
+  values.sample_scenes = byId("sample_scenes").value.trim();
   values.sample_enabled = byId("sample_enabled").checked;
   values.sample_seed = byId("sample_seed").value === "" ? null : Number(byId("sample_seed").value);
   values.sample_interval = Number(byId("sample_interval").value);
   return values;
 }
 
-function restorePrompts(cfg) {
-  for (const id of [...characterKeys,"sample_scenes","sample_interval","sample_seed"]) byId(id).value = cfg[id] ?? "";
-  for (const id of ["character_enabled","sample_enabled"]) byId(id).checked = !!cfg[id];
+function restorePrompts(cfg, preset = null) {
+  const style = (preset || cfg.preset || activePresetKey()) === "style";
+  if (style) {
+    for (const id of ["gender","age","character_type","face","mood","features","custom_prompt","variable_traits"]) byId(id).value = cfg[id] ?? "";
+    byId("character_enabled").checked = false;
+    byId("manual_prompt").value = "";
+    byId("style_bind_enabled").checked = cfg.character_enabled !== undefined ? !!cfg.character_enabled : true;
+    byId("style_anchor_prompt").value = cfg.manual_prompt ?? "";
+    byId("style_exclude").value = cfg.fixed_traits ?? "";
+  } else {
+    for (const id of characterKeys) byId(id).value = cfg[id] ?? "";
+    byId("character_enabled").checked = !!cfg.character_enabled;
+    byId("style_bind_enabled").checked = true;
+    byId("style_anchor_prompt").value = "";
+    byId("style_exclude").value = "";
+  }
+  for (const id of ["sample_scenes","sample_interval","sample_seed"]) byId(id).value = cfg[id] ?? "";
+  byId("sample_enabled").checked = !!cfg.sample_enabled;
   byId("profile").open = !!(cfg.character_enabled || cfg.sample_enabled || cfg.use_turbo_dit);
   byId("manual_prompt").hidden = !cfg.manual_prompt;
+  previewPrompts();
+}
+
+function applyPresetMode(key = activePresetKey()) {
+  const style = key === "style";
+  byId("characterProfile").hidden = style;
+  byId("styleProfile").hidden = !style;
+  setText("profileTitle", style ? "画风绑定与训练提示词" : "人物特征与训练提示词");
+  if (style) {
+    byId("triggerWord").placeholder = "例如 my_artist_style";
+    setText("triggerHelp", "建议填写专属画风触发词。每张训练图都会绑定它，出图时带上同一触发词并加载该 LoRA。");
+    setText("commonCaptionTitle", "画风绑定预览");
+    setText("sampleScenesLabel", "测试提示词 · 每行一个场景，最多 6 个（自动带上画风触发词）");
+    byId("sample_scenes").placeholder = "银发少女在雪地里回头微笑\n黑发少年坐在窗边看书";
+  } else {
+    byId("triggerWord").placeholder = "例如 sora_k2";
+    setText("triggerHelp", "上传时自动写入描述，出图时用它唤起特征。");
+    setText("commonCaptionTitle", "全局训练描述");
+    setText("sampleScenesLabel", "测试提示词 · 每行一个场景，最多 6 个");
+    byId("sample_scenes").placeholder = "正面特写，温柔微笑\n侧面全身，站在窗边";
+  }
+  updatePromptPanel();
   previewPrompts();
 }
 
 function updatePromptPanel() {
   const turbo = byId("useTurboDit").checked;
   const testing = turbo || byId("sample_enabled").checked;
+  const style = isStyleMode();
+  const enabled = style ? byId("style_bind_enabled").checked : byId("character_enabled").checked;
   byId("sceneSettings").hidden = !testing;
   byId("sample_enabled").disabled = turbo;
   byId("sample_enabled").indeterminate = turbo && !byId("sample_enabled").checked;
-  byId("manualHelp").hidden = byId("manual_prompt").hidden;
   for (const id of ["sample_seed","sample_interval"]) byId(id).disabled = !testing;
-  setText("sampleHelp", "自动带上触发词，留空使用触发词或首图描述。当前使用 " +
-    (turbo ? "Turbo，显存块交换须为 0。" : "Raw，允许显存块交换。") + "测试会增加训练用时。");
-  setText("profileMode", [byId("character_enabled").checked && "全局描述",testing && "定期测试"].filter(Boolean).join(" · ") || "可选");
-  setText("editCommon",byId("manual_prompt").hidden ? "手动修改" : "恢复自动合成");
+  if (style) {
+    byId("editCommon").hidden = true;
+    byId("manual_prompt").hidden = true;
+    byId("manualHelp").hidden = true;
+    setText("sampleHelp", "测试时自动带上画风触发词；场景写清新角色、动作和地点，不要重复写画风词。留空使用触发词或首图描述。当前使用 " +
+      (turbo ? "Turbo，显存块交换须为 0。" : "Raw，允许显存块交换。") + "测试会增加训练用时。");
+    const binding = enabled ? (byId("triggerWord").value.trim() ? "画风绑定" : "画风绑定 · 待填触发词") : "";
+    setText("profileMode", [binding, testing && "定期测试"].filter(Boolean).join(" · ") || "只使用触发词");
+  } else {
+    byId("editCommon").hidden = false;
+    byId("manualHelp").hidden = byId("manual_prompt").hidden;
+    setText("sampleHelp", "自动带上触发词，留空使用触发词或首图描述。当前使用 " +
+      (turbo ? "Turbo，显存块交换须为 0。" : "Raw，允许显存块交换。") + "测试会增加训练用时。");
+    setText("profileMode", [enabled && "全局描述",testing && "定期测试"].filter(Boolean).join(" · ") || "可选");
+    setText("editCommon",byId("manual_prompt").hidden ? "手动修改" : "恢复自动合成");
+    byId("editCommon").disabled = enabled && byId("manual_prompt").hidden;
+  }
 }
 
 function previewPrompts() {
   clearTimeout(previewTimer);
   const version = ++previewVersion;
+  const style = isStyleMode();
+  const enabled = style ? byId("style_bind_enabled").checked : byId("character_enabled").checked;
   const common = byId("commonCaption");
-  byId("editCommon").disabled = byId("character_enabled").checked && byId("manual_prompt").hidden;
   const cards = document.querySelectorAll("#thumbGrid [data-filename]");
-  if (!byId("character_enabled").checked) {
-    common.textContent = "启用后在这里预览，实际训练描述显示在每张图下方。";
+  if (!enabled) {
+    common.textContent = style
+      ? "勾选「统一把画风触发词绑定到每张训练图的描述」后，在这里预览每张图的最终描述。"
+      : "启用后在这里预览，实际训练描述显示在每张图下方。";
     cards.forEach(el=>el.textContent="");
     return;
   }
@@ -54,9 +127,9 @@ function previewPrompts() {
       const res = await request("/api/prompts/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const data = await res.json();
       if (version !== previewVersion) return;
-      byId("editCommon").disabled = false;
+      if (!style) byId("editCommon").disabled = false;
       common.dataset.draft = data.draft;
-      common.textContent = data.common || "请填写触发词或人物特征";
+      common.textContent = data.common || (style ? "请在上方填写画风触发词，例如 my_artist_style" : "请填写触发词或人物特征");
       cards.forEach(el=>el.textContent=data.captions[el.dataset.filename] || "");
     } catch (error) {
       if (version !== previewVersion) return;
@@ -210,11 +283,14 @@ function bindImagePrompts() {
 function bindStudio() {
   bindImagePrompts();
   byId("profile").addEventListener("input",e=>{
-    if (characterKeys.includes(e.target.id)) byId("character_enabled").checked = true;
+    if (isStyleMode()) {
+      if (["style_anchor_prompt","style_exclude"].includes(e.target.id)) byId("style_bind_enabled").checked = true;
+    } else if (characterKeys.includes(e.target.id)) byId("character_enabled").checked = true;
     previewPrompts();
   });
   for (const id of ["triggerWord","projectName"]) byId(id).addEventListener("input",previewPrompts);
   byId("editCommon").onclick = ()=>{
+    if (isStyleMode()) return;
     const field = byId("manual_prompt");
     if (field.hidden) {
       field.value = byId("character_enabled").checked ? byId("commonCaption").dataset.draft || "" : "";
@@ -248,6 +324,6 @@ function bindStudio() {
   byId("refStops").onclick = e=>{
     if (e.target.tagName === "BUTTON") { byId("refStrength").value = e.target.value; updateReference(); }
   };
-  previewPrompts();
+  applyPresetMode(activePresetKey());
   updateReference();
 }
