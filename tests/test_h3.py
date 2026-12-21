@@ -323,7 +323,10 @@ class H3Tests(unittest.TestCase):
         self.assertFalse(self.client.post("/api/uninstall/preview",json={"model":"krea"}).json()["runtime"])
 
     def test_reference_frame_rate_conversion(self):
-        import av
+        try:
+            import av
+        except ImportError:
+            self.skipTest("PyAV (av) is not installed in the active test interpreter")
         import numpy as np
 
         from webui.h3_worker import reference_frames

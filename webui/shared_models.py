@@ -155,57 +155,56 @@ def roots():
 
 
 def find_files(names, search=None):
-    """Check exact names, never follow directory symlinks recursively or scan /."""
+    """Check exact names in root priority order, never follow directory symlinks recursively or scan /."""
     names = {n.casefold() for n in names}
-    queue = deque(
-        (p, 0)
-        for p in (roots() if search is None else search)
-        if p.is_absolute() and p != Path("/")
-    )
     visited = set()
     end = time.monotonic() + 12
     remaining = 24000
-    while queue and len(visited) < 700 and remaining > 0 and time.monotonic() < end:
-        folder, level = queue.popleft()
-        try:
-            stat = folder.stat()
-            key = stat.st_dev, stat.st_ino
-            if key in visited or folder.resolve() == Path("/"):
-                continue
-            visited.add(key)
-            with os.scandir(folder) as entries:
-                for entry in entries:
-                    remaining -= 1
-                    if remaining < 0 or time.monotonic() >= end:
-                        return
-                    name = entry.name.casefold()
-                    if name in names and entry.is_file():
-                        yield Path(entry.path)
-                    elif (
-                        level < 6
-                        and not name.startswith(".")
-                        and entry.is_dir(follow_symlinks=False)
-                    ):
-                        if re.fullmatch("[0-9a-f]{2}", name) or name in {
-                            "blobs",
-                            "refs",
-                            "node_modules",
-                            "venv",
-                            "output",
-                            "datasets",
-                            "logs",
-                        }:
-                            continue
-                        sub = (Path(entry.path), level + 1)
-                        if re.search(
-                            r"krea|anima|qwen3-vl-4b|diffusion_models|text_encoder|tokenizer|vae|split_files",
-                            name,
-                        ):
-                            queue.appendleft(sub)
-                        elif not name.startswith("models--") and len(queue) < 1400:
-                            queue.append(sub)
-        except (OSError, RuntimeError):
+    for root in (roots() if search is None else search):
+        if not root.is_absolute() or root == Path("/"):
             continue
+        queue = deque([(root, 0)])
+        while queue and len(visited) < 700 and remaining > 0 and time.monotonic() < end:
+            folder, level = queue.popleft()
+            try:
+                stat = folder.stat()
+                key = stat.st_dev, stat.st_ino
+                if key in visited or folder.resolve() == Path("/"):
+                    continue
+                visited.add(key)
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        remaining -= 1
+                        if remaining < 0 or time.monotonic() >= end:
+                            return
+                        name = entry.name.casefold()
+                        if name in names and entry.is_file():
+                            yield Path(entry.path)
+                        elif (
+                            level < 6
+                            and not name.startswith(".")
+                            and entry.is_dir(follow_symlinks=False)
+                        ):
+                            if re.fullmatch("[0-9a-f]{2}", name) or name in {
+                                "blobs",
+                                "refs",
+                                "node_modules",
+                                "venv",
+                                "output",
+                                "datasets",
+                                "logs",
+                            }:
+                                continue
+                            sub = (Path(entry.path), level + 1)
+                            if re.search(
+                                r"krea|anima|qwen3-vl-4b|diffusion_models|text_encoder|tokenizer|vae|split_files",
+                                name,
+                            ):
+                                queue.appendleft(sub)
+                            elif not name.startswith("models--") and len(queue) < 1400:
+                                queue.append(sub)
+            except (OSError, RuntimeError):
+                continue
 
 
 def matches(path, key):
