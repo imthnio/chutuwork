@@ -1,5 +1,7 @@
 "use strict";
 
+const DEFAULT_STYLE_ANCHOR_PROMPT = "Modern Japanese anime illustration style, delicate and ethereal aesthetic. Ultra-fine colored lineart with subtle warm reddish-brown outlines instead of harsh black lines. Hybrid cel-shading and soft painterly rendering, combining crisp shadow edges with smooth airbrush gradients and translucent light layers. Feather-light, wispy brushwork with a slightly hazy, soft-focus finish. Dramatic backlighting and luminous glowing rim light, featuring prominent bloom, halation, and radiant highlight bleed. Subtle subsurface scattering with warm pinkish saturation along the shadow boundaries. Low-saturation, muted pastel palette with refined cool-and-warm color contrast: cool desaturated lavender-gray shadows balanced against warm creamy-gold highlights. Cinematic shallow depth of field, heavily blurred atmospheric background filled with soft circular bokeh and floating light particles, creating a dreamy, airy, and luminous mood.";
+
 const characterKeys = ["gender","age","character_type","face","mood","features",
   "custom_prompt","fixed_traits","variable_traits","manual_prompt"];
 let previewTimer, previewVersion = 0, sampleSignature = "";
@@ -41,13 +43,13 @@ function restorePrompts(cfg, preset = null) {
     byId("character_enabled").checked = false;
     byId("manual_prompt").value = "";
     byId("style_bind_enabled").checked = cfg.character_enabled !== undefined ? !!cfg.character_enabled : true;
-    byId("style_anchor_prompt").value = cfg.manual_prompt ?? "";
+    byId("style_anchor_prompt").value = cfg.manual_prompt ?? DEFAULT_STYLE_ANCHOR_PROMPT;
     byId("style_exclude").value = cfg.fixed_traits ?? "";
   } else {
     for (const id of characterKeys) byId(id).value = cfg[id] ?? "";
     byId("character_enabled").checked = !!cfg.character_enabled;
     byId("style_bind_enabled").checked = true;
-    byId("style_anchor_prompt").value = "";
+    byId("style_anchor_prompt").value = DEFAULT_STYLE_ANCHOR_PROMPT;
     byId("style_exclude").value = "";
   }
   for (const id of ["sample_scenes","sample_interval","sample_seed"]) byId(id).value = cfg[id] ?? "";

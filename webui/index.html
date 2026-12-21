@@ -166,11 +166,11 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 
             <div id="styleProfile" class="prompt-stack" hidden>
               <label class="chk-label"><input type="checkbox" id="style_bind_enabled" checked> 统一把画风触发词绑定到每张训练图的描述</label>
-              <p id="styleBindHelp">推荐开启。开启后使用上方触发词作为画风锚点，任何漏写触发词的训练图都会在训练时自动补齐，原图片和描述文件不会被修改。</p>
-              <label for="style_anchor_prompt">补充画风锚点短语 <small>可选 · 通常留空</small>
-                <textarea id="style_anchor_prompt" placeholder="只使用上方触发词即可。需要多个同义触发词时用逗号分隔，例如 my_artist_style, artist_brush"></textarea>
+              <p id="styleBindHelp">推荐开启。开启后会把上方触发词与下方画风锚点提示词一起合并到每张训练图的最终描述，任何漏写触发词的训练图都会自动补齐，原图片和原描述文件不会被修改。</p>
+              <label for="style_anchor_prompt">画风锚点提示词 <small>已预填 · 可修改或清空</small>
+                <textarea id="style_anchor_prompt" placeholder="例如 my_artist_style, artist_brush，或一段详细的画风描述">Modern Japanese anime illustration style, delicate and ethereal aesthetic. Ultra-fine colored lineart with subtle warm reddish-brown outlines instead of harsh black lines. Hybrid cel-shading and soft painterly rendering, combining crisp shadow edges with smooth airbrush gradients and translucent light layers. Feather-light, wispy brushwork with a slightly hazy, soft-focus finish. Dramatic backlighting and luminous glowing rim light, featuring prominent bloom, halation, and radiant highlight bleed. Subtle subsurface scattering with warm pinkish saturation along the shadow boundaries. Low-saturation, muted pastel palette with refined cool-and-warm color contrast: cool desaturated lavender-gray shadows balanced against warm creamy-gold highlights. Cinematic shallow depth of field, heavily blurred atmospheric background filled with soft circular bokeh and floating light particles, creating a dreamy, airy, and luminous mood.</textarea>
               </label>
-              <p>这里只填写画风触发词或同义锚点。不要写线条、厚涂、逆光、Bloom、色调等画风词，这些特征应交给触发词从训练图片中学习。</p>
+              <p>已预填默认的现代日系梦幻画风描述：极细彩色线稿、暖红棕描边、平涂结合柔和半厚涂、逆光轮廓光、Bloom 与光晕、暖粉次表面散射、低饱和冷暖对比和浅景深圆形散景。这段提示词会与触发词共同出现在每张训练图的最终描述里，可按需要增删；清空后仅使用触发词。</p>
               <label for="style_exclude">从训练描述中略去的画风词 <small>可选</small>
                 <input id="style_exclude" type="text" placeholder="例如 厚涂、逆光、赛璐璐、暖色调">
               </label>

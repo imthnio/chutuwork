@@ -247,8 +247,18 @@ class WebTests(unittest.TestCase):
         self.assertRegex(profile, r'<input type="checkbox" id="style_bind_enabled" checked>')
         script = self.client.get("/studio.js").text
         for token in ("画风绑定与训练提示词", "style_bind_enabled", "style_anchor_prompt", "style_exclude",
-                      "applyPresetMode", "isStyleMode", "不要重复写画风词"):
+                      "applyPresetMode", "isStyleMode", "不要重复写画风词", "DEFAULT_STYLE_ANCHOR_PROMPT"):
             self.assertIn(token, script)
+        textarea = re.search(r'<textarea id="style_anchor_prompt"[^>]*>([^<]+)</textarea>', html).group(1)
+        constant = re.search(r'const DEFAULT_STYLE_ANCHOR_PROMPT = "([^"]+)";', script).group(1)
+        self.assertEqual(textarea, constant)
+        self.assertTrue(textarea.startswith("Modern Japanese anime illustration style, delicate and ethereal aesthetic."))
+        self.assertTrue(textarea.endswith("creating a dreamy, airy, and luminous mood."))
+        for phrase in ("Ultra-fine colored lineart", "Hybrid cel-shading and soft painterly rendering",
+                       "Dramatic backlighting and luminous glowing rim light", "bloom, halation, and radiant highlight bleed",
+                       "warm pinkish saturation along the shadow boundaries", "cool desaturated lavender-gray shadows",
+                       "warm creamy-gold highlights", "soft circular bokeh and floating light particles"):
+            self.assertIn(phrase, textarea)
         self.assertIn("applyPresetMode(key)", html)
         self.assertIn('restorePrompts(cfg, currentPreset)', html)
         self.assertIn('restorePrompts({}, "anime")', html)
@@ -283,6 +293,22 @@ class WebTests(unittest.TestCase):
         missing_trigger = self.post("prompts/preview", **dict(form, manual_prompt="", trigger_word="", fixed_traits="厚涂"))
         self.assertEqual(missing_trigger.status_code, 400)
         self.assertIn("画风触发词", missing_trigger.json()["detail"])
+
+    def test_prefilled_style_anchor_is_merged_with_trigger_for_training(self):
+        html = self.client.get("/").text
+        script = self.client.get("/studio.js").text
+        default_prompt = re.search(r'const DEFAULT_STYLE_ANCHOR_PROMPT = "([^"]+)";', script).group(1)
+        self.assertIn(default_prompt, html)
+        self.upload("anchor.png")
+        self.post("captions/single", project="my_krea2_lora", filename="anchor.png", caption="少女站在樱花树下")
+        form = {"project": "my_krea2_lora", "trigger_word": "my_artist_style", "preset": "style",
+                "character_enabled": True, "manual_prompt": default_prompt, "fixed_traits": ""}
+        data = self.post("prompts/preview", **form).json()
+        self.assertEqual(data["common"], "my_artist_style, " + default_prompt)
+        self.assertEqual(data["captions"]["anchor.png"], "my_artist_style, " + default_prompt + ", 少女站在樱花树下")
+        cleared = self.post("prompts/preview", **dict(form, manual_prompt="")).json()
+        self.assertEqual(cleared["common"], "my_artist_style")
+        self.assertEqual(cleared["captions"]["anchor.png"], "my_artist_style, 少女站在樱花树下")
 
     def test_manual_schedule_and_legacy_sampling_are_preserved(self):
         plan = AppState(self.root).resolve_train_params(TrainPayload(
