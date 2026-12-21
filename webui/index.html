@@ -50,36 +50,36 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <span class="brand-word"><b>ChuX</b><i>Studio</i><small>本地出图工作台</small></span>
     </a>
     <div class="appbar-actions">
-      <div id="gemFeedback" class="idle" role="status">
-        <div class="task-dock-main">
-          <div class="task-dock-top">
-            <span class="task-dot"></span>
-            <span class="model-tag tag-gem">Anima-Gem</span>
-            <span id="gemMsg" class="task-msg">正在检查模型…</span>
-            <b id="gemPct" class="task-pct" hidden>0%</b>
-          </div>
-          <div class="meter task-meter" id="gemMeter" hidden><progress id="gemProgress" max="100"></progress></div>
-        </div>
-        <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
-      </div>
-      <div id="kreaTaskDock" class="idle" role="status">
-        <div class="task-dock-main">
-          <div class="task-dock-top">
-            <span class="task-dot"></span>
-            <span class="model-tag tag-krea">Krea 2</span>
-            <span id="kreaDockMsg" class="task-msg"></span>
-            <b id="kreaDockPct" class="task-pct" hidden>0%</b>
-          </div>
-          <div class="meter task-meter" id="kreaDockMeter"><progress id="kreaDockProgress" max="100"></progress></div>
-        </div>
-        <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
-      </div>
-      <button class="appbar-btn" id="envBtn" hidden onclick="openEnvironment()"><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg><span>运行环境</span></button>
+      <button class="appbar-btn" id="envBtn" type="button" hidden onclick="openEnvironment()"><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg><span>运行环境</span></button>
       <a class="appbar-btn appbar-link" id="proLink" target="_blank" rel="noopener noreferrer" title="打开 Next Trainer 专业版"><svg class="ico" aria-hidden="true"><use href="#spark"/></svg><span class="appbar-btn-text">Next Trainer</span></a>
       <button class="appbar-icon" id="themeToggle" type="button" aria-label="切换深浅色" title="切换深浅色"><svg class="ico theme-sun" aria-hidden="true"><use href="#sun"/></svg><svg class="ico theme-moon" aria-hidden="true"><use href="#moon"/></svg><span class="appbar-btn-text" id="themeLabel">浅色模式</span></button>
       <button class="appbar-icon" id="guideBtn" type="button" onclick="byId('help').showModal()" aria-label="新手指南" title="新手指南（?）"><svg class="ico" aria-hidden="true"><use href="#book"/></svg><span class="appbar-btn-text">新手指南</span></button>
     </div>
   </header>
+  <div id="gemFeedback" class="idle" role="status">
+    <div class="task-dock-main">
+      <div class="task-dock-top">
+        <span class="task-dot"></span>
+        <span class="model-tag tag-gem">Anima-Gem</span>
+        <span id="gemMsg" class="task-msg">正在检查模型…</span>
+        <b id="gemPct" class="task-pct" hidden>0%</b>
+      </div>
+      <div class="meter task-meter" id="gemMeter" hidden><progress id="gemProgress" max="100"></progress></div>
+    </div>
+    <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
+  </div>
+  <div id="kreaTaskDock" class="idle" role="status">
+    <div class="task-dock-main">
+      <div class="task-dock-top">
+        <span class="task-dot"></span>
+        <span class="model-tag tag-krea">Krea 2</span>
+        <span id="kreaDockMsg" class="task-msg"></span>
+        <b id="kreaDockPct" class="task-pct" hidden>0%</b>
+      </div>
+      <div class="meter task-meter" id="kreaDockMeter"><progress id="kreaDockProgress" max="100"></progress></div>
+    </div>
+    <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
+  </div>
   <nav role="tablist" class="studio-nav mode-switch" id="studioNav" aria-label="工作区">
       <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true" title="Krea 2（Alt+1）"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg><span>Krea 2</span></button>
       <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false" title="Anima-Gem（Alt+2）"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg><span>Anima-Gem</span></button>
@@ -323,7 +323,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
                 <div class="adv-desc">第一个值是同时处理的图片数，越大越占显存。第二个值是累积几批再更新一次。初次均填 1。</div>
               </div>
               <div class="adv-ctrl">
-                <div style="grid-template-columns:1fr 1fr">
+                <div class="adv-cols-2">
                   <input type="number" id="batchSize" value="1" min="1" max="8" title="Batch Size" onchange="renderTomlPreview()" />
                   <input type="number" id="gradAccum" value="1" min="1" max="16" title="梯度累积" onchange="renderTomlPreview()" />
                 </div>
@@ -374,7 +374,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
                 <div class="adv-desc">AdamW8bit 可节省显存。第二个值限制单次更新幅度，建议保留 1，设为 0 会关闭限制。</div>
               </div>
               <div class="adv-ctrl">
-                <div style="grid-template-columns:1.4fr 1fr">
+                <div class="adv-cols-2-wide">
                   <select id="optimizerType" onchange="renderTomlPreview()">
                     <option value="adamw8bit" selected>AdamW8bit</option>
                     <option value="adamw">AdamW</option>
@@ -390,7 +390,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
                 <div class="adv-desc">第一个值控制能学习的细节量，越大文件越大。第二个值会影响更新强度，先用预设搭配。</div>
               </div>
               <div class="adv-ctrl">
-                <div style="grid-template-columns:1fr 1fr">
+                <div class="adv-cols-2">
                   <input type="number" id="networkDim" value="32" min="4" max="256" step="4" title="Rank (Dim)" onchange="renderTomlPreview()" />
                   <input type="number" id="networkAlpha" value="32" min="1" max="256" step="1" title="Alpha" onchange="renderTomlPreview()" />
                 </div>
@@ -430,7 +430,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
               </div>
               <div class="adv-ctrl">
                 <label class="switch"><input type="checkbox" id="useTurboDit" onchange="renderTomlPreview()" /><span class="slider"></span></label>
-                <label id="turboCacheWrap" style="display:none;margin:0;flex-direction:row;align-items:center;gap:6px;font-size:12px;font-weight:500;">
+                <label id="turboCacheWrap" class="turbo-cache-label">
                   <input type="checkbox" id="turboDitCache" onchange="renderTomlPreview()" /> 缓存加速
                 </label>
               </div>
@@ -441,7 +441,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
                 <div class="adv-desc">默认随图片分辨率自动调整，适合横竖图混合训练。选 shift 才使用第二格固定偏移。第三格仅为兼容旧配置保留，不参与训练。</div>
               </div>
               <div class="adv-ctrl">
-                <div style="grid-template-columns:1.2fr 0.8fr 0.7fr">
+                <div class="adv-cols-3">
                   <select id="timestepSampling" onchange="renderTomlPreview()">
                     <option value="sigmoid">sigmoid</option>
                     <option value="shift">shift</option>
@@ -1106,7 +1106,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   </div>
   <p class="media-preview-info" id="mediaPreviewInfo"></p>
 </dialog>
-<dialog id="h3Choose"><h2>选择工作台图片</h2><p>可多次选取同一人物的不同视角。</p><div id="h3Picker"></div></dialog>
+<dialog id="h3Choose" aria-labelledby="h3ChooseTitle"><h2 id="h3ChooseTitle">选择工作台图片</h2><p>可多次选取同一人物的不同视角。</p><div id="h3Picker"></div></dialog>
 <dialog id="removeModel" aria-labelledby="removeTitle">
   <h2 id="removeTitle">卸载模型</h2>
   <p>只移除当前模型的本地文件。请先备份需要保留的内容，删除后无法恢复。</p>
@@ -1146,31 +1146,31 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     </div>
   </div>
 </dialog>
-<dialog id="privacyDialog">
-  <h2>清除训练机隐私数据</h2>
+<dialog id="privacyDialog" aria-labelledby="privacyTitle">
+  <h2 id="privacyTitle">清除训练机隐私数据</h2>
   <p>以下内容来自 Krea 2 的全部项目，包括共用 output 目录下的模型和图片。Anima-Gem 和 H3 文件请在卸载时另行清理。删除后无法恢复，请先下载需要保留的文件。</p>
   <div id="privacyInfo"></div>
   <p>保留运行环境、底模和硬件配置。不涉及其他应用、云平台快照或你的本机文件。普通删除不保证磁盘无法恢复。</p>
   <label for="privacyAnswer">输入「清除隐私」确认</label><input id="privacyAnswer" autocomplete="off">
   <div class="tools"><button class="btn" onclick="byId('privacyDialog').close()">取消</button><button id="purge" class="btn btn-danger" disabled>永久清除全部项目数据</button></div>
 </dialog>
-<dialog id="splitDialog">
-  <h2>角色设定图智能拆分</h2>
+<dialog id="splitDialog" aria-labelledby="splitTitle">
+  <h2 id="splitTitle">角色设定图智能拆分</h2>
   <p id="splitStatus"></p>
   <canvas id="sheetCanvas" aria-label="在设定图上拖动框选"></canvas>
   <div class="block-head"><div class="line"><button class="btn btn-sm" id="pickPeople">只选推荐</button><button class="btn btn-sm" id="pickNone">取消全选</button></div><p>可在原图拖出新框，或点「重框」后重画。独立物件、模糊和小图默认不选。</p></div>
   <div id="cutGrid"></div>
   <div class="bulk-bar"><strong id="cutCount"></strong><button class="btn btn-primary" id="confirmCuts">加入训练集</button></div>
 </dialog>
-<dialog id="envDialog"></dialog>
-<dialog id="presetModal">
-  <h2>参数方案</h2><p>保存项目名、触发词和进阶设置，不含图片或模型。载入方案会切换项目。</p>
-  <button class="btn btn-soft" onclick="saveCurrentConfig()">保存当前参数</button>
+<dialog id="envDialog" aria-label="运行环境与模型状态"></dialog>
+<dialog id="presetModal" aria-labelledby="presetModalTitle">
+  <h2 id="presetModalTitle">参数方案</h2><p>保存项目名、触发词和进阶设置，不含图片或模型。载入方案会切换项目。</p>
+  <button class="btn btn-soft" type="button" onclick="saveCurrentConfig()">保存当前参数</button>
   <div id="savedConfigList"></div>
 </dialog>
-<dialog id="historyModal"><h2>训练历史</h2><p>载入只会恢复当时的设置，不会立即训练。</p><div id="historyList"></div></dialog>
-<dialog id="help">
-  <h2>第一次训练 LoRA</h2>
+<dialog id="historyModal" aria-labelledby="historyModalTitle"><h2 id="historyModalTitle">训练历史</h2><p>载入只会恢复当时的设置，不会立即训练。</p><div id="historyList"></div></dialog>
+<dialog id="help" aria-labelledby="helpTitle">
+  <h2 id="helpTitle">第一次训练 LoRA</h2>
   <p>LoRA 是一个小模型，让 Krea 2 学会你指定的二次元角色或笔触光影画风。训练目标只保留四类：二次元人物单人、二次元人物双人、二次元人物3人-10人、笔触光影画风。</p>
   <details open><summary>怎样选图和起名？</summary>项目名填 my_anime_style，触发词填 sora_k2 或 my_artist_style。单人角色选同一角色的 10–30 张清晰单人图；双人或 3–10 人群像要覆盖每位角色；笔触光影画风选同一位画师的 10–30 张图，人物、动作和场景尽量多样，但线条、上色、笔触和光影要统一。去掉水印、字幕和重复图。用原项目名可找回之前的图片。</details>
   <details><summary>什么是触发词和图片描述？</summary>触发词是你给特征起的名字。上传后可在缩略图下面补充变化的细节，例如 sks_cat, sitting on a sofa。修改上方触发词只影响新图，旧图可以批量补写。勾选覆盖会清空原有描述，只留下新词。</details>
@@ -1182,7 +1182,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   <details><summary>公盘模型为什么比我的剩余空间还大？</summary>公盘是平台提供的共享存储。标为「公盘」的模型只在实例里建立链接，列表显示的是文件大小，不会从个人盘再扣一次。标为「个人盘」的文件占用你自己的空间。训练图、缓存、成品和生成图片仍需个人盘空间。可用内存包括估计能回收的文件缓存。</details>
   <details><summary>传输时间怎么算？</summary>按最近的传输速度估算，网速波动时数字也会变化。图片按原文件大小统计。底模逐个下载，全部剩余时间还会计入后续缺失文件的估计大小。未收到总大小时只显示已传数据。可切换训练、生成和文件管理页面。上传按训练机确认收到的数据计算，传输时请勿刷新或关闭网页。</details>
 </dialog>
-<dialog id="question">
+<dialog id="question" aria-labelledby="questionTitle">
   <form method="dialog">
     <h2 id="questionTitle"></h2><p id="questionText"></p>
     <input type="text" id="answer" aria-labelledby="questionText">
@@ -2113,15 +2113,15 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     document.getElementById("savedConfigList").innerHTML = keys.length ? keys.map(k => `
       <div class="out-row">
         <div>
-          <div style="font-weight:600; font-size:13.5px;">${escapeHtml(k)}</div>
-          <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(cfgs[k].saved_at || "")}</div>
+          <div class="modal-item-title">${escapeHtml(k)}</div>
+          <div class="modal-item-meta">${escapeHtml(cfgs[k].saved_at || "")}</div>
         </div>
-        <div style="display:flex; gap:6px;">
-          <button class="btn btn-soft btn-sm" onclick='loadSavedConfig(${escapeHtml(JSON.stringify(k))})'>载入</button>
-          <button class="btn btn-danger btn-sm" onclick='deleteSavedConfig(${escapeHtml(JSON.stringify(k))})'>删除</button>
+        <div class="modal-item-actions">
+          <button type="button" class="btn btn-soft btn-sm" onclick='loadSavedConfig(${escapeHtml(JSON.stringify(k))})'>载入</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick='deleteSavedConfig(${escapeHtml(JSON.stringify(k))})'>删除</button>
         </div>
       </div>
-    `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无保存方案，可点「保存当前参数」存下当前配置。</div>`;
+    `).join("") : `<div class="modal-empty">暂无保存方案，可点「保存当前参数」存下当前配置。</div>`;
     if (!byId("presetModal").open) byId("presetModal").showModal();
   }
 
@@ -2130,12 +2130,12 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     document.getElementById("historyList").innerHTML = hist.length ? hist.map((h, i) => `
       <div class="out-row">
         <div>
-          <div style="font-weight:600; font-size:13.5px;">${escapeHtml(h.project)} · ${escapeHtml(labels[h.preset] || h.preset || "")}</div>
-          <div style="font-size:12px; color:var(--muted);">${escapeHtml(h.time)} · ${escapeHtml(h.epochs)}轮 · ${escapeHtml(h.resolution)}px · 学习率 ${escapeHtml(h.lr)}</div>
+          <div class="modal-item-title">${escapeHtml(h.project)} · ${escapeHtml(labels[h.preset] || h.preset || "")}</div>
+          <div class="modal-item-meta">${escapeHtml(h.time)} · ${escapeHtml(h.epochs)}轮 · ${escapeHtml(h.resolution)}px · 学习率 ${escapeHtml(h.lr)}</div>
         </div>
-        <button class="btn btn-soft btn-sm" onclick="restoreHistory(${i})">载入参数</button>
+        <button type="button" class="btn btn-soft btn-sm" onclick="restoreHistory(${i})">载入参数</button>
       </div>
-    `).join("") : `<div style="font-size:13px; color:var(--muted);">暂无历史记录</div>`;
+    `).join("") : `<div class="modal-empty">暂无历史记录</div>`;
     byId("historyModal").showModal();
   }
 
@@ -2476,6 +2476,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       }
     });
     const button = document.createElement("button");
+    button.type = "button";
     button.className = "close";
     button.textContent = "×";
     button.setAttribute("aria-label","关闭");

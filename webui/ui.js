@@ -359,11 +359,25 @@
     openMediaPreview('image', anchor.href, image.alt || '', anchor.href);
   }, true);
 
-  /* ---------- Guide dialog returns keyboard focus to its launcher ---------- */
-  var guideDialog = doc.getElementById('help');
-  var guideButton = doc.getElementById('guideBtn');
-  if (guideDialog && guideButton) {
-    guideDialog.addEventListener('close', function () { guideButton.focus({ preventScroll: true }); });
+  /* ---------- All dialogs return keyboard focus to their launcher ---------- */
+  var dialogTriggers = typeof WeakMap === 'function' ? new WeakMap() : null;
+  if (typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal && dialogTriggers) {
+    var nativeShowModal = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function () {
+      var active = doc.activeElement;
+      if (active && active !== doc.body && !this.contains(active)) dialogTriggers.set(this, active);
+      return nativeShowModal.apply(this, arguments);
+    };
+    $$('dialog').forEach(function (dlg) {
+      if (dlg.id === 'mediaPreview') return;
+      dlg.addEventListener('close', function () {
+        var launcher = dialogTriggers.get(dlg);
+        dialogTriggers.delete(dlg);
+        if (launcher && launcher.isConnected && typeof launcher.focus === 'function' && launcher.getClientRects().length) {
+          launcher.focus({ preventScroll: true });
+        }
+      });
+    });
   }
 
   /* ---------- First-paint skeletons prevent empty-layout jumps ---------- */
