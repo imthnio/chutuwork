@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FAFAFA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)">
 <title>出图工作台</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%230a84ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12l4.8 12.2L49 29l-12.2 4.8L32 46l-4.8-12.2L15 29l12.2-4.8z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2318181B'/%3E%3Cpath d='M32 13l4.4 14.6L51 32l-14.6 4.4L32 51l-4.4-14.6L13 32l14.6-4.4z' fill='%23FAFAFA'/%3E%3Ccircle cx='48' cy='16' r='6' fill='%23EC4899'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/app.css">
 <script>
 /* Apply the saved theme before first paint. */
@@ -32,6 +32,9 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
     <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M4 9a8.6 8.6 0 0 1 16 1m0 5a8.6 8.6 0 0 1-16-1"/></symbol>
     <symbol id="tag" viewBox="0 0 24 24"><path d="M3 4h9l10 10-8 8L3 11z"/><circle cx="8" cy="9" r="1"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5 8.6 8.6 0 1 0 20.5 14.2z"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
     <symbol id="stack" viewBox="0 0 96 72">
       <rect x="10" y="12" width="52" height="40" rx="5" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-7 36 32)"/>
       <rect x="26" y="16" width="58" height="46" rx="5" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
@@ -41,101 +44,57 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 </svg>
 <a class="skip-link" href="#mainContent">跳到主要内容</a>
 <div class="studio" id="studio">
-  <aside class="rail" id="rail" aria-label="模型与工作区">
-    <div class="rail-top">
-      <a class="rail-brand" href="#/krea/train" aria-label="出图工作台 · 回到 Krea 2">
-        <span class="rail-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 13h16M20 9v22M12 27h16M13 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
-        <span class="rail-word"><b>出图工作台</b><small>STUDIO · 6008</small></span>
-      </a>
-      <button class="rail-toggle" id="railToggle" type="button" aria-controls="rail" aria-expanded="true" aria-label="收起导航栏" title="收起 / 展开导航栏（Alt+B）">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
+  <header class="appbar" id="appbar">
+    <a class="brand" href="#/krea/train" aria-label="ChuX Studio · 出图工作台 · 回到 Krea 2">
+      <span class="brand-mark" aria-hidden="true"><svg class="ico"><use href="#spark"/></svg></span>
+      <span class="brand-word"><b>ChuX</b><i>Studio</i><small>本地出图工作台</small></span>
+    </a>
+    <div class="appbar-actions">
+      <div id="gemFeedback" class="idle" role="status">
+        <div class="task-dock-main">
+          <div class="task-dock-top">
+            <span class="task-dot"></span>
+            <span class="model-tag tag-gem">Anima-Gem</span>
+            <span id="gemMsg" class="task-msg">正在检查模型…</span>
+            <b id="gemPct" class="task-pct" hidden>0%</b>
+          </div>
+          <div class="meter task-meter" id="gemMeter" hidden><progress id="gemProgress" max="100"></progress></div>
+        </div>
+        <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
+      </div>
+      <div id="kreaTaskDock" class="idle" role="status">
+        <div class="task-dock-main">
+          <div class="task-dock-top">
+            <span class="task-dot"></span>
+            <span class="model-tag tag-krea">Krea 2</span>
+            <span id="kreaDockMsg" class="task-msg"></span>
+            <b id="kreaDockPct" class="task-pct" hidden>0%</b>
+          </div>
+          <div class="meter task-meter" id="kreaDockMeter"><progress id="kreaDockProgress" max="100"></progress></div>
+        </div>
+        <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
+      </div>
+      <button class="appbar-btn" id="envBtn" hidden onclick="openEnvironment()"><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg><span>运行环境</span></button>
+      <a class="appbar-btn appbar-link" id="proLink" target="_blank" rel="noopener noreferrer" title="打开 Next Trainer 专业版"><svg class="ico" aria-hidden="true"><use href="#spark"/></svg><span class="appbar-btn-text">Next Trainer</span></a>
+      <button class="appbar-icon" id="themeToggle" type="button" aria-label="切换深浅色" title="切换深浅色"><svg class="ico theme-sun" aria-hidden="true"><use href="#sun"/></svg><svg class="ico theme-moon" aria-hidden="true"><use href="#moon"/></svg><span class="appbar-btn-text" id="themeLabel">浅色模式</span></button>
+      <button class="appbar-icon" id="guideBtn" type="button" onclick="byId('help').showModal()" aria-label="新手指南" title="新手指南（?）"><svg class="ico" aria-hidden="true"><use href="#book"/></svg><span class="appbar-btn-text">新手指南</span></button>
     </div>
-    <p class="rail-kicker"><span>工作区</span><i>WORKSPACES</i></p>
-    <nav role="tablist" class="rail-nav" aria-label="工作区">
-      <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true" title="Krea 2（Alt+1）">
-        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg></span>
-        <span class="rail-text"><b>Krea 2</b><small>LoRA 训练 · 图像生成</small></span>
-        <span class="rail-idx" aria-hidden="true">01</span>
-      </button>
-      <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false" title="Anima-Gem（Alt+2）">
-        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg></span>
-        <span class="rail-text"><b>Anima-Gem</b><small>二次元出图 · 角色训练</small></span>
-        <span class="rail-idx" aria-hidden="true">02</span>
-      </button>
-      <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false" title="MINIMAX-H3（Alt+3）">
-        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#play"/></svg></span>
-        <span class="rail-text"><b>MINIMAX-H3</b><small>视频生成 · 角色 LoRA</small></span>
-        <span class="rail-idx" aria-hidden="true">03</span>
-      </button>
-      <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false" title="文件管理（Alt+4）">
-        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#folder"/></svg></span>
-        <span class="rail-text"><b>文件管理</b><small>成品 · 模型 · 清理</small></span>
-        <span class="rail-count" id="filesCountBadge">0</span>
-      </button>
+  </header>
+  <nav role="tablist" class="studio-nav mode-switch" id="studioNav" aria-label="工作区">
+      <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true" title="Krea 2（Alt+1）"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg><span>Krea 2</span></button>
+      <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false" title="Anima-Gem（Alt+2）"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg><span>Anima-Gem</span></button>
+      <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false" title="MINIMAX-H3（Alt+3）"><svg class="ico" aria-hidden="true"><use href="#play"/></svg><span>MINIMAX-H3</span></button>
+      <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false" title="文件管理（Alt+4）"><svg class="ico" aria-hidden="true"><use href="#folder"/></svg><span>文件管理</span><small class="nav-count" id="filesCountBadge">0</small></button>
     </nav>
-    <div class="rail-foot">
-      <button class="rail-tool" id="themeToggle" type="button" aria-label="切换深浅色" title="切换深浅色">
-        <span class="theme-orb" aria-hidden="true"><svg viewBox="0 0 20 20"><circle class="orb-sun" cx="10" cy="10" r="3.4"/><path class="orb-rays" d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M15.8 4.2l-1.7 1.7M5.9 14.1l-1.7 1.7"/></svg></span>
-        <span class="rail-text"><b id="themeLabel">浅色模式</b><small>深 / 浅色主题</small></span>
-      </button>
-      <button class="rail-tool" type="button" onclick="byId('help').showModal()" title="新手指南（?）">
-        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#book"/></svg></span>
-        <span class="rail-text"><b>新手指南</b><small>第一次训练 LoRA</small></span>
-      </button>
-      <a class="rail-tool" id="proLink" target="_blank" rel="noopener noreferrer" title="打开 Next Trainer 专业版">
-        <span class="rail-ico"><svg class="ico" aria-hidden="true"><use href="#spark"/></svg></span>
-        <span class="rail-text"><b>专业版</b><small>Next Trainer</small></span>
-        <svg class="rail-ext" aria-hidden="true"><use href="#arrow"/></svg>
-      </a>
-    </div>
-    <p class="rail-meta"><i class="live-dot" aria-hidden="true"></i><span class="rail-text">数据保存在当前实例<br><small>LOCAL DATA · NO CLOUD</small></span></p>
-  </aside>
 
   <div class="workbench">
-    <header class="topbar">
-      <div class="crumb" aria-label="当前位置">
-        <span class="crumb-root">工作台</span><i aria-hidden="true">/</i><span id="crumbTitle">Krea 2</span><i aria-hidden="true">/</i><span id="crumbMode">LoRA 训练</span>
-      </div>
-      <div class="topbar-tools">
-        <div id="gemFeedback" class="idle" role="status">
-          <div class="task-dock-main">
-            <div class="task-dock-top">
-              <span class="task-dot"></span>
-              <span class="model-tag tag-gem">Anima-Gem</span>
-              <span id="gemMsg" class="task-msg">正在检查模型…</span>
-              <b id="gemPct" class="task-pct" hidden>0%</b>
-            </div>
-            <div class="meter task-meter" id="gemMeter" hidden>
-              <progress id="gemProgress" max="100"></progress>
-            </div>
-          </div>
-          <button id="gemStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button>
-        </div>
-        <div id="kreaTaskDock" class="idle" role="status">
-          <div class="task-dock-main">
-            <div class="task-dock-top">
-              <span class="task-dot"></span>
-              <span class="model-tag tag-krea">Krea 2</span>
-              <span id="kreaDockMsg" class="task-msg"></span>
-              <b id="kreaDockPct" class="task-pct" hidden>0%</b>
-            </div>
-            <div class="meter task-meter" id="kreaDockMeter">
-              <progress id="kreaDockProgress" max="100"></progress>
-            </div>
-          </div>
-          <button id="kreaDockStop" class="btn btn-danger btn-sm" type="button">停止任务</button>
-        </div>
-        <button class="btn btn-quiet" id="envBtn" hidden onclick="openEnvironment()"><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg>运行环境</button>
-      </div>
-    </header>
-
     <section class="masthead" aria-labelledby="pageTitle">
       <div class="masthead-copy">
-        <p class="eyebrow"><i class="eyebrow-rule" aria-hidden="true"></i>LOCAL STUDIO<i class="eyebrow-sep" aria-hidden="true">/</i><span>VOL. 6008</span></p>
+        <p class="eyebrow"><i class="eyebrow-rule" aria-hidden="true"></i><span>工作台</span><i class="eyebrow-sep" aria-hidden="true">/</i><span id="crumbTitle">Krea 2</span><i class="eyebrow-sep" aria-hidden="true">/</i><span id="crumbMode">LoRA 训练</span></p>
         <h1 id="pageTitle">Krea 2</h1>
         <p class="page-sub" id="pageSub">日系插画 LoRA 训练与图像生成</p>
       </div>
+      <span class="masthead-folio" id="mastheadFolio" aria-hidden="true">01</span>
       <div class="masthead-modes">
         <div class="mode-switch" id="kreaModes" role="group" aria-label="Krea 2 功能">
           <button id="tabBtnTrain" onclick="switchTab('train')" aria-controls="paneTrain" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>LoRA 训练</button>
@@ -245,61 +204,19 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <div class="block-head"><h2><i class="num">2</i>训练目标</h2><p>选择后自动应用推荐参数</p></div>
         <div class="presets">
           <button class="preset-card" data-preset="anime" aria-pressed="true" onclick="selectPreset('anime')">
-            <svg viewBox="0 0 100 88" aria-hidden="true">
-              <rect width="100" height="88" fill="#ffe2ec"/><circle cx="48" cy="44" r="37" fill="#fff5ed"/>
-              <path d="M12 88Q18 76 16 41C12 0 79-10 82 32Q97 73 86 88" fill="#df8691"/>
-              <path d="M38 52V70L21 82H77L58 69V50" fill="#f3aa94"/>
-              <path d="M25 35Q21 59 49 66Q72 64 72 31L59 19L31 16Z" fill="#ffdfc8"/>
-              <path d="M14 45Q14 5 54 6Q91 9 83 63Q74 49 70 27L63 37L61 21Q56 34 40 38L46 24Q35 40 27 41L20 65Z" fill="#f3b39f"/>
-              <path d="M25 28Q33 10 54 11Q29 19 25 28M66 14Q77 16 80 37Z" fill="#ffe4c5"/>
-              <path d="M30 43Q36 39 44 43M55 43Q62 39 68 42" stroke="#674566" stroke-width="3" fill="none"/>
-              <g fill="#ac4c78"><ellipse cx="38" cy="46" rx="4" ry="6"/><ellipse cx="61" cy="46" rx="4" ry="6"/></g>
-              <g fill="#fff"><circle cx="39" cy="44" r="1.8"/><circle cx="62" cy="44" r="1.8"/><path d="M76 22l3 6 6 2-6 2-3 6-2-6-6-2 6-2z"/></g>
-              <path d="M46 57Q50 60 54 56" stroke="#d68177" stroke-width="1.5" fill="none"/>
-              <path d="M12 88L34 68 49 78 63 68 87 88Z" fill="#535585"/><path d="M32 68L49 78 66 68 50 86Z" fill="white"/>
-            </svg>
+            <img class="preset-art" src="/preset-art/preset-single.jpg" width="687" height="687" alt="" decoding="async" draggable="false">
             <b>二次元人物单人</b><span>固定一位角色 · 单人图</span>
           </button>
           <button class="preset-card" data-preset="anime_duo" aria-pressed="false" onclick="selectPreset('anime_duo')">
-            <svg viewBox="0 0 100 88" aria-hidden="true">
-              <rect width="100" height="88" fill="#e2ecff"/><circle cx="50" cy="44" r="38" fill="#f6f9ff"/>
-              <path d="M4 88Q6 68 29 65Q47 68 49 88Z" fill="#6e8df2"/>
-              <path d="M51 88Q53 68 72 65Q93 68 96 88Z" fill="#f08fae"/>
-              <circle cx="28" cy="36" r="17" fill="#ffdcc6"/><circle cx="73" cy="38" r="17" fill="#ffe2cc"/>
-              <path d="M10 42Q6 13 29 12Q49 12 47 42Q45 28 38 23Q25 31 10 42Z" fill="#34458f"/>
-              <path d="M54 45Q50 15 74 13Q95 14 92 48Q86 31 79 25Q68 36 54 45Z" fill="#a84b79"/>
-              <path d="M19 38q5-3 9 0M32 38q5-3 9 0M65 40q5-3 9 0M78 40q5-3 9 0" fill="none" stroke="#51324f" stroke-width="2.4" stroke-linecap="round"/>
-              <path d="M24 47q4 3 8 0M68 49q4 3 8-1" fill="none" stroke="#cf6d72" stroke-width="1.5" stroke-linecap="round"/>
-              <g fill="#fff"><circle cx="23" cy="36" r="1.8"/><circle cx="37" cy="36" r="1.8"/><circle cx="69" cy="38" r="1.8"/><circle cx="83" cy="38" r="1.8"/><path d="M49 27l2.4 4.8L56 33l-4.2 2.4L49 41l-2.4-5.2L43 33l4.6-1.2z"/></g>
-            </svg>
+            <img class="preset-art" src="/preset-art/preset-duo.jpg" width="882" height="882" alt="" decoding="async" draggable="false">
             <b>二次元人物双人</b><span>两位角色同框 · 各保特征</span>
           </button>
           <button class="preset-card" data-preset="anime_group" aria-pressed="false" onclick="selectPreset('anime_group')">
-            <svg viewBox="0 0 100 88" aria-hidden="true">
-              <rect width="100" height="88" fill="#e9e4ff"/><circle cx="50" cy="43" r="38" fill="#f7f4ff"/>
-              <path d="M16 88Q18 66 34 64Q49 67 50 88Z" fill="#7d8ff0"/>
-              <path d="M50 88Q52 66 68 64Q84 67 85 88Z" fill="#ec8fba"/>
-              <path d="M34 88Q35 58 51 57Q67 58 69 88Z" fill="#5747a6"/>
-              <circle cx="24" cy="38" r="12" fill="#ffe0cb"/><circle cx="77" cy="39" r="12" fill="#ffe2cc"/><circle cx="51" cy="42" r="15" fill="#ffd9c2"/>
-              <path d="M12 41Q10 20 25 19Q39 21 36 42Q33 30 27 28Q19 34 12 41Z" fill="#6f58b8"/>
-              <path d="M65 43Q63 21 78 20Q92 23 89 44Q84 32 78 29Q72 37 65 43Z" fill="#b84f83"/>
-              <path d="M34 44Q31 17 51 15Q72 18 69 46Q65 31 58 27Q48 39 34 44Z" fill="#c274a1"/>
-              <path d="M44 15Q47 5 53 13M62 17Q71 8 72 21" fill="none" stroke="#f1c65a" stroke-width="3" stroke-linecap="round"/>
-              <path d="M44 43q3-2 6 0M54 43q3-2 6 0M19 38q3-2 6 0M28 38q3-2 6 0M72 40q3-2 6 0M81 40q3-2 6 0" fill="none" stroke="#4c335f" stroke-width="2" stroke-linecap="round"/>
-              <g fill="#fff"><circle cx="48" cy="42" r="1.6"/><circle cx="58" cy="42" r="1.6"/><circle cx="24" cy="38" r="1.4"/><circle cx="32" cy="38" r="1.4"/><circle cx="77" cy="39" r="1.4"/><circle cx="85" cy="39" r="1.4"/></g>
-            </svg>
+            <img class="preset-art" src="/preset-art/preset-group.jpg" width="930" height="930" alt="" decoding="async" draggable="false">
             <b>二次元人物3人-10人</b><span>多人群像 · 高 Rank 记忆</span>
           </button>
           <button class="preset-card" data-preset="style" aria-pressed="false" onclick="selectPreset('style')">
-            <svg viewBox="0 0 100 88" aria-hidden="true">
-              <rect width="100" height="88" fill="#ffe2cb"/><circle cx="63" cy="31" r="18" fill="#ff9666"/>
-              <path d="M0 37Q8 39 20 32T44 35Q62 47 83 38L100 31V88H0" fill="#fcb68a"/>
-              <path d="M0 51Q19 37 43 51T96 48L100 45V88H0" fill="#e98063"/>
-              <path d="M0 69q13-8 30-7t43-4l27-7v37H0" fill="#ad5360"/>
-              <path d="M9 88Q98 58 47 57Q41 55 58 54Q49 55 54 56Q103 59 45 88" fill="#ffddb4"/>
-              <path d="M0 72Q13 59 42 70L8 88H0M68 88Q82 71 100 67V88" fill="#623c5c"/>
-              <path d="M20 21q4-1 6 2 1-4 6-4m-2-5q3 0 4 2 2-3 5-3" stroke="#855271" stroke-width="1.6" fill="none"/>
-            </svg>
+            <img class="preset-art" src="/preset-art/preset-style.jpg" width="1211" height="1211" alt="" decoding="async" draggable="false">
             <b>笔触光影画风</b><span>极细彩线 · 梦幻光影</span>
           </button>
         </div>
@@ -1155,7 +1072,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     </main>
 
     <footer class="colophon">
-      <span>出图工作台 <i>·</i> 本地实例</span>
+      <span><b>ChuX Studio</b> · 本地实例</span>
       <span>图片、模型与训练资料只保存在当前实例</span>
       <span class="colophon-no">LOCAL ONLY — 6008</span>
     </footer>

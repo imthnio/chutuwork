@@ -297,6 +297,18 @@ Krea 2、Anima-Gem、MINIMAX-H3 三个文件分类的 LoRA 区域右上角都有
 
 文件管理使用统一的大图/视频预览对话框 `#mediaPreview`：Krea 2 与 Anima-Gem 图片、H3 原始视频和分拍视频都可点击缩略图打开。图片缩略图改为 `object-fit: contain` 的 4:3 画框，不再把 16:9 或竖图裁掉；大图按视口等比缩放完整显示。视频列表不再内嵌五个抢焦点的小播放器，而是显示带玻璃播放按钮的静音缩略图，点击后在同一个对话框里播放并支持原生控件、Esc/遮罩关闭和下载原文件。关闭预览会暂停并释放视频源，键盘焦点回到触发按钮。
 
+## 界面设计：Atelier Grid
+
+网页表现层已重写为「Atelier Grid」编辑画室风格：中性纸面、严格网格、大字号标题、细线分隔与克制的创意粉强调色。设计与令牌来源：
+
+- **UI/UX Pro Max**（上游 `nextlevelbuilder/ui-ux-pro-max-skill`，核对提交 `379cf5c`）：产品分类定位为 Generative Art Platform；选定唯一主风格 **Minimalism & Swiss Style**；采用「Neutral canvas + creative pink」配色（`#18181B` 主色、`#EC4899` 强调、`#FAFAFA` 画布、`#FFFFFF` 卡片、`#09090B` 前景、`#E4E4E7` 边框、`#DC2626` 危险）；中文补齐检索选用 Noto Sans SC，网页按系统优先栈落地。生成的主文件保存在 `design-system/chux-studio/MASTER.md`、`tokens.json`、`tokens.css`。
+- **Apple Design Skill / HIG**：按 `accessibility.md › Vision / Mobility`、`typography.md › Ensuring legibility`、`layout.md › Visual hierarchy / Adaptability`、`color.md › Best practices`、`materials.md › Liquid Glass`、`motion.md`、`buttons.md`、`feedback.md`、`alerts.md` 做对照审查；文字对比度全部 ≥ 4.5:1，正文可缩放，控件热区与键盘焦点可见。
+- **Liquid Glass UI 文档**（`liquidglass.onemorethink.dev`，v3.4 Beta）：其组件为 React 19 + Tailwind v4 + WebGL2 的复制式组件，与本项目无构建的 Python/FastAPI + 原生 HTML/CSS/JS 技术栈不兼容，因此不引入其运行时或伪造 `GlassButton` 等组件名；只借鉴其「面板实底、玻璃用于控制面、8px 控件间距、40/48px 行高、一个主操作着色」的原则，并按 Apple 指南以 CSS `backdrop-filter` 近似 regular 玻璃。
+
+材质边界：只给吸顶应用栏、移动端底部主导航、移动任务胶囊、对话框、媒体预览、Toast、传输面板与艺术家候选菜单使用半透明模糊；所有页面卡片、表单、日志、模型列表、图片/视频画廊均为不透明实底。顶部品牌栏与桌面主导航分离，避免固定定位被 `backdrop-filter` 包含块困住；移动端主导航固定在底部并与训练快捷栏错开。`prefers-reduced-transparency`、`prefers-contrast: more`、`prefers-reduced-motion`、`forced-colors` 与不支持 `backdrop-filter` 的浏览器均有实底/静态降级；新样式表不含 `!important`。
+
+训练目标「二次元人物单人 / 双人 / 3人-10人 / 笔触光影画风」四张卡片的展示图位于 `webui/preset_art/`，依次为 `preset-single.jpg`、`preset-duo.jpg`、`preset-group.jpg`、`preset-style.jpg`，由服务端 `/preset-art/{name}` 只读白名单提供。它们只用于界面展示，不进入训练数据或生成提示词。
+
 ## 开发与测试
 
 在本项目根目录用 Python 3.11 创建测试环境。以下测试使用临时目录，无需下载模型或连接 GPU。
@@ -312,4 +324,4 @@ bash tests/test_update.sh
 
 `install.sh` 负责安装和更新，`start.sh` 负责启动。`webui/` 包含网页、接口和 Musubi 适配代码。`scripts/` 提供网络探测与模型下载。原始镜像的历史资料见 [部署手册](Musubi_Krea2_部署手册.md)。
 
-训练台交互参考 [Lucian UX/UI Prompt](https://lucianlabs.dev/uxui-prompt/) 的分段导航、选项卡片、上传面板、表单反馈和对话框。
+界面实现见 `webui/app.css`、`webui/index.html`、`webui/ui.js`；设计系统来源与取舍见 `design-system/chux-studio/REDESIGN.md`。

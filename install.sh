@@ -325,6 +325,13 @@ _sync_easy_ui_and_scripts() {
       esac
     done
   fi
+  if [[ -d "$SCRIPT_DIR/webui/preset_art" ]]; then
+    mkdir -p "$repo_root/krea2_easy_ui/preset_art"
+    for file in "$SCRIPT_DIR/webui/preset_art/"*.jpg; do
+      [[ -f "$file" ]] || continue
+      _install_file "$file" "$repo_root/krea2_easy_ui/preset_art/$(basename "$file")" 644
+    done
+  fi
 
   for file in "$SCRIPT_DIR/scripts/"*.sh; do
     [[ -f "$file" ]] || continue

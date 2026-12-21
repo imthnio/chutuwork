@@ -983,6 +983,15 @@ def create_app(repo_root: Path) -> FastAPI:
         return FileResponse(UI_DIR / "prompt-optimizer.js", media_type="text/javascript",
                             headers={"Cache-Control": "no-store"})
 
+    preset_art_files = {f"preset-{key}.jpg" for key in ("single", "duo", "group", "style")}
+
+    @app.get("/preset-art/{name}")
+    def preset_art(name: str):
+        if name not in preset_art_files:
+            raise HTTPException(404, "展示图不存在")
+        return FileResponse(UI_DIR / "preset_art" / name, media_type="image/jpeg",
+                            headers={"Cache-Control": "public, max-age=86400"})
+
     @app.post("/api/prompt/optimize")
     def optimize_prompt_text(payload: OptimizePayload) -> JSONResponse:
         if not payload.prompt.strip():

@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import re
 import tempfile
 import threading
 import time
@@ -79,8 +80,16 @@ class WebTests(unittest.TestCase):
         style = self.client.get("/app.css")
         self.assertEqual(style.status_code, 200)
         self.assertIn("text/css", style.headers["content-type"])
-        self.assertIn("--paper", style.text)
+        # Atelier Grid / UI/UX Pro Max “Neutral canvas + creative pink” tokens.
+        self.assertIn("--color-accent: #EC4899", style.text)
+        self.assertIn("--canvas: #FAFAFA", style.text)
+        self.assertIn("@media (prefers-reduced-transparency: reduce)", style.text)
+        self.assertIn("@media (prefers-contrast: more)", style.text)
+        self.assertIn("@media (prefers-reduced-motion: reduce)", style.text)
         self.assertNotIn("#6A57F2", style.text)
+        self.assertNotIn("!important", re.sub(r"/\*.*?\*/", "", style.text, flags=re.DOTALL))
+        self.assertNotIn(".rail-nav", style.text)
+        self.assertNotIn("background: var(--glass-bg)", style.text.split(".sheet {")[1].split("}")[0])
         script = self.client.get("/ui.js")
         self.assertEqual(script.status_code, 200)
         self.assertIn("javascript", script.headers["content-type"])
@@ -88,6 +97,29 @@ class WebTests(unittest.TestCase):
         self.assertIn('id="onpageNav"', html)
         for legacy_id in ("paneTrain", "paneGen", "gemForm", "h3Monitor", "mgrImgGallery", "privacyDialog", "imagePromptDialog"):
             self.assertIn(f'id="{legacy_id}"', html)
+
+    def test_preset_plates_are_the_four_uploaded_illustrations_in_order(self):
+        html = self.client.get("/").text
+        expected = [
+            ("anime", "preset-single.jpg", "二次元人物单人"),
+            ("anime_duo", "preset-duo.jpg", "二次元人物双人"),
+            ("anime_group", "preset-group.jpg", "二次元人物3人-10人"),
+            ("style", "preset-style.jpg", "笔触光影画风"),
+        ]
+        positions = []
+        for key, filename, label in expected:
+            pattern = rf'<button class="preset-card" data-preset="{key}"[^>]*>\s*<img class="preset-art" src="/preset-art/{re.escape(filename)}"[^>]*>.*?<b>{re.escape(label)}</b>'
+            match = re.search(pattern, html, re.DOTALL)
+            self.assertIsNotNone(match, f"{key} plate missing")
+            positions.append(match.start())
+            response = self.client.get("/preset-art/" + filename)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["content-type"], "image/jpeg")
+            self.assertTrue(response.content.startswith(b"\xff\xd8\xff"))
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotIn('<button class="preset-card" data-preset="anime" aria-pressed="true" onclick="selectPreset(\'anime\')">\n            <svg', html)
+        self.assertEqual(self.client.get("/preset-art/..%2Fapp.css").status_code, 404)
+        self.assertEqual(self.client.get("/preset-art/unknown.jpg").status_code, 404)
 
     def test_adaptive_presets_and_training_payload_agree(self):
         self.upload(*(f"sample{i}.png" for i in range(14)))
