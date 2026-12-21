@@ -92,26 +92,45 @@ class WebTests(unittest.TestCase):
     def test_adaptive_presets_and_training_payload_agree(self):
         self.upload(*(f"sample{i}.png" for i in range(14)))
         presets = self.status()["presets"]
-        self.assertEqual(set(presets), {"anime", "character", "style", "object"})
+        self.assertEqual(set(presets), {"anime", "anime_duo", "anime_group", "style"})
+        self.assertEqual(
+            {key: preset["label"] for key, preset in presets.items()},
+            {"anime": "二次元人物单人", "anime_duo": "二次元人物双人",
+             "anime_group": "二次元人物3人-10人", "style": "笔触光影画风"},
+        )
         for key, preset in presets.items():
             result = self.post("validate_train", preset=key).json()
             config = tomllib.loads(result["toml_preview"])
             self.assertEqual(config["timestep_sampling"], "krea2_shift")
-            self.assertEqual(config["network_dim"], 32)
-            self.assertEqual(config["network_alpha"], 32)
+            self.assertEqual(config["network_dim"], preset["network_dim"])
+            self.assertEqual(config["network_alpha"], preset["network_alpha"])
             self.assertEqual(config["learning_rate"], float(preset["learning_rate"]))
             self.assertEqual(config["num_repeats"], preset["num_repeats"])
             self.assertEqual(config["max_train_epochs"], preset["default_epochs"])
             self.assertEqual(config["save_every_n_epochs"], preset["save_every_n_epochs"])
         self.assertEqual(presets["anime"]["num_repeats"], 4)
-        self.assertEqual(presets["style"]["num_repeats"], 3)
-        # 画风 LoRA：略低学习率、Rank/Alpha 32/32、Krea 2 自适应时间步，保存间隔跟随轮数。
+        # 人数越多，学习率越低、Rank/Alpha 越高；笔触光影画风用最大容量和最长曝光。
+        self.assertEqual(
+            (presets["anime"]["learning_rate"], presets["anime"]["network_dim"], presets["anime"]["network_alpha"]),
+            ("1e-4", 32, 32),
+        )
+        self.assertEqual(
+            (presets["anime_duo"]["learning_rate"], presets["anime_duo"]["network_dim"], presets["anime_duo"]["network_alpha"]),
+            ("9e-5", 48, 48),
+        )
+        self.assertEqual(
+            (presets["anime_group"]["learning_rate"], presets["anime_group"]["network_dim"], presets["anime_group"]["network_alpha"]),
+            ("8e-5", 64, 64),
+        )
+        # 笔触光影画风 LoRA：高容量 Rank/Alpha 64/64、单图最多重复 8 次、最多 24 轮、约 1800 步。
         style = presets["style"]
         self.assertEqual(
             (style["learning_rate"], style["network_dim"], style["network_alpha"],
-             style["timestep_sampling"], style["discrete_flow_shift"], style["save_every_n_epochs"]),
-            ("8e-5", 32, 32, "krea2_shift", 2.5, 4),
+             style["timestep_sampling"], style["discrete_flow_shift"], style["save_every_n_epochs"],
+             style["num_repeats"], style["default_epochs"], style["estimated_updates"], style["style_default"]),
+            ("1e-4", 64, 64, "krea2_shift", 2.5, 5, 6, 21, 1764, True),
         )
+        self.assertFalse(presets["anime"]["style_default"])
         self.upload(*(f"more{i}.png" for i in range(86)))
         large = self.status()["presets"]["anime"]
         self.assertEqual(large["num_repeats"], 1)
@@ -128,15 +147,63 @@ class WebTests(unittest.TestCase):
         ):
             self.assertRegex(html, pattern)
 
+    def test_file_manager_upload_buttons_and_shared_media_preview(self):
+        html = self.client.get("/").text
+        files = html.split('id="paneFiles"')[1].split('</main>')[0]
+        for kind in ("krea", "gem", "h3"):
+            self.assertIn(f'data-upload-kind="{kind}"', files)
+        self.assertIn('id="filesLoraInput"', files)
+        self.assertIn('id="filesUploadMsg"', files)
+        self.assertIn('id="mediaPreview"', html)
+        self.assertIn('id="mediaPreviewImage"', html)
+        self.assertIn('id="mediaPreviewVideo"', html)
+        script = self.client.get("/ui.js").text
+        self.assertIn("window.openMediaPreview = openMediaPreview", script)
+        self.assertIn("previewVideo.play()", script)
+        self.assertNotIn("uiLightbox", script)
+        h3 = self.client.get("/h3.js").text
+        self.assertIn("window.openMediaPreview?.(\"video\"", h3)
+        self.assertIn("h3-video-thumb", h3)
+        self.assertNotIn("el(\"Models\").hidden=!names.length", h3)
+        gem = self.client.get("/gem.js").text
+        self.assertIn("lSec.hidden=false", gem)
+
     def test_style_preset_explicit_values_survive_planning(self):
         payload = TrainPayload(preset="style", epochs=16, num_repeats=3, learning_rate="8e-5", blocks_to_swap=0)
         plan = AppState(self.root).resolve_train_params(payload)
         self.assertEqual(
             (plan["lr"], plan["net_dim"], plan["net_alpha"], plan["ts"], plan["flow_shift"],
              plan["epochs"], plan["num_repeats"], plan["save_every"]),
-            ("8e-05", 32, 32, "krea2_shift", 2.5, 16, 3, 4),
+            ("8e-05", 64, 64, "krea2_shift", 2.5, 16, 3, 4),
         )
         self.assertIn("learning_rate = 8e-05", plan["toml_preview"])
+
+    def test_preset_defaults_reach_training_command(self):
+        from webui.app import AppState as State
+        for key, expected in {
+            "anime": ("1e-4", 32, 32), "anime_duo": ("9e-5", 48, 48),
+            "anime_group": ("8e-5", 64, 64), "style": ("1e-4", 64, 64),
+        }.items():
+            plan = State(self.root).resolve_train_params(TrainPayload(preset=key, blocks_to_swap=0))
+            config = tomllib.loads(plan["toml_preview"])
+            self.assertEqual((float(plan["lr"]), plan["net_dim"], plan["net_alpha"]), (float(expected[0]), expected[1], expected[2]))
+            self.assertEqual((config["network_dim"], config["network_alpha"]), expected[1:])
+            self.assertEqual(float(config["learning_rate"]), float(expected[0]))
+            self.assertGreaterEqual(plan["epochs"] * plan["num_repeats"], 1)
+
+    def test_removed_targets_fall_back_to_single_character(self):
+        presets = self.status()["presets"]
+        self.assertNotIn("character", presets)
+        self.assertNotIn("object", presets)
+        plan = AppState(self.root).resolve_train_params(TrainPayload(preset="object", blocks_to_swap=0))
+        self.assertEqual(plan["preset"]["label"], "二次元人物单人")
+        html = self.client.get("/").text
+        for label in ("二次元人物单人", "二次元人物双人", "二次元人物3人-10人", "笔触光影画风"):
+            self.assertIn(label, html)
+        for removed in ("日漫角色", "通用人物", "商品物件", "学习真人长相", "保留造型与材质"):
+            self.assertNotIn(removed, html)
+        self.assertNotIn('data-preset="object"', html)
+        self.assertNotIn('data-preset="character"', html)
 
     def test_manual_schedule_and_legacy_sampling_are_preserved(self):
         plan = AppState(self.root).resolve_train_params(TrainPayload(

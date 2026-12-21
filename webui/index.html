@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>出图工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%230a84ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12l4.8 12.2L49 29l-12.2 4.8L32 46l-4.8-12.2L15 29l12.2-4.8z' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/app.css">
 <script>
 /* Apply the saved theme before first paint. */
@@ -257,21 +258,37 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
               <path d="M46 57Q50 60 54 56" stroke="#d68177" stroke-width="1.5" fill="none"/>
               <path d="M12 88L34 68 49 78 63 68 87 88Z" fill="#535585"/><path d="M32 68L49 78 66 68 50 86Z" fill="white"/>
             </svg>
-            <b>日漫角色</b><span>固定二次元角色</span>
+            <b>二次元人物单人</b><span>固定一位角色 · 单人图</span>
           </button>
-          <button class="preset-card" data-preset="character" aria-pressed="false" onclick="selectPreset('character')">
+          <button class="preset-card" data-preset="anime_duo" aria-pressed="false" onclick="selectPreset('anime_duo')">
             <svg viewBox="0 0 100 88" aria-hidden="true">
-              <rect width="100" height="88" fill="#dfdaff"/><circle cx="51" cy="43" r="36" fill="#f3efff"/>
-              <path d="M12 88C26 62 8 32 32 14Q54-2 72 19C88 36 75 54 92 88" fill="#453584"/>
-              <path d="M45 52v14L27 80h48L58 65V50" fill="#efa68b"/>
-              <path d="M42 25C40 36 27 33 33 45Q39 60 53 60C65 59 69 44 68 32L51 19Z" fill="#ffceb0"/>
-              <path d="M50 20C54 32 68 33 72 44L71 22 58 13 40 19 29 28 26 54Q40 50 50 20" fill="#453584"/>
-              <path d="M24 58Q23 15 49 14C29 20 38 41 24 58M62 15Q85 38 75 56Q74 37 62 15" fill="#7e68ca"/>
-              <path d="M20 88Q22 73 42 67Q51 76 61 67Q81 73 83 88" fill="#846deb"/>
-              <path d="M43 41q3-2 5 0m10 0q3-2 5 0" fill="none" stroke="#432f68" stroke-linecap="round" stroke-width="2"/>
-              <path d="M50 52q4 3 7-1" fill="none" stroke="#c76c66" stroke-width="1.5"/><circle cx="34" cy="50" r="2" fill="#fff"/>
+              <rect width="100" height="88" fill="#e2ecff"/><circle cx="50" cy="44" r="38" fill="#f6f9ff"/>
+              <path d="M4 88Q6 68 29 65Q47 68 49 88Z" fill="#6e8df2"/>
+              <path d="M51 88Q53 68 72 65Q93 68 96 88Z" fill="#f08fae"/>
+              <circle cx="28" cy="36" r="17" fill="#ffdcc6"/><circle cx="73" cy="38" r="17" fill="#ffe2cc"/>
+              <path d="M10 42Q6 13 29 12Q49 12 47 42Q45 28 38 23Q25 31 10 42Z" fill="#34458f"/>
+              <path d="M54 45Q50 15 74 13Q95 14 92 48Q86 31 79 25Q68 36 54 45Z" fill="#a84b79"/>
+              <path d="M19 38q5-3 9 0M32 38q5-3 9 0M65 40q5-3 9 0M78 40q5-3 9 0" fill="none" stroke="#51324f" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M24 47q4 3 8 0M68 49q4 3 8-1" fill="none" stroke="#cf6d72" stroke-width="1.5" stroke-linecap="round"/>
+              <g fill="#fff"><circle cx="23" cy="36" r="1.8"/><circle cx="37" cy="36" r="1.8"/><circle cx="69" cy="38" r="1.8"/><circle cx="83" cy="38" r="1.8"/><path d="M49 27l2.4 4.8L56 33l-4.2 2.4L49 41l-2.4-5.2L43 33l4.6-1.2z"/></g>
             </svg>
-            <b>通用人物</b><span>学习真人长相</span>
+            <b>二次元人物双人</b><span>两位角色同框 · 各保特征</span>
+          </button>
+          <button class="preset-card" data-preset="anime_group" aria-pressed="false" onclick="selectPreset('anime_group')">
+            <svg viewBox="0 0 100 88" aria-hidden="true">
+              <rect width="100" height="88" fill="#e9e4ff"/><circle cx="50" cy="43" r="38" fill="#f7f4ff"/>
+              <path d="M16 88Q18 66 34 64Q49 67 50 88Z" fill="#7d8ff0"/>
+              <path d="M50 88Q52 66 68 64Q84 67 85 88Z" fill="#ec8fba"/>
+              <path d="M34 88Q35 58 51 57Q67 58 69 88Z" fill="#5747a6"/>
+              <circle cx="24" cy="38" r="12" fill="#ffe0cb"/><circle cx="77" cy="39" r="12" fill="#ffe2cc"/><circle cx="51" cy="42" r="15" fill="#ffd9c2"/>
+              <path d="M12 41Q10 20 25 19Q39 21 36 42Q33 30 27 28Q19 34 12 41Z" fill="#6f58b8"/>
+              <path d="M65 43Q63 21 78 20Q92 23 89 44Q84 32 78 29Q72 37 65 43Z" fill="#b84f83"/>
+              <path d="M34 44Q31 17 51 15Q72 18 69 46Q65 31 58 27Q48 39 34 44Z" fill="#c274a1"/>
+              <path d="M44 15Q47 5 53 13M62 17Q71 8 72 21" fill="none" stroke="#f1c65a" stroke-width="3" stroke-linecap="round"/>
+              <path d="M44 43q3-2 6 0M54 43q3-2 6 0M19 38q3-2 6 0M28 38q3-2 6 0M72 40q3-2 6 0M81 40q3-2 6 0" fill="none" stroke="#4c335f" stroke-width="2" stroke-linecap="round"/>
+              <g fill="#fff"><circle cx="48" cy="42" r="1.6"/><circle cx="58" cy="42" r="1.6"/><circle cx="24" cy="38" r="1.4"/><circle cx="32" cy="38" r="1.4"/><circle cx="77" cy="39" r="1.4"/><circle cx="85" cy="39" r="1.4"/></g>
+            </svg>
+            <b>二次元人物3人-10人</b><span>多人群像 · 高 Rank 记忆</span>
           </button>
           <button class="preset-card" data-preset="style" aria-pressed="false" onclick="selectPreset('style')">
             <svg viewBox="0 0 100 88" aria-hidden="true">
@@ -283,19 +300,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
               <path d="M0 72Q13 59 42 70L8 88H0M68 88Q82 71 100 67V88" fill="#623c5c"/>
               <path d="M20 21q4-1 6 2 1-4 6-4m-2-5q3 0 4 2 2-3 5-3" stroke="#855271" stroke-width="1.6" fill="none"/>
             </svg>
-            <b>艺术风格</b><span>学习笔触与光影</span>
-          </button>
-          <button class="preset-card" data-preset="object" aria-pressed="false" onclick="selectPreset('object')">
-            <svg viewBox="0 0 100 88" aria-hidden="true">
-              <rect width="100" height="88" fill="#cff1ec"/><path d="M0 63 100 44v44H0" fill="#a9e3db"/>
-              <ellipse cx="57" cy="73" rx="31" ry="5" fill="#74c3bd"/>
-              <path d="M20 33 54 39 52 76 15 69Z" fill="#3ba89e"/><path d="M54 39 77 30 84 67 52 76Z" fill="#176965"/>
-              <path d="M20 33 43 26 77 30 54 39Z" fill="#238580"/>
-              <path d="M32 39V26C32 8 51 9 49 29V42M44 27C43 5 64 5 63 30" stroke="#206965" fill="none" stroke-width="3"/>
-              <path d="M30 39V26C30 8 49 9 47 29V42" stroke="#fff0ba" fill="none" stroke-width="3"/>
-              <path d="M35 46q1 8 8 9-8 0-9 8-1-8-8-9 8-1 9-8" fill="#ffefbb"/>
-            </svg>
-            <b>商品物件</b><span>保留造型与材质</span>
+            <b>笔触光影画风</b><span>极细彩线 · 梦幻光影</span>
           </button>
         </div>
         <p class="advice" id="advice"></p>
@@ -607,7 +612,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <div class="dock-status">
         <span class="task-dot" aria-hidden="true"></span>
         <div class="dock-text">
-          <strong id="dockTitle">日漫角色</strong>
+          <strong id="dockTitle">二次元人物单人</strong>
           <small id="dockSub" role="status">等待开始训练</small>
         </div>
         <b id="dockPct" class="task-pct" hidden>0%</b>
@@ -680,6 +685,10 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <button class="plain" id="addTrigger" onclick="insertTrigger()">插入训练页触发词</button>
       </div>
       <textarea id="genPrompt" aria-label="画面描述" placeholder="写下主体、环境、光线和风格，例如 a white cat by the window, morning light（按 Ctrl/⌘ + Enter 快速生成）"></textarea>
+      <div class="optimize-row">
+        <button type="button" class="btn btn-soft btn-sm optimize-btn" id="genOptimize"><svg class="ico" aria-hidden="true"><use href="#spark"/></svg><span class="optimize-label">一键优化提示词</span></button>
+        <span class="optimize-hint" id="genOptimizeMsg" role="status">支持中文和英文。自动整理为 Krea 2 更易理解的提示词，并默认补入现代日系梦幻光影画风。</span>
+      </div>
       <p style="margin-top:8px">上方填写的触发词会自动加入提示词，也可以在这里直接写。</p>
       <label for="genAspect">画幅与尺寸</label>
       <select id="genAspect">
@@ -879,6 +888,10 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           <p class="artist-foot">点选即插入提示词；建议 1–2 位，权重 0.7–1.2 效果较稳。也可在提示词里直接写 <code>@艺术家名</code>。</p>
         </div>
         <div id="gemArtistChips" class="artist-chips" aria-label="已选艺术家" hidden></div>
+        <div class="optimize-row">
+          <button type="button" class="btn btn-soft btn-sm optimize-btn" id="gemOptimize"><svg class="ico" aria-hidden="true"><use href="#spark"/></svg><span class="optimize-label">一键优化提示词</span></button>
+          <span class="optimize-hint" id="gemOptimizeMsg" role="status">支持中文和英文。中文自动翻译为 Anima / Danbooru 英文标签，保留 @画师 标签</span>
+        </div>
         <label class="chk-label" style="margin-top:10px"><input type="checkbox" id="gemAutoQuality" checked> 自动补齐完稿画质与上色词（SnapRef 角色 / 画风参考时只补基础画质词，避免盖住参考画风）</label>
         <div class="field-grid" style="margin-top:12px">
           <label>画幅与比例<select id="gemSize">
@@ -930,6 +943,37 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 <div id="paneH3" role="tabpanel" aria-labelledby="tabBtnH3" hidden>
   <div class="desk-grid">
     <div class="stack">
+      <section class="sheet" id="h3KeyCard">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>首尾帧 <span class="badge">选填 · 图生视频</span></h2><button type="button" class="plain" id="h3KeyClear" hidden>清空首尾帧</button></div>
+        <p>上传起始画面和结束画面，MINIMAX-H3 会从首帧自然过渡到尾帧。可只填首帧或只填尾帧；使用首尾帧时暂停人物设定图与参考视频，仍可叠加 H3 LoRA。</p>
+        <div class="field-grid keyframe-grid">
+          <div class="keyframe-slot">
+            <div class="keyframe-title"><b>首帧</b><small>画面起点 · 建议清晰正面</small></div>
+            <label class="file-drop file-drop-sm" for="h3FirstInput" id="h3FirstDrop">
+              <input class="file-drop-input" id="h3FirstInput" type="file" accept="image/jpeg,image/png,image/webp" aria-label="选择首帧图片">
+              <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg></span>
+              <span class="file-drop-text"><strong>点击选择或拖入首帧</strong><small data-file-name>JPG / PNG / WebP · 选填</small></span>
+            </label>
+            <div class="keyframe-preview" id="h3FirstBox" hidden>
+              <img id="h3FirstPreview" alt="首帧预览">
+              <button type="button" class="btn btn-soft btn-sm" id="h3FirstRemove">移除首帧</button>
+            </div>
+          </div>
+          <div class="keyframe-slot">
+            <div class="keyframe-title"><b>尾帧</b><small>画面终点 · 自然落幅</small></div>
+            <label class="file-drop file-drop-sm" for="h3LastInput" id="h3LastDrop">
+              <input class="file-drop-input" id="h3LastInput" type="file" accept="image/jpeg,image/png,image/webp" aria-label="选择尾帧图片">
+              <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg></span>
+              <span class="file-drop-text"><strong>点击选择或拖入尾帧</strong><small data-file-name>JPG / PNG / WebP · 选填</small></span>
+            </label>
+            <div class="keyframe-preview" id="h3LastBox" hidden>
+              <img id="h3LastPreview" alt="尾帧预览">
+              <button type="button" class="btn btn-soft btn-sm" id="h3LastRemove">移除尾帧</button>
+            </div>
+          </div>
+        </div>
+        <p class="upload-hint" id="h3KeyMsg" role="status"></p>
+      </section>
       <section class="sheet" id="h3RefVideoCard">
         <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#play"/></svg>参考视频 <span class="badge">选填 · 动作迁移</span></h2><button type="button" class="plain" id="h3RefVideoRemove" hidden>移除</button></div>
         <p>建议上传 2–5 秒、80 MB 以内的 MP4、WebM 或 MOV。按 24 fps 参考动作与镜头。移除会删除实例上的临时视频。</p>
@@ -977,9 +1021,10 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       </section>
       <section class="sheet" id="h3Storyboard">
         <form id="h3Form">
-          <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>视频分镜</h2><span class="badge">Ref2VA · 24 fps</span></div>
-          <div class="line" style="justify-content:space-between"><label for="h3Prompt">场景、动作与声音</label><button type="button" class="plain" id="h3Example">填入示例</button></div>
+          <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>视频分镜</h2><span class="badge" id="h3ModeBadge">Ref2VA · 24 fps</span></div>
+          <div class="line" style="justify-content:space-between"><label for="h3Prompt">场景、动作与声音</label><span class="line prompt-head-tools"><button type="button" class="btn btn-soft btn-sm optimize-btn" id="h3Optimize"><svg class="ico" aria-hidden="true"><use href="#spark"/></svg><span class="optimize-label">一键优化提示词</span></button><button type="button" class="plain" id="h3Example">填入示例</button></span></div>
           <textarea id="h3Prompt" required maxlength="3000" rows="6" placeholder="用中文描述人物外貌、动作、运镜和声音。使用 LoRA 时请写入触发词。"></textarea>
+          <p class="optimize-hint" id="h3OptimizeMsg" role="status">支持中文和英文分镜。自动补全镜头运动、光影层次、角色一致性与环境音提示，保留你写的内容和语言。</p>
           <label class="chk-label" style="margin-top:8px"><input type="checkbox" checked id="h3Anime">日漫风格 · 细线稿与赛璐璐上色</label>
           <div class="field-grid" style="margin-top:12px">
             <label>画幅<select id="h3Size">
@@ -1055,6 +1100,8 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   </div>
 </div>
 <div id="paneFiles" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
+  <input type="file" id="filesLoraInput" accept=".safetensors" multiple hidden>
+  <p class="upload-hint files-upload-hint" id="filesUploadMsg" role="status"></p>
   <div class="desk-grid" id="filesKrea" data-area="krea" hidden>
     <div class="stack">
       <section class="sheet">
@@ -1063,8 +1110,8 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <div id="modelBulk"></div><div id="mgrLoraList"></div>
       </section>
       <section class="sheet">
-        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small></div>
-        <p>从 Krea 2「图像生成」上传的人物、画风模型都在这里。</p>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传的 LoRA</h2><small id="uploadedSummary"></small><button type="button" class="btn btn-soft btn-sm files-upload-btn" data-upload-kind="krea"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传 LoRA</button></div>
+        <p>上传兼容 Krea 2 的人物或画风 LoRA（.safetensors，单个最大 2 GB），上传后可在「图像生成」中直接选用。</p>
         <div id="uploadedBulk"></div><div id="uploadedList"></div>
       </section>
     </div>
@@ -1076,9 +1123,9 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     </section>
   </div>
   <div class="desk-grid" id="filesGem" data-area="gem" hidden>
-    <section class="sheet" id="gemLorasSection" hidden>
-      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small></div>
-      <p>Anima-Gem 训练成品与上传的模型（与 Krea 2 不通用）。</p>
+    <section class="sheet" id="gemLorasSection">
+      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small><button type="button" class="btn btn-soft btn-sm files-upload-btn" data-upload-kind="gem"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传 LoRA</button></div>
+      <p>Anima-Gem 训练成品与上传的模型（与 Krea 2 不通用）。可直接在这里上传 .safetensors，单个最大 2 GB。</p>
       <div id="gemLoraBulk"></div><div id="gemLoraList"></div>
     </section>
     <section class="sheet" id="gemPictures">
@@ -1087,7 +1134,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     </section>
   </div>
   <div class="stack" id="filesH3" data-area="h3" hidden>
-    <section class="sheet" id="h3Models" hidden><div class="block-head"><h2>MINIMAX-H3 · LoRA 模型</h2></div><div id="h3ModelList"></div></section>
+    <section class="sheet" id="h3Models"><div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>MINIMAX-H3 · LoRA 模型</h2><button type="button" class="btn btn-soft btn-sm files-upload-btn" data-upload-kind="h3"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传 LoRA</button></div><p>上传 Ref2VA 兼容的 H3 LoRA（.safetensors，单个最大 2 GB），上传后可在「视频生成 → H3 LoRA」中选用。</p><div id="h3ModelList"></div></section>
     <section class="sheet" id="h3Files">
       <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
       <div id="h3VideoBulk"></div>
@@ -1115,6 +1162,17 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   </div>
 </div>
 
+<dialog id="mediaPreview" class="media-preview" aria-labelledby="mediaPreviewTitle">
+  <div class="media-preview-head">
+    <div><small>大图预览</small><strong id="mediaPreviewTitle">预览</strong></div>
+    <a class="btn btn-soft btn-sm" id="mediaPreviewDownload" download>下载原文件</a>
+  </div>
+  <div class="media-preview-stage">
+    <img id="mediaPreviewImage" alt="" hidden>
+    <video id="mediaPreviewVideo" controls playsinline preload="metadata" hidden></video>
+  </div>
+  <p class="media-preview-info" id="mediaPreviewInfo"></p>
+</dialog>
 <dialog id="h3Choose"><h2>选择工作台图片</h2><p>可多次选取同一人物的不同视角。</p><div id="h3Picker"></div></dialog>
 <dialog id="removeModel" aria-labelledby="removeTitle">
   <h2 id="removeTitle">卸载模型</h2>
@@ -1180,11 +1238,11 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 <dialog id="historyModal"><h2>训练历史</h2><p>载入只会恢复当时的设置，不会立即训练。</p><div id="historyList"></div></dialog>
 <dialog id="help">
   <h2>第一次训练 LoRA</h2>
-  <p>LoRA 是一个小模型，让 Krea 2 学会你指定的角色、画风或物件。以训练一只猫为例：</p>
-  <details open><summary>怎样选图和起名？</summary>项目名填 my_cat，触发词填 sks_cat。选同一只猫的 10–30 张清晰照片，换角度、距离和背景，去掉水印和重复图。用原项目名可找回之前的图片。</details>
+  <p>LoRA 是一个小模型，让 Krea 2 学会你指定的二次元角色或笔触光影画风。训练目标只保留四类：二次元人物单人、二次元人物双人、二次元人物3人-10人、笔触光影画风。</p>
+  <details open><summary>怎样选图和起名？</summary>项目名填 my_anime_style，触发词填 sora_k2 或 my_artist_style。单人角色选同一角色的 10–30 张清晰单人图；双人或 3–10 人群像要覆盖每位角色；笔触光影画风选同一位画师的 10–30 张图，人物、动作和场景尽量多样，但线条、上色、笔触和光影要统一。去掉水印、字幕和重复图。用原项目名可找回之前的图片。</details>
   <details><summary>什么是触发词和图片描述？</summary>触发词是你给特征起的名字。上传后可在缩略图下面补充变化的细节，例如 sks_cat, sitting on a sofa。修改上方触发词只影响新图，旧图可以批量补写。勾选覆盖会清空原有描述，只留下新词。</details>
-  <details><summary>选哪个目标？需要改参数吗？</summary>固定一个二次元角色选「日漫角色」，真人或宠物选「通用人物」。多位角色共享同一种笔触时选「艺术风格」，学习物件外形选「商品物件」。点选目标会重新应用推荐值，覆盖手调的轮数、分辨率、学习率等参数。</details>
-  <details><summary>日漫角色怎么写图片描述？</summary>给一个角色用一个触发词，例如 sora_k2。每张图开头写上它，后面写画面里会变化的内容，例如 sora_k2, wearing a red scarf, smiling in the snow。不要给不同角色统一打同一触发词。优先去掉水印、字幕和重复画面。</details>
+  <details><summary>选哪个目标？默认参数有什么区别？</summary>只学一位二次元角色选「二次元人物单人」（学习率 1e-4、Rank/Alpha 32/32、约 1200 步）；固定两位角色同框选「二次元人物双人」（9e-5、Rank/Alpha 48/48、约 1400 步）；3 到 10 人群像选「二次元人物3人-10人」（8e-5、Rank/Alpha 64/64、约 1600 步），人数越多越要降学习率、提高 Rank，避免角色串脸。只想学画师的笔触、线条、上色和光影选「笔触光影画风」（1e-4、Rank/Alpha 64/64、可重复到 8 次、最多 24 轮、约 1800 步），它故意用更强记忆量让成品高度贴近原画。点选目标会重新应用推荐值，覆盖手调的轮数、单图重复次数、学习率、Rank 等参数。</details>
+  <details><summary>不同人物数量和笔触光影画风怎么写描述？</summary>单人和双人：给每位角色一个专属触发词，例如 sora_k2、mio_k2。每张图开头写上对应角色，后面写会变化的服装、表情、动作和场景，例如 sora_k2, wearing a red scarf, smiling in the snow。双人写清左右位置和各自发色服装，不要给不同角色统一打同一触发词。3–10 人：逐张写清人数、站位、发色、瞳色、服装与动作，尽量让每位角色既有个人清晰镜头，也有多人同框图。笔触光影画风：触发词用 my_artist_style 这类专属词，逐张只写「谁在做什么、在哪里」，不要写线条、笔触、平涂、厚涂、光影、逆光、Bloom、色调等画风词，让模型把这些特征全部绑定到触发词。优先去掉水印、字幕、签名、拼图和重复画面。</details>
   <details><summary>怎么比较不同轮次？</summary>比如 16 轮、每 4 轮保存，可先对比第 8、12、16 轮。固定种子和强度，用训练图里没有的衣服和场景测试。选择外观稳定又听提示词的版本。步数按图片张数估算，批量大于 1 时不同画幅分组可能增加步数。</details>
   <details><summary>为什么暂时不能开始？</summary>点「训练前检查」查看原因。缺底模就在「运行环境」里补齐，Turbo 可以跳过。训练、生成和下载底模一次只能运行一项。显存不足可在进阶参数中把分辨率降到 768，批量大小设为 1。</details>
   <details><summary>怎么用成品？</summary>训练完成后在「图像生成」选择保存的模型，输入 sks_cat, sitting in a garden。固定随机种子后可以对比不同轮次的成品。若总是重复原图，试试较早保存的版本或降低 LoRA 强度。</details>
@@ -1287,12 +1345,12 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       feedback(node,[{opacity:.55,transform:"translateY(3px)"},{opacity:1,transform:"none"}]);
     }
   }
-  const labels = {anime:"日漫角色", character:"通用人物", style:"艺术风格", object:"商品物件"};
+  const labels = {anime:"二次元人物单人", anime_duo:"二次元人物双人", anime_group:"二次元人物3人-10人", style:"笔触光影画风"};
   const tips = {
-    anime:"只选同一角色，优先单人图，混合正脸、侧脸、半身和全身。描述服装、表情和背景的变化，双人图容易让角色特征混在一起。",
-    character:"选同一个人的不同角度、表情和背景，避免每张图都是同一个姿势。",
-    style:"可以混合不同角色，但尽量保持线条和光影一致。用自然句描述人物、动作和场景，别把要学的画风写进每条描述。",
-    object:"拍清同一件物品的正面、侧面和细节，搭配不同背景，避免遮挡和反光。"
+    anime:"只放同一位二次元角色的单人图，混合正脸、侧脸、半身、全身和不同服装表情。默认 1e-4、Rank/Alpha 32/32、约 1200 步；双人图容易让特征混在一起，请改用「二次元人物双人」。",
+    anime_duo:"放同一组两位二次元角色的图：既有两人同框，也各有清晰单人镜头。默认学习率 9e-5、Rank/Alpha 48/48、约 1400 步；每张描述写清左右位置、发色、瞳色和服装，避免只描述其中一人或串脸。",
+    anime_group:"适合 3–10 位二次元角色的群像或系列图。默认学习率 8e-5、Rank/Alpha 64/64、约 1600 步，用更高容量记住每位角色；描述逐张写清人数、站位、各自发色瞳色和服装，尽量每人都有单人清晰镜头。",
+    style:"高还原笔触光影画风：选同一位画师的多张图，人物、动作、场景尽量多样，但极细彩线、平涂/半厚涂、逆光柔光、色调要统一。默认强化为学习率 1e-4、Rank/Alpha 64/64、单图最多重复 8 次、最多 24 轮、约 1800 步，让笔触、光影、色调牢牢绑定触发词；描述只写人物在做什么、在哪里，不要写任何画风词。"
   };
   let online = false;
   let uploading = false;
@@ -1584,6 +1642,83 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       overview();
     }
   }
+  // 文件管理内的通用 LoRA 上传：按当前分类写入对应模型的 LoRA 目录。
+  const LORA_UPLOAD_KINDS = {
+    krea:{kind:"lora", label:"Krea 2 LoRA"},
+    gem:{kind:"gem_lora", label:"Anima-Gem LoRA"},
+    h3:{kind:"h3_lora", label:"MINIMAX-H3 LoRA"},
+  };
+  let filesUploadArea = "krea";
+  async function uploadFilesLora(area, files) {
+    const conf = LORA_UPLOAD_KINDS[area];
+    const list = Array.from(files || []);
+    const msg = byId("filesUploadMsg");
+    if (!conf || !list.length || uploadingLora) return;
+    const valid = [];
+    let skipped = 0;
+    for (const file of list) {
+      if (!/\.safetensors$/i.test(file.name) || !file.size || file.size > 2*1024**3) { skipped++; continue; }
+      const job = new Transfer("上传 · " + file.name, file.size);
+      job.phase = "排队等待上传…";
+      job.paint();
+      valid.push({file, job});
+    }
+    if (!valid.length) {
+      msg.textContent = "请选择不超过 2 GB 的 .safetensors 文件。";
+      return;
+    }
+    uploadingLora = true;
+    document.querySelectorAll(".files-upload-btn").forEach(btn => { btn.disabled = true; });
+    overview();
+    msg.textContent = `正在上传 ${valid.length} 个 ${conf.label} 到文件管理，可切换页面，请勿刷新或关闭训练台。`;
+    let ok = 0, failed = 0, cursor = 0;
+    const worker = async () => {
+      while (cursor < valid.length) {
+        const {file, job} = valid[cursor++];
+        job.phase = "";
+        job.paint();
+        try {
+          await transferRequest(job, {files:[file], meta:{kind:conf.kind}});
+          job.finish("已保存 " + formatBytes(file.size));
+          ok++;
+        } catch (e) {
+          failed++;
+          job.finish(e.message, true);
+        }
+      }
+    };
+    try {
+      await Promise.all(Array.from({length: Math.min(3, valid.length)}, worker));
+      if (area === "gem") {
+        await window.refreshGemFiles?.();
+        window.refreshGemStatus?.();
+      } else if (area === "h3") {
+        await window.refreshH3?.();
+      }
+      await refreshStatus(true);
+      const parts = [`已上传 ${ok} 个 ${conf.label}`];
+      if (failed) parts.push(`${failed} 个失败`);
+      if (skipped) parts.push(`${skipped} 个格式/大小不符已跳过`);
+      msg.textContent = parts.join("，") + (ok ? "，已出现在当前文件列表，可直接用于生成。" : "。");
+      if (ok) showToast(`已上传 ${ok} 个 ${conf.label}`);
+    } finally {
+      uploadingLora = false;
+      document.querySelectorAll(".files-upload-btn").forEach(btn => { btn.disabled = false; });
+      overview();
+    }
+  }
+  document.querySelectorAll(".files-upload-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (uploadingLora) return;
+      filesUploadArea = btn.dataset.uploadKind || "krea";
+      byId("filesLoraInput").click();
+    });
+  });
+  byId("filesLoraInput").addEventListener("change", e => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    uploadFilesLora(filesUploadArea, files);
+  });
   const fileRoutes={lora:"outputs",uploaded:"uploaded",train:"images",genimg:"gen_images",gemimg:"gem/images",gemlora:"gem/loras",h3vid:"h3/videos"};
   const picks={},groups={};
   function bulk(id,kind,label) {
@@ -1870,9 +2005,9 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     if (!cfg || typeof cfg !== "object") return;
 
     autoSchedule = false;
-    if (Object.hasOwn(labels, cfg.preset)) {
-      currentPreset = cfg.preset;
-    }
+    const legacyPresets = {character:"anime", object:"anime", anime_character:"anime", anime_style:"style"};
+    if (Object.hasOwn(labels, cfg.preset)) currentPreset = cfg.preset;
+    else if (legacyPresets[cfg.preset]) currentPreset = legacyPresets[cfg.preset];
     const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = v; };
     const setChk = (id, v) => { if (v !== undefined) document.getElementById(id).checked = Boolean(v); };
     setVal("projectName", cfg.project);
@@ -1994,7 +2129,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     byId("useTurboDit").checked = byId("turboDitCache").checked = false;
     restorePrompts({});
     selectPreset("anime");
-    showToast("已恢复日漫角色推荐参数");
+    showToast("已恢复二次元人物单人推荐参数");
   }
 
   async function copyToml() {
@@ -2949,6 +3084,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   setTimeout(poll,1500);
 </script>
 <script src="/split.js"></script>
+<script src="/prompt-optimizer.js"></script>
 <script src="/gem.js"></script>
 <script src="/h3.js"></script>
 <script src="/ui.js"></script>

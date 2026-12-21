@@ -50,6 +50,7 @@ if TYPE_CHECKING or __package__:
         with_triggers,
     )
     from .privacy import clear_private, inventory
+    from .prompt_optimizer import OptimizePayload, optimize_prompt
     from .prompts import PromptSettings
     from .resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from .shared_models import public_roots
@@ -67,6 +68,7 @@ else:
         with_triggers,
     )
     from privacy import clear_private, inventory
+    from prompt_optimizer import OptimizePayload, optimize_prompt
     from prompts import PromptSettings
     from resource_usage import GpuMonitor, cpu_capacity, disk_usage, memory_usage
     from shared_models import public_roots
@@ -88,27 +90,44 @@ LORA_EXTS = {".safetensors"}
 MAX_LORA_BYTES = 2 * 1024**3
 MAX_SINGLE_IMG_BYTES = 30 * 1024 * 1024  # 30 MB
 
-# Krea 2 Raw, single GPU. Step targets are first-run heuristics, not quality guarantees.
+# Krea 2 Raw，单卡、batch 1。数值参考 Musubi Krea 2 文档、Krea 2 官方训练说明与社区画风 LoRA 经验：
+# 角色越多越要降学习率、提 Rank；笔触/光影画风要提高容量与曝光步数，先把线条、上色、光影牢牢绑定到触发词。
+# 步数目标仍只是起点，不是质量保证；建议固定种子对比中后期多个保存版本。
 PRESETS = {
-    # key: label, learning rate, maximum repeats per epoch, target updates at batch 1
-    "anime": ("日漫角色", "1e-4", 4, 1200),
-    "character": ("通用人物", "1e-4", 5, 1500),
-    "style": ("艺术风格", "8e-5", 3, 1000),
-    "object": ("商品物件", "1e-4", 3, 1000),
+    "anime": {
+        "label": "二次元人物单人", "learning_rate": "1e-4", "max_repeats": 4, "target_updates": 1200,
+        "max_epochs": 16, "network_dim": 32, "network_alpha": 32,
+    },
+    "anime_duo": {
+        "label": "二次元人物双人", "learning_rate": "9e-5", "max_repeats": 5, "target_updates": 1400,
+        "max_epochs": 20, "network_dim": 48, "network_alpha": 48,
+    },
+    "anime_group": {
+        "label": "二次元人物3人-10人", "learning_rate": "8e-5", "max_repeats": 5, "target_updates": 1600,
+        "max_epochs": 20, "network_dim": 64, "network_alpha": 64,
+    },
+    "style": {
+        "label": "笔触光影画风", "learning_rate": "1e-4", "max_repeats": 8, "target_updates": 1800,
+        "max_epochs": 24, "network_dim": 64, "network_alpha": 64,
+    },
 }
 
 
 def recommend_preset(key: str, count: int) -> dict[str, Any]:
-    """Limit small-set exposure and reduce repeated passes on larger datasets."""
-    label, rate, cap, target = PRESETS.get(key, PRESETS["anime"])
-    repeats, epochs = cap, 16
+    """按图片数分配重复次数与轮数，让不同规模的素材都达到预设的目标曝光步数。"""
+    preset = PRESETS.get(key, PRESETS["anime"])
+    cap, max_epochs, target = preset["max_repeats"], preset["max_epochs"], preset["target_updates"]
+    repeats, epochs = cap, max_epochs
     if count > 0:
-        repeats = min(cap, max(1, math.ceil(target / (count * epochs))))
-        epochs = min(epochs, max(1, round(target / (count * repeats))))
+        repeats = min(cap, max(1, math.ceil(target / (count * max_epochs))))
+        epochs = min(max_epochs, max(1, round(target / (count * repeats))))
     return {
-        "label": label, "learning_rate": rate, "network_dim": 32, "network_alpha": 32,
+        "label": preset["label"], "learning_rate": preset["learning_rate"],
+        "network_dim": preset["network_dim"], "network_alpha": preset["network_alpha"],
         "default_epochs": epochs, "num_repeats": repeats, "save_every_n_epochs": max(1, epochs // 4),
-        "discrete_flow_shift": 2.5, "timestep_sampling": "krea2_shift",
+        "estimated_updates": count * repeats * epochs,
+        "target_updates": target, "discrete_flow_shift": 2.5, "timestep_sampling": "krea2_shift",
+        "style_default": key == "style",
     }
 
 
@@ -873,7 +892,7 @@ class UploadLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "POST":
             request = Request(scope)
-            limit = {"/api/h3/upload_ref_video": 80 * 1024**2, "/api/h3/train": 32 * 1024**2, "/api/h3/start": 12 * 1024**2, "/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
+            limit = {"/api/h3/upload_ref_video": 80 * 1024**2, "/api/h3/train": 32 * 1024**2, "/api/h3/start": 40 * 1024**2, "/api/generate": 12 * 1024**2, "/api/upload_images": 210 * 1024**2, "/api/upload_lora": MAX_LORA_BYTES}
             maximum = limit.get(request.url.path, 2 * 1024**2)
             size = request.headers.get("content-length", "0")
             if "content-length" not in request.headers and "transfer-encoding" in request.headers and request.url.path != "/api/upload_lora":
@@ -958,6 +977,20 @@ def create_app(repo_root: Path) -> FastAPI:
     @app.get("/ui.js")
     def ui_script():
         return FileResponse(UI_DIR / "ui.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+    @app.get("/prompt-optimizer.js")
+    def prompt_optimizer_script():
+        return FileResponse(UI_DIR / "prompt-optimizer.js", media_type="text/javascript",
+                            headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/prompt/optimize")
+    def optimize_prompt_text(payload: OptimizePayload) -> JSONResponse:
+        if not payload.prompt.strip():
+            raise HTTPException(400, "请先输入需要优化的提示词")
+        try:
+            return JSONResponse(optimize_prompt(payload.prompt, payload.target, payload.language))
+        except ValueError:
+            raise HTTPException(400, "请先输入需要优化的提示词") from None
 
     @app.get("/api/samples/{filename}")
     def get_sample(filename: str):
@@ -1114,14 +1147,17 @@ def create_app(repo_root: Path) -> FastAPI:
         if len(images) > 1 and len({im["caption"].strip() for im in images}) == 1 and not empty_caps:
             detail = "逐张描述不同的服装、表情、动作和场景，避免把它们固定在角色上。"
             if payload.preset == "style":
-                detail = "逐张写清画面里有谁、在做什么、在哪里，把想学的画风留给触发词。"
-            elif payload.preset == "object":
-                detail = "逐张描述拍摄角度、背景和光线，避免成品只能复现同一个场景。"
+                detail = "逐张写清画面里有谁、在做什么、在哪里；线条、笔触、上色、光影和色调都留给触发词，不要写进描述，这样画风才会牢牢绑定到触发词。"
+            elif payload.preset in {"anime_duo", "anime_group"}:
+                detail = "逐张写清每位角色的位置、发色、服装、表情和动作，避免只描述其中一人或让多人共用同一套外观。"
             checks.append({"level": "warn", "title": "每张图的描述都一样", "detail": detail})
         elif images and empty_caps == 0:
             checks.append({"level": "ok", "title": "图片描述 (Caption) 完整", "detail": "所有训练图片都已写入触发词/描述"})
         elif images:
             checks.append({"level": "warn", "title": f"有 {empty_caps} 张图片未填描述", "detail": "建议点一下「批量写入」，把触发词自动写入每张图"})
+        if payload.preset == "style" and images and not payload.trigger_word.strip():
+            checks.append({"level": "warn", "title": "画风训练建议填写专属触发词",
+                           "detail": "例如 my_artist_style。训练时把笔触、光影留给触发词，出图时带上它并配合画风 LoRA，还原度会明显更稳。"})
 
         vram_gb = round(plan["vram_mb"] / 1024)
         if not plan["use_fp8"] and plan["vram_mb"] < 30000:

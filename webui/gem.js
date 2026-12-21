@@ -799,12 +799,18 @@
 
       const lSec=byId("gemLorasSection"),lList=byId("gemLoraList");
       if(lSec&&lList){
-        lSec.hidden=!loraItems.length;
+        lSec.hidden=false;
         byId("gemLoraSummary").textContent=loraItems.length+" 个 · "+loraItems.reduce((s,o)=>s+Number(o.size_mb||0),0).toFixed(1)+" MB";
         const lKey=JSON.stringify(loraItems);
         if(lKey!==lorasFileSig){
           lorasFileSig=lKey;
           lList.replaceChildren();
+          if(!loraItems.length){
+            const none=document.createElement("p");
+            none.className="files-empty-hint";
+            none.textContent="还没有 Anima-Gem LoRA，点右上角「上传 LoRA」添加。";
+            lList.append(none);
+          }
           for(const o of loraItems){
             const item=document.createElement("div");
             item.className="out-row";

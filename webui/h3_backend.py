@@ -67,6 +67,9 @@ class Training(BaseModel):
 
 class Job(BaseModel):
     images: list[str] = Field(default_factory=list, max_items=3)
+    # 首尾帧模式（fl2va）：首帧 / 尾帧均可单独使用；与人物设定图、参考视频互斥。
+    first_frame: str = Field("", max_length=8_000_000)
+    last_frame: str = Field("", max_length=8_000_000)
     prompt: str = Field(..., min_length=1, max_length=3000)
     size: str = "640x352"
     hold: Literal[1, 2, 3, 4] = 3
@@ -141,6 +144,15 @@ def engine(root):
 
 def prompt(job):
     style = "日式二维手绘动画，细腻线稿、赛璐璐上色，动作连贯自然。" if job.anime else ""
+    if job.first_frame or job.last_frame:
+        if job.first_frame and job.last_frame:
+            guide = "以第一帧为起始画面、最后一帧为结束画面，镜头从第一帧自然连贯地过渡到最后一帧。"
+        elif job.first_frame:
+            guide = "以第一帧作为起始画面，自然连贯地延续动作与镜头。"
+        else:
+            guide = "以最后一帧作为结束画面，自然连贯地发展到这一帧。"
+        return (style + guide + "保持角色、服饰、场景与画风一致，动作流畅，不展示分镜、设定图或拼图。"
+                + job.prompt.strip())
     if job.ref_video:
         if job.images:
             tags = "、".join(f"<Picture {i+1}>" for i in range(len(job.images)))
@@ -155,7 +167,7 @@ def prompt(job):
             "画面中只出现一个该角色，不展示设定图或分屏。" + job.prompt.strip())
 
 
-def reference(data):
+def reference(data, label="人设图"):
     try:
         raw = base64.b64decode(data, validate=True)
         with Image.open(io.BytesIO(raw)) as im:
@@ -166,7 +178,7 @@ def reference(data):
             rgb.thumbnail((1800, 1800))
             return rgb
     except (ValueError, OSError, Image.DecompressionBombError):
-        raise HTTPException(422, "请上传有效的 JPG、PNG 或 WebP 人设图") from None
+        raise HTTPException(422, f"请上传有效的 JPG、PNG 或 WebP {label}") from None
 
 
 def install(app, state):
@@ -432,6 +444,11 @@ def install(app, state):
                 else:
                     if not job.prompt.strip() or job.size not in SIZES:
                         raise HTTPException(422, "请填写动作描述并选择画幅")
+                    keyed = bool(job.first_frame or job.last_frame)
+                    if keyed and job.images:
+                        raise HTTPException(422, "首尾帧模式与人物设定图不能同时使用，请移除其中一种")
+                    if keyed and job.ref_video:
+                        raise HTTPException(422, "首尾帧模式与参考视频不能同时使用，请移除其中一种")
                     ref_vid_path = str(checked(reference_folder(), REF_VIDEO, job.ref_video)) if job.ref_video else ""
                     if job.lora:
                         job.lora = str(checked(loras, LORA, job.lora))
@@ -439,6 +456,8 @@ def install(app, state):
                         job.seed = secrets.randbits(32)
                     output.mkdir(exist_ok=True)
                 images = [reference(x) for x in job.images]
+                first_image = reference(job.first_frame, "首帧图片") if isinstance(job, Job) and job.first_frame else None
+                last_image = reference(job.last_frame, "尾帧图片") if isinstance(job, Job) and job.last_frame else None
             latest.clear()
             current = state.h3_status = {"state": "running", "message": "正在准备", "progress": 0,
                                          "mode": "train" if training else "enable" if setup else "video",
@@ -461,8 +480,17 @@ def install(app, state):
                             path = Path(tmp) / f"{i}.png"
                             image.save(path)
                             refs.append(str(path))
-                        params = job.dict(exclude={"images", "prompt"})
-                        params.update(images=refs, models=paths)
+                        first_path = last_path = ""
+                        if first_image is not None:
+                            path = Path(tmp) / "first_frame.png"
+                            first_image.save(path)
+                            first_path = str(path)
+                        if last_image is not None:
+                            path = Path(tmp) / "last_frame.png"
+                            last_image.save(path)
+                            last_path = str(path)
+                        params = job.dict(exclude={"images", "prompt", "first_frame", "last_frame"})
+                        params.update(images=refs, models=paths, first_frame=first_path, last_frame=last_path)
                         if training:
                             assert isinstance(job, Training)
                             dest = loras / (job.name + "-" + secrets.token_hex(6) + ".safetensors")

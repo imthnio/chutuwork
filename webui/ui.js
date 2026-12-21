@@ -220,7 +220,14 @@
       if (onpage.childNodes.length) onpage.textContent = '';
       onpageLinks = []; visibleSheets = []; onpageSig = ''; return;
     }
-    var sheets = $$('section.sheet', panel).filter(function (sec) {
+    // Give every sheet a stable unique id before filtering visibility. paneKrea and
+    // paneFiles contain several switchable sub-panels, so using the visible index
+    // reused the same id across hidden/visible panels.
+    var allSheets = $$('section.sheet', panel);
+    allSheets.forEach(function (sec, index) {
+      if (!sec.id || /^sheet-/.test(sec.id)) sec.id = 'sheet-' + panel.id + '-' + index;
+    });
+    var sheets = allSheets.filter(function (sec) {
       return sec.getClientRects().length > 0 && !sec.closest('dialog') && !!sheetName(sec);
     });
     if (sheets.length < 2) {
@@ -228,10 +235,9 @@
       if (onpage.childNodes.length) onpage.textContent = '';
       onpageLinks = []; visibleSheets = []; onpageSig = ''; return;
     }
-    var sig = panel.id + '|' + sheets.map(function (s, i) { return (s.id || i) + ':' + sheetName(s); }).join('|');
+    var sig = panel.id + '|' + sheets.map(function (s) { return s.id + ':' + sheetName(s); }).join('|');
     if (sig !== onpageSig) {
       onpageSig = sig;
-      sheets.forEach(function (sec, i) { if (!sec.id) sec.id = 'sheet-' + panel.id + '-' + i; });
       onpage.textContent = '';
       var label = doc.createElement('span');
       label.className = 'onpage-label';
@@ -341,24 +347,55 @@
   setTimeout(growAll, 60);
   setTimeout(growAll, 400);
 
-  /* ---------- Gallery lightbox — #061 Thumbnail-to-lightbox zoom ---------- */
-  var lightbox = null;
-  var lastLightboxFocus = null;
-  function ensureLightbox() {
-    if (lightbox) return lightbox;
-    lightbox = doc.createElement('dialog');
-    lightbox.className = 'lightbox';
-    lightbox.id = 'uiLightbox';
-    lightbox.setAttribute('aria-label', '图片预览');
-    lightbox.innerHTML = '<figure><img alt=""><figcaption></figcaption></figure><button type="button" class="lightbox-x" aria-label="关闭预览">×</button>';
-    doc.body.appendChild(lightbox);
-    lightbox.addEventListener('click', function (e) {
-      if (e.target === lightbox || (e.target.closest && e.target.closest('.lightbox-x'))) lightbox.close();
+  /* ---------- Shared media preview — #061 thumbnail-to-preview for images & H3 videos ---------- */
+  var mediaPreview = doc.getElementById('mediaPreview');
+  var previewImage = doc.getElementById('mediaPreviewImage');
+  var previewVideo = doc.getElementById('mediaPreviewVideo');
+  var previewTitle = doc.getElementById('mediaPreviewTitle');
+  var previewDownload = doc.getElementById('mediaPreviewDownload');
+  var previewInfo = doc.getElementById('mediaPreviewInfo');
+  var lastPreviewTrigger = null;
+  function stopPreviewVideo() {
+    if (!previewVideo) return;
+    previewVideo.pause();
+    previewVideo.removeAttribute('src');
+    previewVideo.load();
+    previewVideo.hidden = true;
+  }
+  function openMediaPreview(kind, src, name, downloadUrl) {
+    if (!mediaPreview || !previewImage || !previewVideo) { window.open(src, '_blank', 'noopener'); return; }
+    lastPreviewTrigger = doc.activeElement;
+    stopPreviewVideo();
+    previewImage.hidden = true;
+    previewImage.removeAttribute('src');
+    if (kind === 'video') {
+      previewVideo.hidden = false;
+      previewVideo.src = src;
+      var playing = previewVideo.play();
+      if (playing && playing.catch) playing.catch(function () {});
+      if (previewTitle) previewTitle.textContent = name || '视频预览';
+      if (previewInfo) previewInfo.textContent = 'MINIMAX-H3 视频 · 可播放原片与分拍版，点击下载保存 MP4';
+    } else {
+      previewImage.hidden = false;
+      previewImage.src = src;
+      previewImage.alt = name || '图片预览';
+      if (previewTitle) previewTitle.textContent = name || '图片预览';
+      if (previewInfo) previewInfo.textContent = '完整原图预览 · 点击右上角按钮可下载原文件';
+    }
+    if (previewDownload) {
+      previewDownload.href = downloadUrl || src;
+      previewDownload.download = name || '';
+    }
+    if (typeof mediaPreview.showModal === 'function') mediaPreview.showModal();
+    else window.open(src, '_blank', 'noopener');
+  }
+  window.openMediaPreview = openMediaPreview;
+  if (mediaPreview) {
+    mediaPreview.addEventListener('close', function () {
+      stopPreviewVideo();
+      if (previewImage) previewImage.removeAttribute('src');
+      if (lastPreviewTrigger && lastPreviewTrigger.focus) lastPreviewTrigger.focus({ preventScroll: true });
     });
-    lightbox.addEventListener('close', function () {
-      if (lastLightboxFocus && lastLightboxFocus.focus) lastLightboxFocus.focus({ preventScroll: true });
-    });
-    return lightbox;
   }
   doc.addEventListener('click', function (e) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -368,13 +405,7 @@
     if (!img) return;
     e.preventDefault();
     e.stopPropagation();
-    var lb = ensureLightbox();
-    lastLightboxFocus = a;
-    var big = lb.querySelector('img');
-    big.src = a.href;
-    big.alt = img.alt || '';
-    lb.querySelector('figcaption').textContent = (img.alt || '图片预览') + ' · ' + a.href;
-    if (typeof lb.showModal === 'function') lb.showModal(); else window.open(a.href, '_blank', 'noopener');
+    openMediaPreview('image', a.href, img.alt || '', a.href);
   }, true);
 
   /* ---------- First-load skeleton placeholders — #439 Skeleton card ---------- */

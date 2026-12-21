@@ -99,6 +99,7 @@ class H3Tests(unittest.TestCase):
             (job.size, job.hold, job.duration, job.steps, job.anime, job.audio, job.weight),
             ("640x352", 3, 5, 20, True, True, 0.8),
         )
+        self.assertEqual((job.first_frame, job.last_frame), ("", ""))
         training = h3.Training(name="hero", trigger="sora", images=["a", "b"])
         self.assertEqual(
             (training.steps, training.rank, training.resolution, training.lr, training.task),
@@ -110,6 +111,67 @@ class H3Tests(unittest.TestCase):
         self.assertIn('"--blocks_to_swap", "48"', source)
         html = self.client.get("/").text
         self.assertIn('id="h3Duration" min="5" max="15"', html)
+
+    def test_keyframe_prompt_modes(self):
+        both = h3.Job(prompt="少女回头微笑", first_frame=self.job["images"][0], last_frame=self.job["images"][0])
+        text = h3.prompt(both)
+        self.assertIn("以第一帧为起始画面、最后一帧为结束画面", text)
+        self.assertIn("少女回头微笑", text)
+        self.assertNotIn("<Picture", text)
+        first = h3.prompt(h3.Job(prompt="转身", first_frame=self.job["images"][0], anime=False))
+        self.assertTrue(first.startswith("以第一帧作为起始画面"))
+        self.assertNotIn("日式二维手绘动画", first)
+        last = h3.prompt(h3.Job(prompt="走来", last_frame=self.job["images"][0]))
+        self.assertIn("以最后一帧作为结束画面", last)
+        self.assertIn("日式二维手绘动画", last)
+        # Ref images still use the original Ref2VA prompt when no keyframe is present.
+        self.assertIn("<Picture 1>", h3.prompt(h3.Job(prompt="转身", images=self.job["images"])))
+
+    @patch("webui.h3_backend.engine", return_value=("comfy", "python"))
+    @patch("webui.h3_backend.models", return_value={k: k for k in h3.FILES})
+    @patch.object(AppState, "run_worker")
+    def test_keyframe_validation(self, worker, *_):
+        self.file("config/h3.enabled")
+        frame = self.job["images"][0]
+        url = "/api/h3/start"
+        base = {"prompt": "从白天到夜晚", "size": "640x352"}
+        self.assertEqual(self.client.post(url, json=dict(base, first_frame=frame, images=[frame])).status_code, 422)
+        self.assertEqual(self.client.post(url, json=dict(base, last_frame=frame, ref_video="ref-0123456789abcdef.mp4")).status_code, 422)
+        self.assertEqual(self.client.post(url, json=dict(base, first_frame="not-base64")).status_code, 422)
+        self.assertEqual(self.client.post(url, json=dict(base, first_frame=frame)).status_code, 200)
+        worker.assert_called_once()
+        self.assertEqual(self.client.post("/api/h3/start", json=dict(base, last_frame=frame)).status_code, 409)
+
+    @patch("webui.h3_backend.engine", return_value=("comfy", "python"))
+    @patch("webui.h3_backend.models", return_value={k: k for k in h3.FILES})
+    @patch.object(AppState, "run_worker", lambda self, kind, worker: worker())
+    def test_keyframe_job_parameters_and_worker_branch(self, *_):
+        from webui import h3_worker
+        self.file("config/h3.enabled")
+        frame = self.job["images"][0]
+        jobs = []
+
+        def capture(kind, cmd, env):
+            job = json.loads(Path(cmd[-1]).read_text())
+            job["_frames_exist"] = [Path(job[key]).is_file() for key in ("first_frame", "last_frame") if job.get(key)]
+            jobs.append(job)
+
+        with patch.object(AppState, "launch", side_effect=capture):
+            for extra in ({"first_frame": frame, "last_frame": frame}, {"first_frame": frame}):
+                with closing(TestClient(create_app(self.root))) as client:
+                    result = client.post("/api/h3/start", json=dict(prompt="白天到夜晚", size="640x352", **extra))
+                    self.assertEqual(result.status_code, 200, result.text)
+                job = jobs[-1]
+                self.assertEqual(job["images"], [])
+                self.assertEqual(job["_frames_exist"], [True] * (2 if len(extra) == 2 else 1))
+                self.assertTrue(job["first_frame"].endswith("first_frame.png"))
+                self.assertTrue(job["text"].startswith(("日式二维手绘动画", "以第一帧")))
+                self.assertNotIn("<Picture", job["text"])
+                self.assertNotIn("data:image", json.dumps({k: v for k, v in job.items() if k not in {"first_frame", "last_frame", "text"}}))
+        source = Path(h3_worker.__file__).read_text(encoding="utf-8")
+        self.assertIn("MiniMaxH3ImageToVideo.execute", source)
+        self.assertIn("first_frame=first_frame, last_frame=last_frame", source)
+        self.assertIn("MiniMaxH3ReferenceToVideo.execute", source)
 
     @patch("webui.h3_backend.engine", return_value=("comfy","python"))
     @patch("webui.h3_backend.models", return_value={k:k for k in h3.FILES})

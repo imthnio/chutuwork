@@ -137,7 +137,10 @@ def render(job):
         KSamplerSelect,
         RandomNoise,
     )
-    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
+    from comfy_extras.nodes_minimax_h3 import (
+        MiniMaxH3ImageToVideo,
+        MiniMaxH3ReferenceToVideo,
+    )
     from comfy_extras.nodes_video import CreateVideo
     from PIL import Image, ImageOps
 
@@ -168,16 +171,26 @@ def render(job):
                 preview = None
 
     with torch.inference_mode():
-        report(3, "加载视频 VAE 和参考图" if job["images"] else "加载视频 VAE")
+        first_path, last_path = job.get("first_frame", ""), job.get("last_frame", "")
+        keyed = bool(first_path or last_path)
+
+        def load_frame(path):
+            with Image.open(path) as im:
+                rgb = ImageOps.exif_transpose(im).convert("RGB")
+                return torch.from_numpy(np.array(rgb)).float()[None] / 255
+
+        report(3, "加载视频 VAE 和首尾帧" if keyed else "加载视频 VAE 和参考图" if job["images"] else "加载视频 VAE")
         video_vae = vae("video")
+        first_frame = load_frame(first_path) if first_path else None
+        last_frame = load_frame(last_path) if last_path else None
         refs = {}
-        for i, path in enumerate(job["images"]):
+        for i, path in enumerate([] if keyed else job["images"]):
             with Image.open(path) as im:
                 rgb = ImageOps.exif_transpose(im).convert("RGB")
                 refs[f"ref_image_{i}"] = torch.from_numpy(np.array(rgb)).float()[None] / 255
         w, h = map(int, job["size"].split("x"))
         ref_videos = {}
-        if job.get("ref_video"):
+        if job.get("ref_video") and not keyed:
             report(5, "抽取参考视频 24 fps 帧")
             try:
                 frames = reference_frames(job["ref_video"], min(job["frames"], 124), w, h)
@@ -186,13 +199,20 @@ def render(job):
                 raise ValueError("Invalid reference video") from exc
             ref_videos["ref_video_0"] = torch.from_numpy(frames)
             del frames
-        report(6, "加载 Qwen3-VL，理解人设与分镜" if (refs or ref_videos) else "加载 Qwen3-VL，理解视频分镜")
+        report(6, "加载 Qwen3-VL，理解首尾帧与分镜" if keyed else "加载 Qwen3-VL，理解人设与分镜" if (refs or ref_videos) else "加载 Qwen3-VL，理解视频分镜")
         clip = comfy.sd.load_clip(ckpt_paths=[paths["clip"]], clip_type=comfy.sd.CLIPType.MINIMAX)
-        pos, latent = MiniMaxH3ReferenceToVideo.execute(
-            clip, job["text"], w, h, job["frames"], vae=video_vae,
-            ref_images=refs, ref_videos=ref_videos,
-        )
-        del clip, refs, ref_videos
+        if keyed:
+            # FL2VA：首帧 / 尾帧作为关键帧条件注入（t2va 同一节点，可只给其中一帧）。
+            pos, latent = MiniMaxH3ImageToVideo.execute(
+                clip, video_vae, job["text"], w, h, job["frames"],
+                first_frame=first_frame, last_frame=last_frame,
+            )
+        else:
+            pos, latent = MiniMaxH3ReferenceToVideo.execute(
+                clip, job["text"], w, h, job["frames"], vae=video_vae,
+                ref_images=refs, ref_videos=ref_videos,
+            )
+        del clip, refs, ref_videos, first_frame, last_frame
         release()
         report(15, "加载 MiniMax H3 Ref2VA")
         model = comfy.sd.load_diffusion_model(paths["dit"])

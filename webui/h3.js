@@ -3,6 +3,7 @@
   const el = key => byId("h3" + key);
   const api = "/api/h3/";
   const refs = [];
+  let firstFrame = "", lastFrame = "", pendingFrames = 0, trainingMode = false;
   let active = false, locked = false, version = 0, signature = "", loraKey = "";
   const get = async url => (await request(url, {cache:"no-store"})).json();
 
@@ -57,6 +58,64 @@
     try { await add(await files); }
     finally { pendingRefs--; }
   }
+  async function encodeFrame(file) {
+    if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type || "") && !/\.(jpe?g|png|webp)$/i.test(file.name || "")) throw Error("请选择 JPG、PNG 或 WebP 图片");
+    if (file.size > 30 * 1024 * 1024) throw Error("单张图片不能超过 30 MB");
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (Math.min(image.naturalWidth || image.width, image.naturalHeight || image.height) < 32) throw Error("图片尺寸过小");
+      const scale = Math.min(1, 1920 / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale));
+      canvas.height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      let src = canvas.toDataURL("image/jpeg", .95);
+      if (src.length > 5200000) src = canvas.toDataURL("image/jpeg", .86);
+      if (src.length > 7000000) throw Error("图片细节过多，请压缩后再试");
+      return src;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function syncFrameMode() {
+    const keyed = !!(firstFrame || lastFrame);
+    el("KeyClear").hidden = !keyed;
+    el("FirstBox").hidden = !firstFrame;
+    el("LastBox").hidden = !lastFrame;
+    el("FirstDrop").hidden = !!firstFrame;
+    el("LastDrop").hidden = !!lastFrame;
+    if (firstFrame) el("FirstPreview").src = firstFrame; else el("FirstPreview").removeAttribute("src");
+    if (lastFrame) el("LastPreview").src = lastFrame; else el("LastPreview").removeAttribute("src");
+    el("KeyMsg").textContent = keyed
+      ? "首尾帧模式已开启：" + (firstFrame && lastFrame ? "将从首帧过渡到尾帧" : firstFrame ? "仅锁定首帧，后续动作自然延展" : "仅锁定尾帧，向前自然铺垫") + "。人物设定图和参考视频已暂停使用。"
+      : "";
+    const showRefs = !trainingMode && !keyed;
+    el("RefCard").hidden = trainingMode ? el("Task").value === "t2va" : !showRefs;
+    el("RefVideoCard").hidden = trainingMode || !showRefs;
+    el("ModeBadge").textContent = keyed && !trainingMode ? "首尾帧 · FL2VA · 24 fps" : "Ref2VA · 24 fps";
+  }
+  async function setFrame(which, file) {
+    if (!file) return;
+    pendingFrames++;
+    el("KeyMsg").textContent = "正在读取" + (which === "first" ? "首帧" : "尾帧") + "…";
+    try {
+      const src = await encodeFrame(file);
+      if (which === "first") firstFrame = src; else lastFrame = src;
+      syncFrameMode();
+    } catch (err) {
+      el("KeyMsg").textContent = "无法读取图片：" + (err.message || err);
+      showToast("无法读取图片，请选择 JPG、PNG 或 WebP");
+    } finally { pendingFrames--; }
+  }
+  el("FirstInput").onchange = e => { const file = e.target.files?.[0]; e.target.value = ""; if (e.target._refreshDrop) e.target._refreshDrop(); setFrame("first", file); };
+  el("LastInput").onchange = e => { const file = e.target.files?.[0]; e.target.value = ""; if (e.target._refreshDrop) e.target._refreshDrop(); setFrame("last", file); };
+  el("FirstRemove").onclick = () => { firstFrame = ""; syncFrameMode(); };
+  el("LastRemove").onclick = () => { lastFrame = ""; syncFrameMode(); };
+  el("KeyClear").onclick = () => { firstFrame = ""; lastFrame = ""; syncFrameMode(); };
   el("Drop").onclick = () => el("Input").click();
   el("Drop").ondragover = e => e.preventDefault();
   el("Drop").ondrop = e => { e.preventDefault(); addRefs(Array.from(e.dataTransfer.files)); };
@@ -168,12 +227,13 @@
   const targets=[];
   const generationHelp = el("RefHelp").textContent;
   function mode(train) {
+    trainingMode = !!train;
     el("Storyboard").hidden=el("Preview").hidden=train;
     if (train) el("Video").pause();
     el("TrainForm").hidden=el("Targets").hidden=!train;
     el("Adapter").hidden=train;
-    el("RefVideoCard").hidden=train;
-    el("RefCard").hidden=train && el("Task").value==="t2va";
+    el("KeyCard").hidden=train;
+    syncFrameMode();
     el("TrainTab").setAttribute("aria-pressed",String(train));
     el("GenerateTab").setAttribute("aria-pressed",String(!train));
     el("RefRequirement").textContent=train?"必填":"选填";
@@ -218,7 +278,7 @@
       steps:Number(el("TrainSteps").value),lr:Number(el("LR").value),task:el("Task").value});
   };
   function adapters(names) {
-    el("Models").hidden=!names.length;
+    el("Models").hidden=false;
     el("ModelList").replaceChildren(...names.map(name=>{
       const row=document.createElement("div");
       row.className="out-row";
@@ -238,6 +298,12 @@
       };
       return row;
     }));
+    if (!names.length) {
+      const none=document.createElement("p");
+      none.className="files-empty-hint";
+      none.textContent="还没有 MINIMAX-H3 LoRA，点右上角「上传 LoRA」添加。";
+      el("ModelList").append(none);
+    }
   }
 
   function cadenceLabel(name) {
@@ -263,9 +329,11 @@
       const row = document.createElement("div");
       row.className = "out-row";
       row.dataset.video=name;
-      row.innerHTML = `${pickBox("h3vid",name)}<video controls preload="none" playsinline></video><div class="line"><small></small><a class="btn btn-sm" download>下载 MP4</a><button class="btn btn-danger btn-sm">删除</button></div>`;
+      row.innerHTML = `${pickBox("h3vid",name)}<div class="h3-video-thumb"><video muted playsinline preload="none"></video><button type="button" class="video-preview-btn" aria-label="预览视频 ${escapeHtml(name)}"><svg class="ico" aria-hidden="true"><use href="#play"/></svg></button></div><div class="line"><small></small><a class="btn btn-sm" download>下载 MP4</a><button class="btn btn-danger btn-sm">删除</button></div>`;
       const url = api+"video/"+encodeURIComponent(name);
-      row.querySelector("video").dataset.src = url;
+      const thumb = row.querySelector("video");
+      thumb.dataset.src = url;
+      row.querySelector(".video-preview-btn").onclick = () => window.openMediaPreview?.("video", url, name, url+"?download=true");
       row.querySelector("a").href = url+"?download=true";
       row.querySelector("a").download = name;
       row.querySelector("small").textContent = cadenceLabel(name)+" · "+name.slice(3,11);
@@ -362,7 +430,7 @@
           : data.message;
         if (data.seed != null) el("State").textContent += " · 种子 "+data.seed;
       }
-      byId("tabBtnH3").title = active ? data.message : "文字或人物参考图生成视频";
+      byId("tabBtnH3").title = active ? data.message : "文字、人物参考图、参考视频或首尾帧生成视频";
       if (!byId("paneFiles").hidden && !byId("filesManage").hidden) await manager();
     } catch(e) {
       if (version === current) {
@@ -384,13 +452,17 @@
   el("Form").onsubmit = e => {
     e.preventDefault();
     if (pendingRefs) return showToast("正在读取人物设定图，请稍候");
+    if (pendingFrames) return showToast("正在读取首尾帧图片，请稍候");
     if (uploadingRefVideo) return showToast("正在上传参考视频，请稍候");
     if (!el("Prompt").value.trim()) return showToast("请先填写视频分镜");
     const value = name=>el(name).value;
-    submit("start",{images:refs.map(src=>src.split(",")[1]),prompt:value("Prompt").trim(),
+    const keyed=!!(firstFrame||lastFrame);
+    const frame=src=>src?src.split(",")[1]:"";
+    submit("start",{images:keyed?[]:refs.map(src=>src.split(",")[1]),prompt:value("Prompt").trim(),
+      first_frame:frame(firstFrame),last_frame:frame(lastFrame),
       size:value("Size"),hold:Number(value("Hold")),duration:Number(value("Duration")),steps:Number(value("Steps")),
       seed:value("Seed")===""?-1:Number(value("Seed")),anime:el("Anime").checked,
-      audio:el("Audio").checked,lora:value("Lora"),weight:Number(value("Weight")),ref_video:refVideoId});
+      audio:el("Audio").checked,lora:value("Lora"),weight:Number(value("Weight")),ref_video:keyed?"":refVideoId});
   };
   el("Stop").onclick=()=>submit("stop");
   el("Enable").onclick=()=>submit("enable");
@@ -469,6 +541,7 @@
       window.refreshGemStatus?.();
     } catch(e) { showToast(e.message); await preview(); }
   };
+  syncFrameMode();
   poll();
   setInterval(()=>{if (!polling && !document.hidden && (active||!byId("paneH3").hidden||!byId("paneFiles").hidden)) poll();},2500);
 })();
