@@ -1833,7 +1833,7 @@ num_repeats = {plan["num_repeats"]}
     @app.post("/api/upload_lora")
     async def upload_lora(request: Request, filename: str = "custom_lora.safetensors") -> JSONResponse:
         safe_name = safe_filename(filename, fallback="custom_lora.safetensors")
-        if not safe_name.lower().endswith(".safetensors") or safe_name.lower() == ".safetensors":
+        if not safe_name.lower().endswith(".safetensors"):
             raise HTTPException(status_code=400, detail="请上传有效的 .safetensors 格式 LoRA 文件")
         target = safe_child_path(state.custom_loras_dir, safe_name)
         tmp_path = target.with_name(f".{uuid.uuid4().hex}.tmp")
