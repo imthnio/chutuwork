@@ -22,7 +22,11 @@ def source(root):
 
 
 def metadata():
-    folders = [Path("/.autodl/MiniMax/MiniMax-H3"), Path("/.autodl-model/data/MiniMax/MiniMax-H3")]
+    folders = [
+        Path(base) / org / "MiniMax-H3"
+        for org in ("MiniMax", "MiniMaxAI")
+        for base in ("/.autodl", "/.autodl-model/data")
+    ]
     if os.getenv("H3_CONFIG_DIR"):
         folders.insert(0, Path(os.environ["H3_CONFIG_DIR"]))
     for p in folders:

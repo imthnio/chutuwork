@@ -12,6 +12,7 @@ MODELS_DIR="${KREA2_MODELS_DIR:-${LORA_NEXT_ROOT:-$HOME/lora-scripts-next}/sd-mo
 CHECKER="$SCRIPT_DIR/../krea2_easy_ui/check_files.py"
 [[ -f "$CHECKER" ]] || CHECKER="$SCRIPT_DIR/../webui/check_files.py"
 [[ -f "$CHECKER" ]] || { echo "[错误] 文件检查模块缺失，请更新安装脚本" >&2; exit 1; }
+SHARED="$(dirname "$CHECKER")/shared_models.py"
 PYTHON="${KREA2_PYTHON:-python3}"
 VARIANT="${1:-auto}"      # auto | bf16 | fp8 | both
 INCLUDE_TURBO="${2:-0}"   # 0 | 1
@@ -81,19 +82,21 @@ fast_download() {
     return 1
   fi
 
-  if [[ -z "${MODEL_HUB:-}" ]]; then detect_best_network; fi
-  local available
-  available=$(df -Pk "$MODELS_DIR" | awk 'END {print $4}')
-  if (( available * 1024 < min_bytes - $(_file_size "$part") )); then
+  if [[ -e "$local_path" ]]; then
+    echo "[错误] 已有文件校验失败，请移走后再试：$local_path" >&2
+    return 1
+  fi
+  if ! "$PYTHON" "$SHARED" --space "$part" "$name"; then
     echo "[错误] 剩余空间不足以下载 $name，请扩容或更换模型目录。" >&2
     return 1
   fi
+  if [[ -z "${MODEL_HUB:-}" ]]; then detect_best_network; fi
   for hub in $(_hub_candidates); do
     url=$(hub_file_url_for "$hub" "$repo" "$remote_path")
     echo "[下载][$hub] $url -> $part"
     local success=0
     if (( min_bytes >= 1048576 )) && command -v aria2c >/dev/null 2>&1; then
-      if aria2c -c -x 16 -s 16 -k 1M --max-connection-per-server=16 \
+      if aria2c --no-conf -c -x 16 -s 16 -k 1M --max-connection-per-server=16 \
         --disable-ipv6=true --connect-timeout=15 --timeout=45 \
         --lowest-speed-limit=100K --max-tries=2 --retry-wait=2 \
         --file-allocation=none --auto-file-renaming=false --allow-overwrite=true \
@@ -125,12 +128,13 @@ fast_download() {
       fi
     fi
     if (( success )); then
-      if "$PYTHON" "$CHECKER" "$part" "$min_bytes" "$name"; then
+      echo "[校验] 正在核对 $name 的 SHA-256"
+      if "$PYTHON" "$SHARED" --verify "$part" "$name"; then
         mv -f -- "$part" "$local_path"
         rm -f -- "${part}.aria2" "${local_path}.aria2"
         return 0
       fi
-      echo "[警告] 文件结构或大小不符，切换下一下载源..."
+      echo "[警告] 文件结构、大小或 SHA-256 不符，切换下一下载源..."
       rm -f -- "$part" "${part}.aria2"
     fi
   done
@@ -149,7 +153,7 @@ echo " 开始下载 Krea 2 训练所需模型到: $MODELS_DIR"
 echo " 首选下载源: ${MODEL_HUB:-按需测速} | 精度模式: ${VARIANT}"
 echo "============================================================"
 
-"$PYTHON" "$(dirname "$CHECKER")/shared_models.py" "$MODELS_DIR"
+"$PYTHON" "$SHARED" "$MODELS_DIR"
 
 # 1. VAE (必选, ~254MB)
 fast_download "Comfy-Org/Krea-2" "vae/qwen_image_vae.safetensors" "$MODELS_DIR/qwen_image_vae.safetensors" 100000000

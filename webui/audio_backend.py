@@ -247,9 +247,14 @@ def _upload_duration(path: Path, ext: str) -> float | None:
 
 
 def _metadata(path: Path) -> dict:
+    def finite_or_none(raw: str) -> float | None:
+        value = float(raw)
+        return value if math.isfinite(value) else None
+
     try:
         if path.is_file() and not path.is_symlink():
-            value = json.loads(path.read_text(encoding="utf-8"), parse_constant=lambda _: None)
+            value = json.loads(path.read_text(encoding="utf-8"),
+                               parse_constant=finite_or_none, parse_float=finite_or_none)
             if isinstance(value, dict):
                 return value
     except (OSError, ValueError, RecursionError):
@@ -423,7 +428,7 @@ def _list_outputs(root: Path) -> list[dict]:
         except OSError:
             continue
         meta["created"] = _created(meta, stat.st_mtime)
-        if "duration" not in meta:
+        if meta.get("duration") is None:
             meta["duration"] = _wav_duration(path)
         meta["size"] = stat.st_size
         items.append(_public_output(meta))

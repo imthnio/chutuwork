@@ -6,8 +6,8 @@ import re
 import time
 from pathlib import Path
 
-# Only used to estimate time for *subsequent* missing files. The active
-# transfer always uses the length announced by the server/download client.
+# Published download sizes for disk preflight and remaining file estimates.
+# The active transfer uses the length announced by the server/download client.
 MODELS = [
     ("vae", "qwen_image_vae.safetensors", 253806246),
     ("text_encoder", "qwen3_vl_4b.safetensors", 8875719384),

@@ -21,7 +21,7 @@
 
 顶部「Krea 2」内可切换 LoRA 训练和图像生成。「Anima-Gem」独立安装，训练成品只供同类底模使用。从模型页进入「文件管理」时会先显示该模型的作品和 LoRA。点击标题旁的 Krea 2、Anima-Gem、MINIMAX-H3 或模型管理切换分类。
 
-安装和补模型时会检查 Linux 挂载表、常见公盘、ComfyUI 模型目录和用户缓存，不依赖平台品牌。搜索限定名称、深度和数量，不扫全盘。Krea 2 检查文件大小和张量结构，Raw 与 Turbo 额外核对数据片段，分词器与 Anima 权重校验完整 SHA-256。已有文件会保留。其他目录可在安装和启动前设置 `KREA2_MODEL_ROOTS`，多个绝对路径用冒号分隔。平台未挂载或仅通过网页提供的模型需先挂载。
+安装和补模型时会检查 Linux 挂载表、常见公盘、ComfyUI 模型目录和用户缓存，不依赖平台品牌。搜索限定名称、深度和数量，不扫全盘。Krea 2 检查文件大小和张量结构，Raw 与 Turbo 额外核对数据片段，分词器与 Anima 权重校验完整 SHA-256。新下载的 Krea 2 权重和分词器通过完整 SHA-256 校验后才会写入正式路径。已有文件会保留，校验失败时请先备份并移走对应文件再重试。其他目录可在安装和启动前设置 `KREA2_MODEL_ROOTS`，多个绝对路径用冒号分隔。平台未挂载或仅通过网页提供的模型需先挂载。
 
 使用 `--with-models` 可在发现公盘后自动补齐 Krea 2 缺失的训练权重。无公盘时约需 36 GB 模型空间，另留环境和成品空间。默认不自动下载大模型。安装 Anima-Gem 时，顶部进度条显示当前文件的下载量、速度和预计剩余时间，校验和环境准备另计。
 
@@ -71,7 +71,7 @@ vae/minimax_h3_audio_vae_fp32.safetensors
 
 进入「MINIMAX-H3 → LoRA 训练」。默认的纯触发词模式上传同角色的 2–30 张目标图即可，可逐张写动作、表情和背景。选择参考图一致性模式时还需上传一张固定人设图。设定模型名和触发词，默认 384 分辨率、Rank 16、100 步、学习率 1e-4 短训；显存紧张时可先选 Rank 4，确认显存和成品后再调整。训练采用官方推荐的 Guidance Loss、AdamW8bit 和 48 块 CPU 交换，尽量降低 24 GB 显卡的显存压力。训练完成后从文件管理选择「用于视频」，在分镜中写触发词，按需附上角色图。此处采用 [Musubi 单帧 Ref2VA](https://github.com/kohya-ss/musubi-tuner/blob/main/docs/minimax_h3_1f.md) 学习人物外观，尚未接入视频动作训练。
 
-首次训练按需获取独立版本的 Musubi 脚本，共用 Krea 的 Python 环境。分词器与配置来自公盘的 `MiniMax/MiniMax-H3/{processor,text_encoder}`，其他位置可设置 `H3_CONFIG_DIR` 指向包含这两个目录的根目录。训练临时目录随任务结束清理，默认 Rank 16 成品约 142 MiB（Rank 4 约 36 MiB）。模型与训练素材不会提交到 Git。
+首次训练按需获取独立版本的 Musubi 脚本，共用 Krea 的 Python 环境。分词器与配置来自公盘的 `MiniMax/MiniMax-H3/{processor,text_encoder}` 或 `MiniMaxAI/MiniMax-H3/{processor,text_encoder}`，其他位置可设置 `H3_CONFIG_DIR` 指向包含这两个目录的根目录。训练临时目录随任务结束清理，默认 Rank 16 成品约 142 MiB（Rank 4 约 36 MiB）。模型与训练素材不会提交到 Git。
 
 ## 语音工坊：参考音频克隆与 RVC 音色转换
 
@@ -129,7 +129,7 @@ vae/minimax_h3_audio_vae_fp32.safetensors
 
 在「文件管理 → 模型管理」选择对应模型，核对清单和预计释放空间，输入界面显示的完整确认词。默认保留个人 LoRA、训练资料和成品。勾选额外清理选项前先下载备份，删除无法撤销。任务或上传进行中会禁止卸载。
 
-公盘和外部模型库不会被删除。共享硬链接不会计入预计释放量。Anima-Gem 和 H3 都不再使用时可一并移除工作台独立 ComfyUI 的 Python 环境。Krea 2 的 Musubi 环境可选移除，移除后需重新运行安装脚本。保留环境时，可直接在「运行环境」重新检查或下载 Krea 2 模型。
+公盘和外部模型库不会被删除。Krea 2 和 Anima-Gem 通过链接共用 VAE 时，卸载会保留另一方仍在使用的原文件。共享硬链接不会计入预计释放量。Anima-Gem 和 H3 都不再使用时可一并移除工作台独立 ComfyUI 的 Python 环境。Krea 2 的 Musubi 环境可选移除，移除后需重新运行安装脚本。保留环境时，可直接在「运行环境」重新检查或下载 Krea 2 模型。
 
 ## 实例怎么选
 

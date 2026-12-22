@@ -54,15 +54,28 @@ def stamp(p):
     return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
 
 
-def configured(root):
+def read_runtime(record):
+    """The ComfyUI installation can outlive a specific Anima checkpoint."""
     try:
-        info = json.loads((root / "config/gem_runtime.json").read_text())
+        if record.is_symlink():
+            return None
+        info = json.loads(record.read_text())
         if (
             info["version"] != REV
             or not Path(info["python"]).is_file()
             or not (Path(info["comfy"]) / "nodes.py").is_file()
         ):
             return None
+        return info
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return None
+
+
+def configured(root):
+    info = read_runtime(root / "config/gem_runtime.json")
+    if info is None:
+        return None
+    try:
         for kind, name, _, _ in ASSETS:
             cur = stamp(Path(info["models"]) / kind / name)
             saved = info["stamps"][name]

@@ -132,14 +132,26 @@ def prepare_preview(root):
 
 def engine(root):
     path = root / "extensions/gem-comfy"
-    choices = [(path, path / ".venv/bin/python")]
-    info = gem_setup.configured(root)
-    if info:
-        choices.append((Path(info["comfy"]), Path(info["python"])))
-    for path, python in choices:
-        if python.is_file() and (path / "comfy_extras/nodes_minimax_h3.py").is_file():
-            return str(path), str(python)
+    python = path / ".venv/bin/python"
+    node = "comfy_extras/nodes_minimax_h3.py"
+    if python.is_file() and (path / node).is_file():
+        return str(path), str(python)
+    # Older enabled markers are empty. They relied on Gem's runtime record.
+    for record in ("h3.enabled", "gem_runtime.json"):
+        info = gem_setup.read_runtime(root / "config" / record)
+        if info and (Path(info["comfy"]) / node).is_file():
+            return info["comfy"], info["python"]
     return None
+
+
+def remember_engine(root, runtime):
+    marker = root / "config/h3.enabled"
+    if marker.is_symlink() or marker.parent.is_symlink():
+        raise RuntimeError("H3 启用记录不能是链接")
+    comfy, python = runtime
+    with tempfile.NamedTemporaryFile("w", dir=marker.parent, delete=False) as out:
+        json.dump({"version": gem_setup.REV, "comfy": comfy, "python": python}, out)
+    os.replace(out.name, marker)
 
 
 def prompt(job):
@@ -545,10 +557,10 @@ def install(app, state):
                         if proc.returncode:
                             raise RuntimeError(f"H3 exit {proc.returncode}")
                         if setup:
-                            if not engine(root):
+                            selected = engine(root)
+                            if not selected:
                                 raise RuntimeError("H3 nodes unavailable")
-                            if not enabled.exists():
-                                enabled.touch(exist_ok=False)
+                            remember_engine(root, selected)
                         else:
                             if job is None:
                                 raise RuntimeError("H3 任务参数缺失")

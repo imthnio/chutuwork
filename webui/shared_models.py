@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from collections import deque
@@ -14,8 +15,10 @@ from pathlib import Path
 
 if __package__:
     from .check_files import complete
+    from .transfers import MODELS
 else:
     from check_files import complete
+    from transfers import MODELS
 
 AUTODL = Path("/.autodl-model/data")
 RAW = "krea2_raw_bf16.safetensors"
@@ -36,6 +39,19 @@ SIZES = {
 FIRST_TENSOR = {
     RAW: "4f8ccd4f13c33a28b6ce5cd5986a04824a6a5c0714d080f3ce2a27d317a38cef",
     TURBO: "50fa5d678cca8f8c4de26c01679c90148b14d0fbdc1ef7b6d086ba79c2ab3337",
+    "krea2_raw_fp8_scaled.safetensors": "932d0d0f97093d06faa29c6e4a4e848714ff0876a3881e38dae24d0970785595",
+    "krea2_turbo_fp8_scaled.safetensors": "9a5ee7418c4f707bec36cca9febcc8a64a607e8a0facb4e7c17ab5d9a9ab6c01",
+}
+
+# Comfy-Org/Krea-2 LFS SHA-256 at 588feaf955b08b9ac4723eeb751752ab045dba71.
+# Hash freshly downloaded parts once, never during status polling.
+DOWNLOAD_SHA256 = {
+    RAW: "f99bb0ff8e362b77342bc4994e0c50906fe7ef7074864b181b7d48d2fa6d03d7",
+    TURBO: "78bbf8f4165eda19cea3cb06c78089221932a39e2eed8af9da741f942c47ffb3",
+    "krea2_raw_fp8_scaled.safetensors": "48cd5d6c100297968349b41a8e77c6591d1dac18a215807f5f25f59e5c54cd61",
+    "krea2_turbo_fp8_scaled.safetensors": "eb4dd8c612cfd10f64f25b057e6e6bbcb5737c94a7372177e456dbf7579502f1",
+    TEXT: "36f3ff447ef59201722e8f9ce6020c9819fdcfba6aa2608c4e09b1c0ce114e34",
+    VAE: "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
 }
 SMALL = {
     TOKEN + "tokenizer.json": {
@@ -234,7 +250,7 @@ def matches(path, key):
                     and v.get("shape") == [384, 16, 3, 3, 3]
                     for k, v in header.items()
                 )
-            return any("attn" in k for k in header)
+            return False
     except (OSError, ValueError, TypeError, AttributeError):
         return False
 
@@ -265,5 +281,28 @@ def link_krea(target, search=None):
     return linked
 
 
+def space_available(part: Path, name: str) -> bool:
+    expected = next(size for _, file, size in MODELS if file == name)
+    # Parallel aria2 files may be sparse. Only allocated blocks are reusable.
+    allocated = part.stat().st_blocks * 512 if part.is_file() else 0
+    return shutil.disk_usage(part.parent).free + allocated >= expected
+
+
+def verified_download(part: Path, name: str) -> bool:
+    key = NAMES.get(name)
+    if not key or part.is_symlink() or not complete(part, name=name):
+        return False
+    if key in SMALL:
+        return matches(part, key)
+    if key not in DOWNLOAD_SHA256 or part.stat().st_size not in SIZES[key]:
+        return False
+    with part.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest() == DOWNLOAD_SHA256[key]
+
+
 if __name__ == "__main__":
-    link_krea(Path(sys.argv[1]).resolve())
+    if len(sys.argv) == 2:
+        link_krea(Path(sys.argv[1]).resolve())
+    else:
+        check = {"--space": space_available, "--verify": verified_download}[sys.argv[1]]
+        sys.exit(0 if check(Path(sys.argv[2]), sys.argv[3]) else 1)

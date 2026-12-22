@@ -33,6 +33,25 @@ class RegressionTests(unittest.TestCase):
         (self.root / "file").write_text('["not", "an", "object"]')
         self.assertEqual(install_view.report(self.root)["phase"], "正在下载模型")
 
+    def test_nonfinite_config_does_not_break_status_or_replace_original(self):
+        for name, data in (
+            ("krea2_hardware.json", '{"vram_mb":1e500}'),
+            ("krea2_easy_history.json", '[{"config":{"value":NaN}}]'),
+            ("krea2_easy_configs.json", '{"old":{"value":Infinity}}'),
+        ):
+            (self.root / "config" / name).write_text(data)
+        self.assertEqual(self.client.get("/api/status").status_code, 200)
+        url = "/api/configs/save"
+        saved = self.root / "config/krea2_easy_configs.json"
+        original = saved.read_bytes()
+        self.assertEqual(self.client.post(url, json={"name":"new","config":{}}).status_code, 409)
+        self.assertEqual(saved.read_bytes(), original)
+        saved.write_text("{}")
+        result = self.client.post(url, content=b'{"name":"new","config":{"v":1e500}}',
+                                  headers={"Content-Type":"application/json"})
+        self.assertEqual(result.status_code, 422)
+        self.assertEqual(saved.read_text(), "{}")
+
     def test_upload_clear_removes_unfinished_part(self):
         uploads = Uploads(self.root)
         spec = Manifest(

@@ -74,7 +74,19 @@ def plan(state, options):
             record(path, label)
 
     def weights(path):
-        for suffix in ("", ".part", ".aria2", ".part.aria2"):
+        # Both installers can link directly to the other model's local VAE.
+        # Removing the consumer's symlink is safe. Keep a file it still uses.
+        suffixes = ("", ".part", ".aria2", ".part.aria2")
+        if path.name == shared_models.VAE and not path.is_symlink():
+            other = store / ("krea2" if model == "gem" else "anima-gem/vae") / path.name
+            try:
+                referenced = other.is_symlink() and path.is_file() and other.resolve() == path.resolve()
+            except (OSError, RuntimeError) as exc:
+                raise HTTPException(409, "无法确认共享 VAE 的引用，请检查模型链接") from exc
+            if referenced:
+                notes.append("另一模型仍在引用此 VAE，保留共享权重。")
+                suffixes = suffixes[1:]
+        for suffix in suffixes:
             add(Path(str(path) + suffix), "模型权重、分词器与下载残片", store)
 
     def selected(folder, label, match):
@@ -114,7 +126,7 @@ def plan(state, options):
             elif other.is_symlink():
                 notes.append("保留 Anima 通用编码器和 VAE 链接。")
         add(config / "gem_runtime.json", "安装记录")
-        selected(config / "gem-inputs", "临时参考图", lambda n: n.endswith(".jpg"))
+        selected(config / "gem-inputs", "临时参考图", gem_backend.INPUT.fullmatch)
         shared = (config / "h3.enabled").is_file()
         notes.append("可在 Anima-Gem 页面重新安装。")
         if options.personal:
@@ -207,6 +219,12 @@ def install(app, state):
             if options.model == "h3":
                 state.h3_status = {"state": "idle", "message": "已停用"}
             elif options.model == "gem":
+                # Migrate legacy empty markers before removing gem_runtime.json.
+                marker = state.config_dir / "h3.enabled"
+                if marker.is_file() and not marker.is_symlink() and not marker.stat().st_size:
+                    runtime = h3_backend.engine(state.repo_root)
+                    if runtime:
+                        h3_backend.remember_engine(state.repo_root, runtime)
                 state.gem_status = {"state": "idle", "message": "已卸载"}
             else:
                 state.train_status = dict(state.initial_train, logs=[])

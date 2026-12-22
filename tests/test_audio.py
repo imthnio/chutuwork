@@ -461,6 +461,16 @@ class AudioTests(unittest.TestCase):
         self.assertEqual(data["voices"][0]["name"], voice)
         self.assertEqual(self.client.get(ref["url"]).status_code, 404)
 
+    def test_overflow_in_output_metadata_does_not_break_audio_status(self):
+        folder = self.root / "output_audio"
+        folder.mkdir()
+        path = folder / "tts-0000000000000000.wav"
+        path.write_bytes(wav_bytes(1.0))
+        path.with_suffix(".json").write_text('{"duration":1e500,"details":{"score":NaN}}')
+        output = self.status()["outputs"][0]
+        self.assertAlmostEqual(output["duration"], 1.0)
+        self.assertIsNone(output["details"]["score"])
+
     def test_audio_probe_required_and_upload_rollback(self):
         with patch.object(audio, "_ffprobe_bin", return_value=None):
             self.assertEqual(self.upload_ref("broken.mp3", b"ID3" + bytes(100)).status_code, 422)

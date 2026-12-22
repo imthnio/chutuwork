@@ -26,6 +26,14 @@ if fast_git_sync "$work/source" "$work/copy"; then exit 1; fi
 [[ "$(cat "$work/copy/doc")" == local ]]
 if KREA2_MODELS_DIR="$work/models" bash scripts/download_models.sh invalid; then exit 1; fi
 [[ ! -e "$work/models" ]]
+# A failed local validation must not overwrite an existing model or start a download.
+mkdir -p "$work/models"
+echo original > "$work/models/qwen_image_vae.safetensors"
+if KREA2_MODELS_DIR="$work/models" MODEL_HUB=huggingface bash scripts/download_models.sh bf16 >"$work/check.log" 2>&1; then
+  exit 1
+fi
+grep -q '已有文件校验失败' "$work/check.log"
+[[ $(cat "$work/models/qwen_image_vae.safetensors") == original ]]
 # AutoDL 只改默认端口，开机命令可重复安装，保留镜像原有脚本。
 # shellcheck disable=SC1091
 source scripts/autodl.sh

@@ -15,7 +15,7 @@ from urllib.request import ProxyHandler, build_opener
 
 import psutil
 
-from webui.services import select_ports
+from webui.services import check_idle, select_ports
 
 
 def listener(port, pid):
@@ -66,6 +66,26 @@ class AutoDLTests(unittest.TestCase):
             select_ports(Path("/trainer"), self.ports, False)
         ui.terminate.assert_not_called()
         http.return_value.close.assert_called_once()
+
+    @patch("webui.services.psutil.wait_procs", return_value=([], []))
+    @patch("webui.services.socket.socket")
+    @patch("webui.services.psutil.Process")
+    @patch("webui.services.psutil.net_connections")
+    def test_inspection_denied_never_terminates_service(self, connections, process, _socket, _wait):
+        connections.return_value = [listener(6008, 5)]
+        ui = process.return_value
+        ui.info = {"cmdline": ["python", "/trainer/krea2_easy_ui/app.py"]}
+        ui.cmdline.return_value = ui.info["cmdline"]
+        ui.cwd.return_value = "/trainer"
+        ui.children.side_effect = psutil.AccessDenied(5)
+        with (
+            patch("webui.services.psutil.process_iter", return_value=[ui]),
+            self.assertRaisesRegex(SystemExit, "权限不足"),
+        ):
+            check_idle(Path("/trainer"))
+        with self.assertRaisesRegex(SystemExit, "权限不足"):
+            select_ports(Path("/trainer"), self.ports, False)
+        ui.terminate.assert_not_called()
 
     def test_real_webui_on_two_ports(self):
         with ExitStack() as stack:

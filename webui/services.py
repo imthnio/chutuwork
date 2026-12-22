@@ -43,7 +43,9 @@ def check_idle(root):
         try:
             if Path(proc.cwd()) == root:
                 ensure_idle(proc, args)
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        except psutil.AccessDenied as exc:
+            raise SystemExit("权限不足，无法确认训练台空闲，已保留原服务") from exc
+        except psutil.NoSuchProcess:
             continue
 
 
@@ -63,7 +65,11 @@ def select_ports(root: Path, ports: tuple[int, ...], fallback: bool) -> tuple[in
                 if len(args) > 1 and Path(args[1]) == script and Path(proc.cwd()) == root:
                     owned.add(proc)
                     continue
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        except psutil.AccessDenied as exc:
+            # An unidentified listener is a conflict, never a service we can stop.
+            if not fallback and not (len(ports) == 4 and port == ports[3]):
+                raise SystemExit(f"权限不足，无法确认端口 {port} 的归属，已保留原服务") from exc
+        except psutil.NoSuchProcess:
             continue
         if len(ports) == 4 and port == ports[3]:
             print(f"本机兼容端口 {ports[3]} 已占用，跳过该入口。", file=sys.stderr)
@@ -75,12 +81,16 @@ def select_ports(root: Path, ports: tuple[int, ...], fallback: bool) -> tuple[in
     for proc in owned:
         try:
             ensure_idle(proc, proc.cmdline(), owned)
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        except psutil.AccessDenied as exc:
+            raise SystemExit("权限不足，无法确认训练台空闲，已保留原服务") from exc
+        except psutil.NoSuchProcess:
             continue
     for proc in owned:
         try:
             proc.terminate()
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        except psutil.AccessDenied as exc:
+            raise SystemExit("权限不足，无法停止旧训练台") from exc
+        except psutil.NoSuchProcess:
             continue
     _, alive = psutil.wait_procs(list(owned), timeout=12)
     if alive:

@@ -207,6 +207,17 @@ def existing_file(folder: Path, name: str, extensions: set[str]) -> Path:
     return path
 
 
+def read_config(path: Path) -> Any:
+    # JSONResponse rejects NaN, Infinity and overflowing exponents, even nested ones.
+    def finite(value: str) -> float:
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("配置包含非有限数值")
+        return number
+
+    return json.loads(path.read_bytes(), parse_float=finite, parse_constant=finite)
+
+
 def atomic_write(path: Path, data: str | bytes) -> None:
     tmp = path.with_name(f".{uuid.uuid4().hex}.tmp")
     try:
@@ -558,10 +569,10 @@ class AppState:
         hw_file = self.repo_root / "config" / "krea2_hardware.json"
         if hw_file.is_file():
             try:
-                data = json.loads(hw_file.read_text(encoding="utf-8", errors="replace"))
+                data = read_config(hw_file)
                 if isinstance(data, dict) and int(data.get("vram_mb", 0)) > 0:
                     return data
-            except (OSError, ValueError, TypeError):
+            except (OSError, ValueError, TypeError, RecursionError):
                 logger.debug("硬件报告无效，改为实时检测", exc_info=True)
         # 实时回退检测
         gpu = self.gpu_monitor.read()
@@ -701,11 +712,11 @@ class AppState:
         if not self.saved_configs_file.is_file():
             return {}
         try:
-            data = json.loads(self.saved_configs_file.read_text(encoding="utf-8", errors="replace"))
+            data = read_config(self.saved_configs_file)
             if isinstance(data, dict) and all(isinstance(item, dict) for item in data.values()):
                 return data
             raise ValueError("格式错误")
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             if writing:
                 raise HTTPException(409, "原配置文件无法读取，已保留原件，请先修复配置") from exc
             return {}
@@ -717,7 +728,11 @@ class AppState:
             "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "config": cfg,
         }
-        atomic_write(self.saved_configs_file, json.dumps(all_cfgs, ensure_ascii=False, indent=2, allow_nan=False))
+        try:
+            text = json.dumps(all_cfgs, ensure_ascii=False, indent=2, allow_nan=False)
+        except (ValueError, RecursionError) as exc:
+            raise HTTPException(422, "请检查配置中的数值和嵌套层数") from exc
+        atomic_write(self.saved_configs_file, text)
         return all_cfgs
 
     def delete_user_config(self, name: str) -> dict[str, dict[str, Any]]:
@@ -731,11 +746,11 @@ class AppState:
         if not self.history_file.is_file():
             return []
         try:
-            data = json.loads(self.history_file.read_text(encoding="utf-8", errors="replace"))
+            data = read_config(self.history_file)
             if isinstance(data, list) and all(isinstance(item, dict) for item in data):
                 return data
             raise ValueError("历史记录格式错误")
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             if writing:
                 raise
             return []
@@ -744,7 +759,7 @@ class AppState:
         try:
             hist = [entry, *self.load_history(writing=True)[:29]]
             atomic_write(self.history_file, json.dumps(hist, ensure_ascii=False, indent=2, allow_nan=False))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             logger.exception("未能保存训练历史")
 
     def resolve_train_params(self, payload: TrainPayload) -> dict[str, Any]:

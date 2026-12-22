@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import sys
 import tempfile
 import unittest
 from contextlib import closing
@@ -248,6 +249,58 @@ class H3Tests(unittest.TestCase):
                 self.assertEqual(first.content + last.content, path.read_bytes())
                 path.write_bytes(b"replacement")
                 self.assertEqual(self.client.get(url, params=rest).status_code, 409)
+
+    def test_uninstall_preserves_vae_used_by_another_model(self):
+        for owner, consumer in (("krea", "gem"), ("gem", "krea")):
+            with self.subTest(owner=owner):
+                dirs = {"krea": "krea2", "gem": "anima-gem/vae"}
+                name = "qwen_image_vae.safetensors"
+                source = self.file(f"sd-models/{dirs[owner]}/{name}")
+                link = self.root / "sd-models" / dirs[consumer] / name
+                link.parent.mkdir(parents=True, exist_ok=True)
+                previous = self.preview(owner)
+                link.symlink_to(source)
+                self.remove(previous, 409)
+                self.remove(self.preview(owner))
+                self.assertTrue(link.samefile(source))
+                self.remove(self.preview(consumer))
+                self.assertFalse(link.is_symlink())
+                self.assertTrue(source.exists())
+                self.remove(self.preview(owner))
+                self.assertFalse(source.exists())
+
+    def test_h3_official_metadata_and_explicit_priority(self):
+        for folder in ("MiniMaxAI/MiniMax-H3", "custom"):
+            for name in ("processor/tokenizer.json", "processor/preprocessor_config.json",
+                         "text_encoder/config.json"):
+                self.file(f"{folder}/{name}")
+
+        def local_path(base):
+            return self.root if base == "/.autodl-model/data" else self.root / "absent"
+
+        with (
+            patch("webui.h3_training.Path", side_effect=local_path),
+            patch.dict("os.environ", {"H3_CONFIG_DIR": ""}),
+        ):
+            self.assertEqual(h3.h3_training.metadata(), str((self.root / "MiniMaxAI/MiniMax-H3").resolve()))
+        with patch.dict("os.environ", {"H3_CONFIG_DIR": str(self.root / "custom")}):
+            self.assertEqual(h3.h3_training.metadata(), str((self.root / "custom").resolve()))
+
+    def test_external_engine_survives_gem_upgrade_and_uninstall(self):
+        self.file("external/nodes.py")
+        self.file("external/comfy_extras/nodes_minimax_h3.py")
+        comfy = str(self.root / "external")
+        record = self.file("config/gem_runtime.json")
+        record.write_text(json.dumps({"version": gem_setup.REV, "python": sys.executable,
+                                      "comfy": comfy, "stamps": {}, "models": "missing"}))
+        self.file("config/h3.enabled").write_bytes(b"")
+        self.assertIsNone(gem_setup.configured(self.root))
+        self.assertEqual(h3.engine(self.root), (comfy, sys.executable))
+        self.remove(self.preview("gem"))
+        self.assertFalse(record.exists())
+        self.assertEqual(h3.engine(self.root), (comfy, sys.executable))
+        self.remove(self.preview("h3"))
+        self.assertIsNone(h3.engine(self.root))
 
     def test_uninstall_gem(self):
         public = self.file("public/gem")

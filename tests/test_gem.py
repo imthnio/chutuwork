@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -179,6 +180,29 @@ class GemTests(unittest.TestCase):
         for bad in (["x", "y"], ["x" * 501]):
             payload = {"name": "test", "trigger": "cat", "images": ["x"], "captions": bad}
             self.assertEqual(self.client.post("/api/gem/train", json=payload).status_code, 422)
+
+    @patch("webui.gem_backend.configured", return_value={"comfy": "test"})
+    def test_upload_cleanup_is_limited_to_managed_files(self, _configured):
+        folder = self.root / "config/gem-inputs"
+        folder.mkdir()
+        owned = folder / ("a" * 32 + ".jpg")
+        personal = folder / "personal.jpg"
+        for path in (owned, personal):
+            path.touch()
+            os.utime(path, (0, 0))
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64)).save(buf, "PNG")
+        data = {"data": base64.b64encode(buf.getvalue()).decode()}
+        url = "/api/gem/upload"
+        with patch.object(gem_backend, "INPUT_QUOTA", 1):
+            self.assertEqual(self.client.post(url, json=data).status_code, 413)
+        self.assertEqual(list(folder.iterdir()), [personal])
+        plan = self.client.post("/api/uninstall/preview", json={"model": "gem"}).json()
+        self.assertNotIn("临时参考图", plan["groups"])
+        other = folder.rename(self.root / "outside")
+        folder.symlink_to(other)
+        self.assertEqual(self.client.post(url, json=data).status_code, 409)
+        self.assertEqual(list(other.iterdir()), [other / personal.name])
 
     def test_upload_and_training(self):
         buf = io.BytesIO()

@@ -24,13 +24,15 @@ from starlette.background import BackgroundTask
 if __package__:
     from .artists import artist_tags, load_artists, normalize_artists
     from .chunks import downloadable
-    from .gem_setup import configured
+    from .gem_setup import configured, read_runtime
 else:
     from artists import artist_tags, load_artists, normalize_artists
     from chunks import downloadable
-    from gem_setup import configured
+    from gem_setup import configured, read_runtime
 
 HERE = Path(__file__).resolve().parent
+INPUT = re.compile(r"[0-9a-f]{32}\.jpg")
+INPUT_QUOTA = 512 * 1024**2
 VALID = re.compile(r"(?:[\w -]{1,60}--)?(?:verify-v1|studio-[a-f0-9]{16})_\d+_\.png")
 LORA = re.compile(r"[^\x00-\x1f/\\<>:\"|?*]{1,180}\.safetensors", re.IGNORECASE)
 SIZES = {
@@ -120,8 +122,13 @@ def install(app, state):
     incoming = root / "config/gem-inputs"
     loras = root / "output_anima_loras"
 
+    def input_folder():
+        if incoming.parent.is_symlink() or incoming.is_symlink() or incoming.is_mount():
+            raise HTTPException(409, "临时图片目录不能是链接或独立挂载点")
+        return incoming
+
     def output():
-        info = configured(root)
+        info = configured(root) or read_runtime(root / "config/gem_runtime.json")
         comfy = Path(info["comfy"]) if info else root / "extensions/gem-comfy"
         return comfy / "output/Anima-Gem"
 
@@ -353,14 +360,25 @@ def install(app, state):
         with state.files_lock, state.lock:
             if state.busy():
                 raise HTTPException(409, "已有任务正在运行")
-            incoming.mkdir(mode=0o700, parents=True, exist_ok=True)
-            for path in incoming.glob("*.jpg"):
-                if not path.is_symlink() and path.stat().st_mtime < time.time() - 86400:
+            folder = input_folder()
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            used = 0
+            cutoff = time.time() - 86400
+            for path in folder.glob("*.jpg"):
+                if not INPUT.fullmatch(path.name) or path.is_symlink() or not path.is_file():
+                    continue
+                stat = path.stat()
+                if stat.st_mtime < cutoff:
                     path.unlink(missing_ok=True)
-            if sum(p.stat().st_size for p in incoming.glob("*.jpg")) > 512 * 1024**2:
+                else:
+                    used += stat.st_size
+            content = io.BytesIO()
+            rgb.save(content, format="JPEG", quality=95)
+            if used + content.tell() > INPUT_QUOTA:
                 raise HTTPException(413, "临时图片过多，请先清理")
             key = secrets.token_hex(16) + ".jpg"
-            rgb.save(incoming / key, quality=95)
+            with (folder / key).open("xb") as stream:
+                stream.write(content.getbuffer())
         return {"id": key}
 
     @app.post("/api/gem/stop")
@@ -381,7 +399,7 @@ def install(app, state):
                     checked(loras, LORA, job["lora"])
 
                 def use(key):
-                    p = checked(incoming, re.compile(r"[0-9a-f]{32}\.jpg"), key)
+                    p = checked(input_folder(), INPUT, key)
                     paths.append(p)
                     return str(p)
 
