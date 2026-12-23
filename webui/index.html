@@ -1296,7 +1296,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
             <label>模型采样率<select id="audioTrainSr"><option value="40k" selected>40k（通用推荐）</option><option value="48k">48k（高音质 / 歌声）</option></select></label>
           </div>
           <div class="audio-pitch-row">
-            <label for="audioTrainEpochs">训练轮数（Epochs）<input id="audioTrainEpochs" type="number" min="5" max="500" step="5" value="60" required></label>
+            <label for="audioTrainEpochs">训练轮数（Epochs）<input id="audioTrainEpochs" type="number" min="5" max="500" step="1" value="60" required></label>
             <div class="audio-presets" role="group" aria-label="快捷轮数">
               <button type="button" class="audio-preset-chip" data-epochs="40">40 轮 · 快速</button>
               <button type="button" class="audio-preset-chip" data-epochs="60">60 轮 · 推荐</button>
@@ -1307,7 +1307,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
             <summary>高级训练参数</summary>
             <div class="field-grid">
               <label>批大小（Batch Size）<input id="audioTrainBatch" type="number" min="1" max="32" step="1" value="8" required></label>
-              <label>保存间隔（Epochs）<input id="audioTrainSaveEvery" type="number" min="1" max="500" step="5" value="20" required></label>
+              <label>保存间隔（Epochs）<input id="audioTrainSaveEvery" type="number" min="1" max="500" step="1" value="20" required></label>
               <label>音高提取算法<select id="audioTrainF0"><option value="rmvpe" selected>RMVPE（推荐）</option><option value="pm">PM（更快）</option></select></label>
               <label class="check"><input id="audioTrainCacheGpu" type="checkbox" checked><span>缓存训练集到显存（加速训练）</span></label>
             </div>
