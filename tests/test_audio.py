@@ -172,7 +172,7 @@ class AudioTests(unittest.TestCase):
         ref2 = self.upload_ref("second.wav", seconds=0.8).json()["ref"]
         captured = {}
 
-        def fake_merge(refs, output, tmp):
+        def fake_merge(refs, output, tmp, runner=None):
             captured["refs"] = [item["name"] for item in refs]
             output.write_bytes(wav_bytes(1.5, 16000))
             return output
@@ -254,7 +254,7 @@ class AudioTests(unittest.TestCase):
         self.assertTrue(index_response.json()["voice"]["has_index"])
         captured = {}
 
-        def fake_normalize(item, output):
+        def fake_normalize(item, output, runner=None):
             output.write_bytes(wav_bytes(0.5, 16000))
             return output
 

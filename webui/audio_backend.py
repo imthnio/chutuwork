@@ -576,7 +576,33 @@ def _qwen_env(root: Path, extra: dict[str, str] | None = None) -> dict[str, str]
     return env
 
 
-def _merge_tts_reference(refs: list[dict], output: Path, tmp: Path) -> Path:
+def _run_audio_tool(cmd: list[str], timeout: int, runner=None):
+    if runner is not None:
+        return runner(cmd, timeout)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+
+
+def _tracked_tool(state, cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
+    """Run ffmpeg/ffprobe through the job's cancellable process slot."""
+    proc = state.launch("audio", cmd, dict(os.environ))
+    if proc is None:
+        return subprocess.CompletedProcess(cmd, 1, "", "任务已取消")
+    try:
+        output, _ = proc.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(cmd, proc.returncode or 0, output or "", "")
+    except subprocess.TimeoutExpired:
+        with suppress(OSError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        with suppress(OSError, subprocess.TimeoutExpired):
+            proc.wait(timeout=5)
+        return subprocess.CompletedProcess(cmd, 1, "", "音频处理超时")
+    finally:
+        with state.lock:
+            if state.audio_proc is proc:
+                state.audio_proc = None
+
+
+def _merge_tts_reference(refs: list[dict], output: Path, tmp: Path, runner=None) -> Path:
     ffmpeg = _ffmpeg_bin()
     if not ffmpeg:
         raise AudioJobError("未找到 ffmpeg，请先安装语音引擎或安装 ffmpeg")
@@ -595,7 +621,7 @@ def _merge_tts_reference(refs: list[dict], output: Path, tmp: Path) -> Path:
             "-vn", "-ac", "1", "-ar", "16000", "-t", str(remaining / 32000), "-af", filter_chain, "-c:a", "pcm_s16le", str(target),
         ]
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
+            result = _run_audio_tool(cmd, 180, runner)
         except (OSError, subprocess.TimeoutExpired):
             raise AudioJobError(f"参考音频「{item['name']}」处理失败，请检查文件或 ffmpeg") from None
         if result.returncode or not target.is_file():
@@ -630,7 +656,7 @@ def _merge_tts_reference(refs: list[dict], output: Path, tmp: Path) -> Path:
     return output
 
 
-def _normalize_vc_source(item: dict, output: Path) -> Path:
+def _normalize_vc_source(item: dict, output: Path, runner=None) -> Path:
     ffmpeg = _ffmpeg_bin()
     if not ffmpeg:
         raise AudioJobError("未找到 ffmpeg，请先安装语音引擎或安装 ffmpeg")
@@ -639,7 +665,7 @@ def _normalize_vc_source(item: dict, output: Path) -> Path:
         "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(output),
     ]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
+        result = _run_audio_tool(cmd, 600, runner)
     except (OSError, subprocess.TimeoutExpired):
         raise AudioJobError(f"原声音频「{item['name']}」处理失败，请检查文件或 ffmpeg") from None
     if result.returncode or not output.is_file() or output.stat().st_size <= 44:
@@ -647,7 +673,7 @@ def _normalize_vc_source(item: dict, output: Path) -> Path:
     return output
 
 
-def _normalize_sovits_reference(item: dict, output: Path, rate: int = 32000) -> Path:
+def _normalize_sovits_reference(item: dict, output: Path, rate: int = 32000, runner=None) -> Path:
     """Decode any accepted upload to the mono PCM WAV a cloning engine expects."""
     ffmpeg = _ffmpeg_bin()
     if not ffmpeg:
@@ -657,7 +683,7 @@ def _normalize_sovits_reference(item: dict, output: Path, rate: int = 32000) -> 
         "-vn", "-ac", "1", "-ar", str(rate), "-c:a", "pcm_s16le", str(output),
     ]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
+        result = _run_audio_tool(cmd, 180, runner)
     except (OSError, subprocess.TimeoutExpired):
         raise AudioJobError(f"参考音频「{item['name']}」处理失败，请检查文件或 ffmpeg") from None
     if result.returncode or not output.is_file() or output.stat().st_size <= 44:
@@ -1161,6 +1187,7 @@ def install(app, state) -> None:
 
         def worker():
             error = "语音生成失败，请查看运行日志"
+            run_tool = lambda cmd, timeout: _tracked_tool(state, cmd, timeout)
             try:
                 with tempfile.TemporaryDirectory(prefix="tts-", dir=temps) as tmp_name:
                     tmp = Path(tmp_name)
@@ -1170,7 +1197,7 @@ def install(app, state) -> None:
                                 return
                             current.update(progress=8, message="正在整理 Qwen3-TTS 参考音频…")
                         first = refs[0]
-                        reference = _normalize_sovits_reference(first, tmp / "reference.wav", rate=24000)
+                        reference = _normalize_sovits_reference(first, tmp / "reference.wav", rate=24000, runner=run_tool)
                         with state.lock:
                             if current["state"] != "running":
                                 return
@@ -1225,7 +1252,7 @@ def install(app, state) -> None:
                                 return
                             current.update(progress=8, message="正在整理 GPT-SoVITS 参考音频…")
                         first = refs[0]
-                        reference = _normalize_sovits_reference(first, tmp / "reference.wav")
+                        reference = _normalize_sovits_reference(first, tmp / "reference.wav", runner=run_tool)
                         with state.lock:
                             if current["state"] != "running":
                                 return
@@ -1276,7 +1303,7 @@ def install(app, state) -> None:
                         if current["state"] != "running":
                             return
                         current.update(progress=8, message="正在整理参考音频…")
-                    reference = _merge_tts_reference(refs, tmp / "reference.wav", tmp)
+                    reference = _merge_tts_reference(refs, tmp / "reference.wav", tmp, runner=run_tool)
                     with state.lock:
                         if current["state"] != "running":
                             return
@@ -1352,6 +1379,7 @@ def install(app, state) -> None:
 
         def worker():
             error = "音色转换失败，请查看运行日志"
+            run_tool = lambda cmd, timeout: _tracked_tool(state, cmd, timeout)
             try:
                 with tempfile.TemporaryDirectory(prefix="vc-", dir=temps) as tmp_name:
                     tmp = Path(tmp_name)
@@ -1359,7 +1387,7 @@ def install(app, state) -> None:
                         if current["state"] != "running":
                             return
                         current.update(progress=8, message="正在整理原声音频…")
-                    source = _normalize_vc_source(source_info, tmp / "source.wav")
+                    source = _normalize_vc_source(source_info, tmp / "source.wav", runner=run_tool)
                     with state.lock:
                         if current["state"] != "running":
                             return

@@ -63,7 +63,7 @@ class EngineTests(unittest.TestCase):
         return self.client.post("/api/audio/refs?filename=" + name, content=wav_bytes(seconds)).json()["ref"]
 
     def fake_normalize(self, captured):
-        def run(item, output, rate=32000):
+        def run(item, output, rate=32000, runner=None):
             captured["normalized"] = {"name": item["name"], "rate": rate}
             output.write_bytes(wav_bytes(0.6, rate))
             return output
