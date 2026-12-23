@@ -147,28 +147,28 @@ def run_job(payload: dict) -> None:
     outside_index_dir.mkdir(parents=True, exist_ok=True)
     weights_dir.mkdir(parents=True, exist_ok=True)
 
-    env = dict(os.environ, PYTHONUTF8="1", PYTHONNOUSERSITE="1", PYTHONUNBUFFERED="1")
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONNOUSERSITE="1", PYTHONUNBUFFERED="1", PYTHONPATH=str(rvc_dir))
     py = sys.executable
 
     try:
         progress(14, "正在切分与重采样训练音频…")
         _run_step(
-            [py, "train/preprocess.py", str(dataset_dir), str(SR_MAP[sr]), str(n_cpu), str(exp_dir), "False", "3.0"],
+            [py, "-P", "train/preprocess.py", str(dataset_dir), str(SR_MAP[sr]), str(n_cpu), str(exp_dir), "False", "3.0"],
             cwd=rvc_dir, env=env, label="数据切分与重采样",
         )
 
         progress(26, f"正在提取音高特征（{f0_method.upper()}）…")
         if use_cuda and f0_method == "rmvpe":
-            f0_cmd = [py, "train/dataset/extract_f0.py", "cuda", "1", "0", "0", str(exp_dir), is_half]
+            f0_cmd = [py, "-P", "train/dataset/extract_f0.py", "cuda", "1", "0", "0", str(exp_dir), is_half]
         else:
-            f0_cmd = [py, "train/dataset/extract_f0.py", "cpu", str(exp_dir), str(n_cpu), f0_method]
+            f0_cmd = [py, "-P", "train/dataset/extract_f0.py", "cpu", str(exp_dir), str(n_cpu), f0_method]
         _run_step(f0_cmd, cwd=rvc_dir, env=env, label="音高 F0 提取")
 
         progress(38, "正在提取 HuBERT 语音特征…")
         if use_cuda:
-            feat_cmd = [py, "train/dataset/extract_hubert_feature.py", "cuda", "1", "0", "0", str(exp_dir), "v2", is_half]
+            feat_cmd = [py, "-P", "train/dataset/extract_hubert_feature.py", "cuda", "1", "0", "0", str(exp_dir), "v2", is_half]
         else:
-            feat_cmd = [py, "train/dataset/extract_hubert_feature.py", "cpu", "1", "0", str(exp_dir), "v2", "False"]
+            feat_cmd = [py, "-P", "train/dataset/extract_hubert_feature.py", "cpu", "1", "0", str(exp_dir), "v2", "False"]
         _run_step(feat_cmd, cwd=rvc_dir, env=env, label="HuBERT 特征提取")
 
         slice_count = _write_filelist(rvc_dir, exp_dir, sr)
@@ -178,7 +178,7 @@ def run_job(payload: dict) -> None:
         pg = rvc_dir / "assets" / "pretrained_v2" / f"f0G{sr}.pth"
         pd = rvc_dir / "assets" / "pretrained_v2" / f"f0D{sr}.pth"
         train_cmd = [
-            py, "train/train.py",
+            py, "-P", "train/train.py",
             "-e", exp_name,
             "-sr", sr,
             "-f0", "1",
@@ -215,7 +215,7 @@ def run_job(payload: dict) -> None:
         progress(92, "正在构建特征检索索引（.index）…")
         try:
             _run_step(
-                [py, "train/train_index.py", exp_name, "v2", str(outside_index_dir), str(n_cpu), "single"],
+                [py, "-P", "train/train_index.py", exp_name, "v2", str(outside_index_dir), str(n_cpu), "single"],
                 cwd=rvc_dir, env=env, label="训练 FAISS 检索索引",
             )
         except RuntimeError as exc:
