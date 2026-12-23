@@ -103,7 +103,7 @@ RVC_PACKAGES = [
     "tqdm>=4.67.0,<5",
     "PyYAML>=6.0.1",
     "tensorboard>=2.18,<3",
-    "matplotlib>=3.9,<4",
+    "matplotlib>=3.9,<3.10",
 ]
 
 TTS_PYTHON = "3.11"
@@ -959,7 +959,7 @@ def _install_rvc_train_assets(root: Path, work: Path, sr: str = "40k") -> None:
     )
     if check.returncode != 0:
         progress(4, "正在补装 RVC 训练依赖（tensorboard / matplotlib）", est_bytes=25 * 1024**2)
-        _pip_install(python, ["tensorboard>=2.18,<3", "matplotlib>=3.9,<4"], _pip_index(root))
+        _pip_install(python, ["numpy>=1.26.4,<2", "tensorboard>=2.18,<3", "matplotlib>=3.9,<3.10"], _pip_index(root))
     assets = directory / "assets"
     specs = RVC_TRAIN_PRETRAINED[sr]
     for idx, (key, (size, sha256)) in enumerate(specs.items(), start=1):
