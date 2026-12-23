@@ -306,6 +306,13 @@
           meta.textContent = fmtDuration(ref.duration) + " · " + formatBytes(ref.size);
           info.append(name, meta);
 
+          const rename = document.createElement("button");
+          rename.type = "button";
+          rename.className = "plain";
+          rename.textContent = "重命名";
+          rename.title = "重命名 " + ref.name;
+          rename.onclick = () => renameRef(ref);
+
           const remove = document.createElement("button");
           remove.type = "button";
           remove.className = "plain audio-ref-del";
@@ -313,7 +320,7 @@
           remove.title = "移除 " + ref.name;
           remove.onclick = () => deleteRef(ref);
 
-          top.append(check, info, remove);
+          top.append(check, info, rename, remove);
 
           const player = document.createElement("audio");
           player.controls = true;
@@ -679,12 +686,17 @@
           const small = document.createElement("small");
           small.textContent = fmtDuration(ref.duration) + " · " + formatBytes(ref.size);
           info.append(b, small);
+          const rename = document.createElement("button");
+          rename.type = "button";
+          rename.className = "plain";
+          rename.textContent = "重命名";
+          rename.onclick = () => renameRef(ref);
           const del = document.createElement("button");
           del.type = "button";
           del.className = "plain audio-ref-del";
           del.textContent = "删除";
           del.onclick = () => deleteRef(ref);
-          top.append(info, del);
+          top.append(info, rename, del);
           const player = document.createElement("audio");
           player.controls = true;
           player.preload = "none";
@@ -820,6 +832,23 @@
       ui.fetching = false;
       updateButtons();
     }
+  }
+
+  async function renameRef(ref) {
+    if (isBusy()) return showToast("请等待当前任务结束");
+    const next = prompt("输入新的音频名称（扩展名会自动保留）：", ref.name);
+    if (next === null) return;
+    const trimmed = next.trim();
+    if (!trimmed || trimmed === ref.name) return;
+    try {
+      const data = await json(api + "refs/" + encodeURIComponent(ref.id), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      showToast("已重命名为「" + (data.ref?.name || trimmed) + "」");
+    } catch (error) { showToast(error.message); }
+    await refresh(true);
   }
 
   async function deleteRef(ref) {

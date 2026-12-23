@@ -153,6 +153,10 @@ class VCJob(BaseModel):
     speaker_id: int | None = Field(None, ge=0, le=1024)
 
 
+class RefRename(BaseModel):
+    name: str = Field(..., min_length=1, max_length=180)
+
+
 class InstallEnginesJob(BaseModel):
     engines: list[Literal["sovits", "qwen", "voxcpm", "rvc"]] | None = None
 
@@ -1173,6 +1177,23 @@ def install(app, state) -> None:
     def get_ref(request: Request, ref_id: str):
         meta, path = _ref_record(root, ref_id)
         return _range_response(request, path, _mime_for_ext(meta["ext"]))
+
+    @app.patch("/api/audio/refs/{ref_id}")
+    def rename_ref(ref_id: str, body: RefRename):
+        with state.files_lock, state.lock:
+            if _upload_blocked():
+                raise HTTPException(409, "已有任务或上传进行中，请稍后再试")
+            meta, _path = _ref_record(root, ref_id)
+            raw = body.name.strip()
+            if not raw:
+                raise HTTPException(422, "名称不能为空")
+            ext = str(meta.get("ext") or "")
+            if ext and not raw.lower().endswith(ext.lower()):
+                raw = raw + ext
+            display = _safe_display_name(raw, meta["name"])
+            meta = dict(meta, name=display)
+            _atomic_json(refs_dir(root) / f"{ref_id}.json", meta)
+            return {"ok": True, "ref": _public_ref(meta)}
 
     @app.delete("/api/audio/refs/{ref_id}")
     def delete_ref(ref_id: str):

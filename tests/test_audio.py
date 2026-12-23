@@ -707,6 +707,14 @@ class AudioTests(unittest.TestCase):
         self.assertNotIn("--skip-sovits", cmd)
         self.assertNotIn("--skip-rvc", cmd)
 
+    def test_rename_ref(self):
+        ref = self.upload_ref("old.wav", seconds=1.0).json()["ref"]
+        res = self.client.patch(f"/api/audio/refs/{ref['id']}", json={"name": "新名字"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["ref"]["name"], "新名字.wav")
+        refs = self.client.get("/api/audio/status").json()["refs"]
+        self.assertTrue(any(r["id"] == ref["id"] and r["name"] == "新名字.wav" for r in refs))
+
 
 if __name__ == "__main__":
     unittest.main()
