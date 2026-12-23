@@ -1691,6 +1691,13 @@ dialog.media-preview {
   font-variant-numeric: tabular-nums;
 }
 .audio-net-meta b { color: var(--ink); font-weight: 600; }
+.audio-install-select {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 14px; margin: 10px 0 8px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-muted);
+}
+.audio-install-select .check { margin: 0; font-size: 12.5px; }
+.audio-install-select small { color: var(--ink-3); font-weight: 400; }
 .audio-log-box { margin-top: 0; }
 .audio-log-box > summary { font-size: 12.5px; color: var(--ink-2); }
 .audio-log-box .log-box { max-height: 200px; }

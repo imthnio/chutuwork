@@ -1043,8 +1043,14 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg>GPT-SoVITS 语音引擎</h2><span class="badge" id="audioEngineBadge">检查中</span></div>
         <p>文字克隆主引擎为 <b>GPT-SoVITS v2</b>（bilibili 开源，短参考音频即可零样本克隆）；可选 <b>Qwen3-TTS</b>（阿里开源，约 3 秒参考、10 种语言、Apache-2.0）与 <b>VoxCPM2</b>（30 种语言）；<b>RVC</b> 负责加载你自己训练的 .pth 音色做转换。四套环境独立安装，不影响出图与视频。</p>
         <div id="audioRuntimeChips" class="audio-chips" aria-live="polite"></div>
-        <p class="optimize-hint" id="audioRuntimeHint">首次使用需安装独立运行环境并下载 GPT-SoVITS、Qwen3-TTS 0.6B、VoxCPM2、RVC 的权重，建议预留 45 GB 磁盘空间与 NVIDIA 显卡。</p>
-        <button class="btn btn-soft" id="audioInstallBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>安装 / 补全语音引擎</button>
+        <div id="audioInstallSelect" class="audio-install-select" role="group" aria-label="选择要安装的语音引擎">
+          <label class="check"><input type="checkbox" name="audioInstallEngine" value="sovits" checked><span><b>GPT-SoVITS v2</b> <small>零样本克隆主引擎 · 约 1.8 GB</small></span></label>
+          <label class="check"><input type="checkbox" name="audioInstallEngine" value="rvc" checked><span><b>RVC</b> <small>音色转换与音色训练 · 约 0.4 GB</small></span></label>
+          <label class="check"><input type="checkbox" name="audioInstallEngine" value="qwen"><span><b>Qwen3-TTS 0.6B</b> <small>3 秒参考 10 语言 · 约 2.5 GB</small></span></label>
+          <label class="check"><input type="checkbox" name="audioInstallEngine" value="voxcpm"><span><b>VoxCPM2</b> <small>30 语言克隆 · 约 5.0 GB</small></span></label>
+        </div>
+        <p class="optimize-hint" id="audioRuntimeHint">可按需勾选要安装的引擎，节省磁盘空间与下载时间；其余引擎随时可以再勾选补装。</p>
+        <button class="btn btn-soft" id="audioInstallBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>安装所选语音引擎</button>
       </section>
       <section class="sheet" id="audioRefsCard">
         <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#mic"/></svg>参考音频</h2><span class="badge">可多段 · 最多 8 段</span></div>

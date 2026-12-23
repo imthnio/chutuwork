@@ -684,6 +684,29 @@ class AudioTests(unittest.TestCase):
         voices = self.client.get("/api/audio/status").json()["voices"]
         self.assertTrue(any(v["name"] == "孙尚香" and v["has_index"] for v in voices))
 
+    def test_selective_engine_install(self):
+        self.assertEqual(self.client.post("/api/audio/install", json={"engines": []}).status_code, 422)
+        captured = []
+
+        def fake_stream(_state, _current, cmd, _env):
+            captured.append(list(cmd))
+            return 0, ""
+
+        with patch("webui.audio_backend._stream_process", side_effect=fake_stream):
+            res = self.client.post("/api/audio/install", json={"engines": ["sovits", "rvc"]})
+            self.assertEqual(res.status_code, 200)
+            import time
+            for _ in range(100):
+                if self.client.get("/api/audio/status").json()["state"] != "running":
+                    break
+                time.sleep(0.05)
+        self.assertEqual(len(captured), 1)
+        cmd = captured[0]
+        self.assertIn("--skip-tts", cmd)
+        self.assertIn("--skip-qwen", cmd)
+        self.assertNotIn("--skip-sovits", cmd)
+        self.assertNotIn("--skip-rvc", cmd)
+
 
 if __name__ == "__main__":
     unittest.main()

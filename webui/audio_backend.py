@@ -153,6 +153,10 @@ class VCJob(BaseModel):
     speaker_id: int | None = Field(None, ge=0, le=1024)
 
 
+class InstallEnginesJob(BaseModel):
+    engines: list[Literal["sovits", "qwen", "voxcpm", "rvc"]] | None = None
+
+
 class VoiceTrainJob(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
     refs: list[str] = Field(..., min_length=1, max_length=MAX_REFS)
@@ -1260,7 +1264,13 @@ def install(app, state) -> None:
     # ---- Engine installer --------------------------------------------------
 
     @app.post("/api/audio/install")
-    def install_engine():
+    def install_engine(job: InstallEnginesJob | None = None):
+        all_engines = ("sovits", "qwen", "voxcpm", "rvc")
+        selected = list(dict.fromkeys(job.engines)) if (job and job.engines is not None) else list(all_engines)
+        if not selected:
+            raise HTTPException(422, "请至少选择一个要安装的语音引擎")
+        label_map = {"sovits": "GPT-SoVITS", "qwen": "Qwen3-TTS", "voxcpm": "VoxCPM2", "rvc": "RVC"}
+        chosen_label = "、".join(label_map[e] for e in selected)
         with state.files_lock, state.lock:
             if state.busy() or state.uploads or state.download_status["state"] == "running":
                 raise HTTPException(409, "已有任务运行中，请稍后再安装语音引擎")
@@ -1269,7 +1279,7 @@ def install(app, state) -> None:
                 raise HTTPException(409, "语音引擎目录不能是链接")
             work.mkdir(parents=True, exist_ok=True)
             current = {
-                "state": "running", "mode": "install", "message": "正在准备安装语音引擎…",
+                "state": "running", "mode": "install", "message": f"正在准备安装：{chosen_label}…",
                 "progress": 0, "logs": [], "created": time.time(),
             }
             state.audio_status = current
@@ -1279,13 +1289,21 @@ def install(app, state) -> None:
             error = "语音引擎安装失败，请查看运行日志"
             try:
                 cmd = [sys.executable, "-u", str(HERE / "audio_setup.py"), str(root)]
+                if "voxcpm" not in selected:
+                    cmd.append("--skip-tts")
+                if "rvc" not in selected:
+                    cmd.append("--skip-rvc")
+                if "sovits" not in selected:
+                    cmd.append("--skip-sovits")
+                if "qwen" not in selected:
+                    cmd.append("--skip-qwen")
                 rc, explicit = _stream_process(state, current, cmd, _audio_env(root))
                 with state.lock:
                     if current["state"] != "running":
                         return
                     if rc:
                         raise AudioJobError(explicit or error)
-                    current.update(state="done", progress=100, message="语音引擎已就绪")
+                    current.update(state="done", progress=100, message=f"{chosen_label} 已就绪")
             except AudioJobError as exc:
                 with state.lock:
                     if current["state"] == "running":
@@ -1297,7 +1315,7 @@ def install(app, state) -> None:
                         current.update(state="error", message=error)
 
         state.run_worker("audio", worker)
-        return {"ok": True}
+        return {"ok": True, "engines": selected}
 
     # ---- Cloning TTS -------------------------------------------------------
 

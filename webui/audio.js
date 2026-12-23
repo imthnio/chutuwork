@@ -65,6 +65,22 @@
     const byId = new Map((ui.data?.refs || []).map(ref => [ref.id, ref]));
     return Array.from(ui.selectedRefs, id => byId.get(id)).filter(Boolean);
   };
+  const selectedInstallEngines = () => {
+    const box = el("InstallSelect");
+    if (!box) return ["sovits", "qwen", "voxcpm", "rvc"];
+    return Array.from(box.querySelectorAll('input[name="audioInstallEngine"]:checked'), input => input.value);
+  };
+  const syncInstallButton = () => {
+    const installing = stateRunning() && ui.data?.mode === "install";
+    const installButton = el("InstallBtn");
+    const chosen = selectedInstallEngines();
+    installButton.disabled = isBusy() || stateRunning() || (!installing && chosen.length === 0);
+    installButton.textContent = installing
+      ? "正在安装语音引擎…"
+      : chosen.length
+        ? "安装所选引擎（" + chosen.length + " 项）"
+        : "请先勾选要安装的引擎";
+  };
 
   async function json(url, options = {}) {
     const timeout = options.timeout || 60000;
@@ -131,10 +147,24 @@
     badge.textContent = allReady ? "已就绪" : partial ? "部分就绪" : "未安装";
     badge.className = "badge " + (allReady ? "ok" : partial ? "warn" : "");
     const installing = stateRunning() && ui.data?.mode === "install";
+    const installSelect = el("InstallSelect");
+    if (installSelect) {
+      installSelect.hidden = allReady && !installing;
+      const readyMap = {
+        sovits: !!(runtime.sovits_runtime && runtime.sovits_assets),
+        qwen: !!(runtime.qwen_runtime && runtime.qwen_models?.["0.6B"]),
+        voxcpm: !!(runtime.tts_ready && runtime.tts_model),
+        rvc: !!runtime.rvc_ready,
+      };
+      for (const input of installSelect.querySelectorAll('input[name="audioInstallEngine"]')) {
+        const done = !!readyMap[input.value];
+        if (!input.dataset.userTouched && done) input.checked = false;
+        input.disabled = installing;
+      }
+    }
     const installButton = el("InstallBtn");
     installButton.hidden = allReady && !installing;
-    installButton.disabled = isBusy() || stateRunning();
-    installButton.textContent = installing ? "正在安装语音引擎…" : "安装 / 补全语音引擎";
+    syncInstallButton();
     let hint;
     if (installing) hint = "安装进行中，可在右侧查看进度与运行日志。";
     else if (allReady) hint = "语音引擎已就绪。GPT-SoVITS、Qwen3-TTS、VoxCPM2 文字克隆与 RVC 音色转换均可使用；Qwen3-TTS 1.7B 首次选用时自动下载。";
@@ -500,7 +530,7 @@
     if (el("TrainStart")) {
       el("TrainStart").disabled = blocked || !runtime.rvc_ready || orderedSelected().length === 0 || !el("TrainName").value.trim();
     }
-    el("InstallBtn").disabled = blocked || stateRunning();
+    syncInstallButton();
   }
 
   function syncEngineFields() {
@@ -733,11 +763,26 @@
     renderVoices(ui.data?.voices || []);
     updateButtons();
   };
+  if (el("InstallSelect")) {
+    for (const input of el("InstallSelect").querySelectorAll('input[name="audioInstallEngine"]')) {
+      input.onchange = () => {
+        input.dataset.userTouched = "1";
+        syncInstallButton();
+      };
+    }
+  }
   el("InstallBtn").onclick = async () => {
     if (isBusy() || stateRunning()) return;
+    const engines = selectedInstallEngines();
+    if (!engines.length) return showToast("请先勾选要安装的语音引擎");
     try {
-      await json(api + "install", { method: "POST", timeout: 30000 });
-      showToast("已开始安装语音引擎");
+      await json(api + "install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ engines }),
+        timeout: 30000,
+      });
+      showToast("已开始安装所选语音引擎");
       await refresh(true);
     } catch (error) { showToast(error.message); }
   };
