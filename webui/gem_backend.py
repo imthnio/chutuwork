@@ -53,7 +53,7 @@ DEFAULT_NEGATIVE = (
 
 
 class Selection(BaseModel):
-    filenames: list[str] = Field(..., min_items=1, max_items=1000)
+    filenames: list[str] = Field(..., min_length=1, max_length=1000)
 
 
 class Rename(BaseModel):
@@ -93,14 +93,14 @@ class Job(BaseModel):
 
 
 class Training(BaseModel):
-    name: str = Field(..., max_length=48, regex=r"^[A-Za-z0-9_-]+$")
+    name: str = Field(..., max_length=48, pattern=r"^[A-Za-z0-9_-]+$")
     trigger: str = Field(..., min_length=1, max_length=200)
     steps: int = Field(240, ge=1, le=3000)
     rank: Literal[4, 8, 16] = 8
     resolution: Literal[512, 768] = 768
     lr: float = Field(0.0001, ge=0.00001, le=0.001, allow_inf_nan=False)
-    images: list[str] = Field(..., min_items=1, max_items=80)
-    captions: list[str] = Field(default_factory=list, max_items=80)
+    images: list[str] = Field(..., min_length=1, max_length=80)
+    captions: list[str] = Field(default_factory=list, max_length=80)
 
 
 def checked(directory, pattern, name):
@@ -390,25 +390,30 @@ def install(app, state):
         with state.files_lock, state.lock:
             if state.busy() or state.download_status["state"] == "running":
                 raise HTTPException(409, "已有任务正在运行，请等待它结束")
-            if mode != "install":
-                info = configured(root)
-                if not info:
-                    raise HTTPException(409, "请先安装 Anima-Gem")
-                job.update(mode=mode, runtime=info, lora_dir=str(loras))
-                if job.get("lora"):
-                    checked(loras, LORA, job["lora"])
+            try:
+                if mode != "install":
+                    info = configured(root)
+                    if not info:
+                        raise HTTPException(409, "请先安装 Anima-Gem")
+                    job.update(mode=mode, runtime=info, lora_dir=str(loras))
+                    if job.get("lora"):
+                        checked(loras, LORA, job["lora"])
 
-                def use(key):
-                    p = checked(input_folder(), INPUT, key)
-                    paths.append(p)
-                    return str(p)
+                    def use(key):
+                        p = checked(input_folder(), INPUT, key)
+                        paths.append(p)
+                        return str(p)
 
-                if mode == "train":
-                    job["images"] = [use(key) for key in job["images"]]
-                else:
-                    for field in ("reference", "reference_2"):
-                        if job.get(field):
-                            job[field] = use(job[field])
+                    if mode == "train":
+                        job["images"] = [use(key) for key in job["images"]]
+                    else:
+                        for field in ("reference", "reference_2"):
+                            if job.get(field):
+                                job[field] = use(job[field])
+            except Exception:
+                for path in paths:
+                    path.unlink(missing_ok=True)
+                raise
             current = state.gem_status = {
                 "state": "running",
                 "mode": mode,
@@ -544,7 +549,7 @@ def install(app, state):
             raise HTTPException(422, "第二张参考图仅用于 SnapRef v3 模式")
         if job.seed < 0:
             job.seed = secrets.randbits(32)
-        data = job.dict()
+        data = job.model_dump()
         data["artists"] = artist_tags(job.prompt)
         return launch("gen", data)
 
@@ -559,7 +564,7 @@ def install(app, state):
         return launch(
             "train",
             dict(
-                job.dict(),
+                job.model_dump(),
                 output=job.name + "-" + secrets.token_hex(6) + ".safetensors",
                 seed=secrets.randbits(32),
             ),

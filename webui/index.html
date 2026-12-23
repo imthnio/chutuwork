@@ -462,6 +462,8 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
             <div class="adv-section-title">4. 配置方案与参数工具（保存 / 导出 / 历史记录）</div>
             <div class="tool-bar">
               <button class="btn btn-soft btn-sm" onclick="saveCurrentConfig()">保存当前参数</button>
+              <button class="btn btn-quiet btn-sm" onclick="openPresetModal()">参数方案</button>
+              <button class="btn btn-quiet btn-sm" onclick="openHistoryModal()">训练历史</button>
               <button class="btn btn-quiet btn-sm" onclick="exportToml()">导出 TOML</button>
               <button class="btn btn-quiet btn-sm" onclick="document.getElementById('importCfgInput').click()">导入配置</button>
               <button class="btn btn-quiet btn-sm" onclick="resetDefaults()">恢复日漫默认参数</button>
@@ -1391,8 +1393,10 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   let lastStatusData = null;
 
   async function request(url, options = {}) {
+    const path = url.split("?")[0];
     const upload = url.includes("/upload_") || url === "/api/generate" || (options.method === "POST" && url.startsWith("/api/h3/"));
-    const resp = await fetch(url, { ...options, signal: AbortSignal.timeout(upload ? 1800000 : 30000) });
+    const slow = ["/api/gem/upload","/api/gem/train","/api/start_train","/api/validate_train"].includes(path);
+    const resp = await fetch(url, { ...options, signal: AbortSignal.timeout(upload || slow ? 1800000 : 30000) });
     if (!resp.ok) {
       const {detail} = await resp.json().catch(() => ({}));
       throw new Error(typeof detail === "string" ? detail : `请求失败（${resp.status}），请检查输入和服务状态`);
@@ -2564,7 +2568,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     byId("tabBtnGen").setAttribute("aria-pressed",kreaMode==="gen");
     byId("fileModes").hidden=tab!=="files";
     if(tab==="files") {
-      chooseFiles(opts.area||currentModel||currentArea);
+      chooseFiles(opts.area||(["krea","gem","h3","manage"].includes(currentModel)?currentModel:currentArea));
       currentModel=null;
     } else {
       currentModel=krea?"krea":tab;

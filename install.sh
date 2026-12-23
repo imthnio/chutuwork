@@ -433,6 +433,28 @@ _prepare_models() {
   # activate the newly created environment before running the same discovery.
   python "$SCRIPT_DIR/webui/shared_models.py" "$REPO_ROOT/sd-models/krea2"
 }
+WEB_PACKAGES=(fastapi==0.168.4 pydantic==2.14.4 starlette==1.11.2 uvicorn==0.58.0 pillow psutil)
+_web_deps_current() {
+  python - <<'PY' >/dev/null 2>&1
+from importlib.metadata import version
+assert version("fastapi") == "0.168.4"
+assert version("pydantic") == "2.14.4"
+assert version("starlette") == "1.11.2"
+assert version("uvicorn") == "0.58.0"
+PY
+}
+_install_web_packages() {
+  local index="${PIP_INDEX_URL:-}"
+  if [[ -z "$index" && -f "$REPO_ROOT/config/download-sources.local.json" ]]; then
+    index=$(python -c 'import json,sys; print(json.load(open(sys.argv[1])).get("pip_index_url") or "")' \
+      "$REPO_ROOT/config/download-sources.local.json" 2>/dev/null || true)
+  fi
+  if [[ -n "$index" ]]; then
+    uv pip install --python "$(command -v python)" --index-url "$index" "${WEB_PACKAGES[@]}"
+  else
+    uv pip install --python "$(command -v python)" "${WEB_PACKAGES[@]}"
+  fi
+}
 DISK_FREE_GB=$(_clean_int "$(df -BG "$DATA_DIR" 2>/dev/null | awk 'NR==2{gsub(/G/,"",$4); print $4}' || df -k "$DATA_DIR" 2>/dev/null | awk 'NR==2{printf "%d", $4/1024/1024}' || echo 0)")
 
 echo "  - 系统/架构 : $OS_NAME / $ARCH_NAME | CPU: ${CPU_CORES}核 | 内存: ${RAM_GB}GB"
@@ -471,7 +493,7 @@ if [[ -d "$REPO_ROOT/.git" && -n "$CONDA_SH" ]]; then
     fi
     if [[ "$FORCE_REINSTALL" != "1" && -x "$MUSUBI_PY" && -x "$MUSUBI_DIR/.venv/bin/accelerate" &&
           -f "$MUSUBI_DIR/src/musubi_tuner/krea2_train_network.py" ]] &&
-      python -c "import torch, fastapi, uvicorn, PIL, psutil, tomllib; import pydantic; assert pydantic.VERSION.startswith('1.')" >/dev/null 2>&1 &&
+      python -c "import torch, fastapi, uvicorn, PIL, psutil, tomllib, pydantic" >/dev/null 2>&1 &&
       "$MUSUBI_PY" -c "import torch, accelerate, transformers, musubi_tuner" >/dev/null 2>&1; then
       IS_INSTALLED=1
     fi
@@ -498,6 +520,13 @@ if [[ "$IS_INSTALLED" == "1" ]]; then
   echo ""
   echo "🔄 检测到当前实例已安装完整环境，自动进入【快速更新模式】！"
   echo "   （将自动更新 WebUI 网页、辅助脚本与启动器，保留所有模型与训练数据）"
+
+  # Web 依赖已升级到带安全修复的 FastAPI/Starlette 与 Pydantic 2。
+  # 旧实例仍走快速更新，但必须先把运行依赖同步到与新源码匹配的版本。
+  if ! _web_deps_current; then
+    echo "  - 正在升级 Web 运行依赖（FastAPI / Starlette / Pydantic）..."
+    _install_web_packages
+  fi
 
   # 刷新硬件配置报告（保留已有的网络区域配置）
   mkdir -p "$REPO_ROOT/config"
@@ -720,7 +749,7 @@ _run_with_speed_eta "安装 WebUI 环境 PyTorch 2.8.0 (${CUDA_EXTRA})" 3800 \
 _run_with_speed_eta "安装 WebUI 项目依赖" 350 \
   uv pip install --python "$(command -v python)" -r "$REPO_ROOT/requirements.txt" --index-url "$PIP_INDEX_URL"
 # 确保小白 WebUI 所需基础包已安装
-uv pip install --python "$(command -v python)" fastapi uvicorn "pydantic<2" pillow psutil --index-url "$PIP_INDEX_URL"
+_install_web_packages
 
 # 5.2 Musubi 训练环境: extensions/musubi_tuner/.venv
 MUSUBI_COMMIT="e0cbd8f3dfe38365b10f8bc790b980f8894e8ba1"

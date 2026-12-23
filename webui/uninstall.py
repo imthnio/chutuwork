@@ -157,6 +157,14 @@ def plan(state, options):
         if options.personal:
             for folder in (state.output_dir, state.custom_loras_dir):
                 selected(folder, "Krea 训练与上传的 LoRA", gem_backend.LORA.fullmatch)
+            # Training previews and resumable state live beside the LoRA files
+            # in the shared output directory; they are personal data too.
+            tree(state.output_dir / "sample", "Krea 训练预览图", True)
+            for state_dir in sorted(state.output_dir.glob("*-state")):
+                if state_dir.is_symlink() or not state_dir.is_dir():
+                    add(state_dir, "Krea 续训状态")
+                else:
+                    tree(state_dir, "Krea 续训状态", True)
             tree(state.datasets_root, "Krea 全部训练项目、原图与缓存")
             tree(state.gen_output_dir, "Krea 生成图片与提示词")
             for path in (state.history_file, state.saved_configs_file):

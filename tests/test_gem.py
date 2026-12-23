@@ -204,6 +204,24 @@ class GemTests(unittest.TestCase):
         self.assertEqual(self.client.post(url, json=data).status_code, 409)
         self.assertEqual(list(other.iterdir()), [other / personal.name])
 
+    @patch("webui.gem_backend.configured", return_value={"comfy": "test"})
+    def test_invalid_second_reference_cleans_temp_upload(self, _configured):
+        folder = self.root / "config/gem-inputs"
+        folder.mkdir()
+        first = folder / ("a" * 32 + ".jpg")
+        first.write_bytes(b"jpg")
+        response = self.client.post(
+            "/api/gem/start",
+            json={
+                "prompt": "x",
+                "ref_engine": "snapref",
+                "reference": first.name,
+                "reference_2": "b" * 32 + ".jpg",
+            },
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(first.exists())
+
     def test_upload_and_training(self):
         buf = io.BytesIO()
         Image.new("RGB", (64, 64), "orange").save(buf, "PNG")

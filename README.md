@@ -378,7 +378,7 @@ Krea 2、Anima-Gem、MINIMAX-H3 三个文件分类的 LoRA 区域右上角都有
 
 ## 开发与测试
 
-在本项目根目录用 Python 3.11 创建独立测试环境。测试依赖使用支持 Pydantic 1 的 FastAPI 0.125.0。Next Trainer 的运行环境由其上游依赖文件管理，请勿将测试依赖安装到训练环境中。以下测试使用临时目录，无需下载模型或连接 GPU。
+在本项目根目录用 Python 3.11 创建独立测试环境。测试依赖固定为 FastAPI 0.168.4、Starlette 1.11.2、Uvicorn 0.58.0 与 Pydantic 2.14.4，安装和更新脚本会同步同一组 Web 依赖。Next Trainer 的运行环境由其上游依赖文件管理，请勿将测试依赖安装到训练环境中。以下测试使用临时目录，无需下载模型或连接 GPU。
 
 ```bash
 python3.11 -m venv .venv

@@ -48,16 +48,16 @@ SIZES = {"640x352", "352x640", "512x512", "832x480", "480x832", "1344x768", "768
 
 
 class Selection(BaseModel):
-    filenames: list[str] = Field(..., min_items=1, max_items=500)
+    filenames: list[str] = Field(..., min_length=1, max_length=500)
 
 
 class Training(BaseModel):
-    name: str = Field(..., regex=r"^[a-zA-Z0-9_-]{1,48}$")
+    name: str = Field(..., pattern=r"^[a-zA-Z0-9_-]{1,48}$")
     trigger: str = Field(..., min_length=1, max_length=150)
-    images: list[str] = Field(..., min_items=2, max_items=31)
+    images: list[str] = Field(..., min_length=2, max_length=31)
     # 老版本客户端始终把人设图放在第一位。
     targets_only: bool = False
-    captions: list[str] = Field(default_factory=list, max_items=30)
+    captions: list[str] = Field(default_factory=list, max_length=30)
     steps: int = Field(100, ge=1, le=2000)
     lr: float = Field(0.0001, ge=0.000001, le=0.001, allow_inf_nan=False)
     rank: Literal[4, 8, 16] = 16
@@ -66,7 +66,7 @@ class Training(BaseModel):
 
 
 class Job(BaseModel):
-    images: list[str] = Field(default_factory=list, max_items=3)
+    images: list[str] = Field(default_factory=list, max_length=3)
     # 首尾帧模式（fl2va）：首帧 / 尾帧均可单独使用；与人物设定图、参考视频互斥。
     first_frame: str = Field("", max_length=8_000_000)
     last_frame: str = Field("", max_length=8_000_000)
@@ -443,7 +443,8 @@ def install(app, state):
                         raise HTTPException(409, "缺少 Musubi 环境，请重新运行工作台安装脚本")
                     if not h3_training.metadata():
                         raise HTTPException(409, "缺少 H3 分词器或配置，请检查公盘或 H3_CONFIG_DIR")
-                    if not job.trigger.strip() or any(len(c)>500 for c in job.captions):
+                    if (not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", job.name)
+                            or not job.trigger.strip() or any(len(c)>500 for c in job.captions)):
                         raise HTTPException(422, "请填写角色触发词，单张描述最多 500 字")
                     if job.targets_only and job.task != "t2va":
                         raise HTTPException(422, "参考图一致性模式需要一张人设图")
@@ -501,7 +502,7 @@ def install(app, state):
                             path = Path(tmp) / "last_frame.png"
                             last_image.save(path)
                             last_path = str(path)
-                        params = job.dict(exclude={"images", "prompt", "first_frame", "last_frame"})
+                        params = job.model_dump(exclude={"images", "prompt", "first_frame", "last_frame"})
                         params.update(images=refs, models=paths, first_frame=first_path, last_frame=last_path)
                         if training:
                             assert isinstance(job, Training)

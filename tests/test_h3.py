@@ -319,6 +319,18 @@ class H3Tests(unittest.TestCase):
         self.assertFalse(local.exists() or link.is_symlink())
         self.assertTrue(all(x.exists() for x in (public,keep,h3_flag,venv)))
 
+    def test_uninstall_krea_personal_removes_previews_and_state(self):
+        lora = self.file("output/run.safetensors")
+        preview = self.file("output/sample/run_e000001_01_20261223010101_0_000.png")
+        state = self.file("output/run-000004-state/optimizer.bin")
+        note = self.file("output/notes.md")
+        generated = self.file("output_images/run.png")
+        self.remove(self.preview("krea"))
+        self.assertTrue(all(x.exists() for x in (lora, preview, state, note, generated)))
+        self.remove(self.preview("krea", personal=True))
+        self.assertFalse(any(x.exists() for x in (lora, preview, state, generated)))
+        self.assertTrue(note.is_file())
+
     def test_delete_own_runtime_and_media(self):
         video = self.file("output_h3/h3-1234567890abcdef.mp4")
         record = self.file("config/h3.enabled")

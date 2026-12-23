@@ -1,9 +1,10 @@
-fastapi==0.125.0
-pydantic>=1.10,<2
-httpx==0.28.1
+fastapi==0.168.4
+pydantic==2.14.4
+starlette==1.11.2
+httpx==0.29.0
 anyio>=4.14.2,<5
 h11>=0.16
-uvicorn==0.22.0
+uvicorn==0.58.0
 pillow>=11.3
 psutil
 av>=14

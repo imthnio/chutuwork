@@ -112,7 +112,11 @@
         sig=key;
         window.refreshGemFiles();
       }
-    } catch(e){el("Msg").textContent=e.message}
+    } catch(e){
+      el("Msg").textContent=e.message;
+      el("Feedback").classList.remove("idle");
+      if(!ready) el("Install").hidden=false;
+    }
     finally{if(v===version) timer=setTimeout(poll,wait)}
   }
   window.refreshGemStatus=()=>poll(true);
@@ -594,8 +598,10 @@
   }
   function point(e){
     const r=canvas.getBoundingClientRect();
+    const s=Math.min(r.width/canvas.width,r.height/canvas.height);
+    const dw=canvas.width*s,dh=canvas.height*s,ox=(r.width-dw)/2,oy=(r.height-dh)/2;
     const clamp=n=>Math.min(1,Math.max(0,n));
-    return [clamp((e.clientX-r.left)/r.width)*canvas.width,clamp((e.clientY-r.top)/r.height)*canvas.height];
+    return [clamp((e.clientX-r.left-ox)/dw)*canvas.width,clamp((e.clientY-r.top-oy)/dh)*canvas.height];
   }
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);origin=point(e)};
   canvas.onpointermove=e=>{

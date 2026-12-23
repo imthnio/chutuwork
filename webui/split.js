@@ -205,8 +205,10 @@ function sheetAnalysis(image) {
   };
   const point=e=>{
     const r=view.getBoundingClientRect();
-    return [Math.round(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*source.width),
-            Math.round(Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))*source.height)];
+    const s=Math.min(r.width/view.width,r.height/view.height);
+    const dw=view.width*s,dh=view.height*s,ox=(r.width-dw)/2,oy=(r.height-dh)/2;
+    return [Math.round(Math.max(0,Math.min(1,(e.clientX-r.left-ox)/dw))*source.width),
+            Math.round(Math.max(0,Math.min(1,(e.clientY-r.top-oy)/dh))*source.height)];
   };
   function rect(e){
     const [x,y]=point(e),[a,b]=drag;
@@ -225,8 +227,11 @@ function sheetAnalysis(image) {
   };
   byId("pickPeople").onclick=()=>{cuts.forEach(p=>p.selected=p.recommended);render()};
   byId("pickNone").onclick=()=>{cuts.forEach(p=>p.selected=false);render()};
+  function resetDialog(){
+    source?.close();source=null;drag=null;cuts=[];grid.replaceChildren();view.width=1;
+  }
   dialog.oncancel=e=>{if(exporting)e.preventDefault()};
-  dialog.onclose=()=>{source?.close();source=null;drag=null;cuts=[];grid.replaceChildren();view.width=1};
+  dialog.onclose=()=>{if(!exporting)resetDialog()};
   byId("confirmCuts").onclick=async()=>{
     if(exporting||uploading||byId("dropzone").disabled||project!==collectTrainPayload().project)return showToast("请等任务结束并核对项目名");
     exporting=true;
@@ -242,6 +247,10 @@ function sheetAnalysis(image) {
       }
       dialog.close();await handleFiles(files);
     }catch(err){showToast(err.message)}
-    finally{exporting=false;dialog.querySelectorAll("input,button").forEach(el=>el.disabled=false);if(dialog.open)paint()}
+    finally{
+      exporting=false;
+      dialog.querySelectorAll("input,button").forEach(el=>el.disabled=false);
+      if(dialog.open)paint();else resetDialog();
+    }
   };
 })();

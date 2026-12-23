@@ -283,7 +283,9 @@
   function autoGrow(area) {
     area.style.height = 'auto';
     var min = parseFloat(getComputedStyle(area).minHeight) || 150;
-    area.style.height = Math.min(Math.max(min, area.scrollHeight + 2), 560) + 'px';
+    var need = Math.max(min, area.scrollHeight + 2);
+    area.style.height = Math.min(need, 560) + 'px';
+    area.style.overflowY = need > 560 ? 'auto' : 'hidden';
   }
   var growAreas = $$('#genPrompt, #h3Prompt, #gemPrompt, #audioText').filter(function (element) { return element && element.tagName === 'TEXTAREA'; });
   growAreas.forEach(function (area) {

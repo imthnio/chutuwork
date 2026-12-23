@@ -123,7 +123,7 @@ class TTSJob(BaseModel):
     engine: Literal["voxcpm", "sovits", "qwen"] = "voxcpm"
     qwen_model: Literal["0.6B", "1.7B"] = "0.6B"
     text: str = Field(..., min_length=1, max_length=TTS_MAX_TEXT)
-    refs: list[str] = Field(..., min_items=1, max_items=MAX_REFS)
+    refs: list[str] = Field(..., min_length=1, max_length=MAX_REFS)
     steps: int = Field(10, ge=4, le=30)
     cfg: float = Field(2.0, ge=1.0, le=3.0, allow_inf_nan=False)
     # GPT-SoVITS-only controls. ``ref_text`` is the transcript of the FIRST

@@ -104,11 +104,18 @@ async function download({url,body}) {
     partURL.searchParams.set("version",version);
     const xhr=await retry(async()=>{
       const res=await send(partURL.href,null,(x,e)=>{
-        const bytes=Number(x.getResponseHeader("X-File-Size"));
+        const bytes=Number(x.getResponseHeader("X-File-Size")) || (e.lengthComputable ? e.total : 0);
         if(bytes>0) report(offset+e.loaded,bytes);
       });
       const tag=res.getResponseHeader("X-File-Version");
       const size=Number(res.getResponseHeader("X-File-Size"));
+      if(offset===0 && !version && !tag) {
+        // Read-only endpoints such as audio outputs and preview images send a
+        // whole file without the resumable-transfer headers. Accept it once.
+        if(!res.response || !res.response.size) throw Error("下载内容为空");
+        report(0,res.response.size);
+        return res;
+      }
       if(!tag || (version && tag!==version) || !size || res.getResponseHeader("X-File-Offset")!==String(offset)) {
         throw Error("文件版本或下载位置不一致");
       }
@@ -117,6 +124,7 @@ async function download({url,body}) {
       version=tag;
       return res;
     });
+    if(!version) return xhr.response;
     parts.push(xhr.response);
     offset+=xhr.response.size;
     report(offset,total);

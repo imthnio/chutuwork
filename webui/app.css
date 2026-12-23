@@ -1081,6 +1081,7 @@ input.gal-chk { position: absolute; top: 10px; left: 10px; z-index: 3; width: 19
 
 /* ---------- 12 · Lists, tags & galleries ---------- */
 .out-row {
+  position: relative;
   display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap;
   margin-top: 8px; padding: 11px 12px;
   border-radius: var(--r-lg); border: 1px solid var(--border);
@@ -1319,7 +1320,7 @@ input.gal-chk { position: absolute; top: 10px; left: 10px; z-index: 3; width: 19
 .missing-list code { white-space: normal; word-break: break-all; }
 
 #h3History { display: flex; flex-direction: column; }
-#h3History > .out-row { align-items: flex-start; }
+#h3History > .out-row { align-items: flex-start; padding-left: 40px; }
 #h3History .h3-video-thumb {
   position: relative; flex: none; width: 168px; aspect-ratio: 16 / 9;
   border-radius: var(--r-md); overflow: hidden; background: var(--media-bg); box-shadow: var(--shadow-1);

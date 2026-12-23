@@ -69,6 +69,7 @@
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", url, true);
+      xhr.timeout = 30 * 60 * 1000;
       xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
       xhr.upload.onprogress = event => {
         if (event.lengthComputable && onProgress) onProgress(event.loaded, event.total);
@@ -80,6 +81,7 @@
         else reject(new Error(typeof data.detail === "string" ? data.detail : "上传失败（" + xhr.status + "）"));
       };
       xhr.onerror = () => reject(new Error("上传中断，请检查网络后重试"));
+      xhr.onabort = () => reject(new Error("上传已取消，请重试"));
       xhr.ontimeout = () => reject(new Error("上传超时，请重试"));
       xhr.send(file);
     });
@@ -558,7 +560,7 @@
       index++;
       if (file.size > limit) {
         showToast("「" + file.name + "」超过 100 MB，已跳过");
-        ui.uploading--;
+        ui.uploading = Math.max(0, ui.uploading - 1);
         continue;
       }
       const msg = el("RefMsg");
@@ -575,7 +577,7 @@
         msg.textContent = "「" + file.name + "」上传失败：" + error.message;
         showToast("「" + file.name + "」上传失败：" + error.message);
       } finally {
-        ui.uploading--;
+        ui.uploading = Math.max(0, ui.uploading - 1);
         updateButtons();
       }
     }
@@ -603,7 +605,7 @@
       msg.textContent = "音色上传失败：" + error.message;
       showToast("音色上传失败：" + error.message);
     } finally {
-      ui.uploading--;
+      ui.uploading = Math.max(0, ui.uploading - 1);
       el("VoiceInput").value = "";
       if (el("VoiceInput")._refreshDrop) el("VoiceInput")._refreshDrop();
       await refresh(true);
@@ -629,7 +631,7 @@
       msg.textContent = "索引上传失败：" + error.message;
       showToast("索引上传失败：" + error.message);
     } finally {
-      ui.uploading--;
+      ui.uploading = Math.max(0, ui.uploading - 1);
       el("IndexInput").value = "";
       if (el("IndexInput")._refreshDrop) el("IndexInput")._refreshDrop();
       await refresh(true);
