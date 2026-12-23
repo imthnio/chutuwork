@@ -78,7 +78,11 @@ _bootstrap_fetch_repo() {
     current=$(git -C "$target_dir" rev-parse HEAD) || return 1
     for u in "${candidates[@]}"; do
       echo "[引导] 正在极速拉取最新版本: $u"
-      if git "${git_speed_args[@]}" -C "$target_dir" fetch --no-tags "$u" main >/dev/null 2>&1; then
+      local fetch_cmd=(git "${git_speed_args[@]}" -C "$target_dir" fetch --no-tags "$u" main)
+      if command -v timeout >/dev/null 2>&1; then
+        fetch_cmd=(timeout 25 "${fetch_cmd[@]}")
+      fi
+      if "${fetch_cmd[@]}" >/dev/null 2>&1; then
         incoming=$(git -C "$target_dir" rev-parse FETCH_HEAD) || return 1
         if [[ "$current" == "$incoming" ]]; then
           echo "[引导] 本地版本与该来源一致 (${current:0:7})。"

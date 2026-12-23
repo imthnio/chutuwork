@@ -193,6 +193,7 @@
     }
     const installButton = el("InstallBtn");
     installButton.hidden = allReady && !installing;
+    if (el("RefDeleteSel")) el("RefDeleteSel").disabled = isBusy() || orderedSelected().length === 0;
     syncInstallButton();
     let hint;
     if (installing) hint = "安装进行中，可在右侧查看进度与运行日志。";
@@ -203,7 +204,23 @@
     el("RuntimeHint").textContent = hint;
   }
 
+  function syncRefBulkBar() {
+    const refs = ui.data?.refs || [];
+    const bar = el("RefBulk");
+    if (!bar) return;
+    bar.hidden = refs.length === 0;
+    const count = orderedSelected().length;
+    if (el("RefBulkInfo")) el("RefBulkInfo").textContent = "已选 " + count + " / " + refs.length + " 段";
+    if (el("RefSelectAll")) el("RefSelectAll").disabled = count === refs.length;
+    if (el("RefSelectNone")) el("RefSelectNone").disabled = count === 0;
+    if (el("RefDeleteSel")) {
+      el("RefDeleteSel").disabled = isBusy() || count === 0;
+      el("RefDeleteSel").textContent = count ? "删除已选（" + count + "）" : "删除已选";
+    }
+  }
+
   function updateTtsHint() {
+    syncRefBulkBar();
     const refs = ui.data?.refs || [];
     const chosen = orderedSelected();
     let text;
@@ -597,6 +614,7 @@
       || (refsCount === 0 ? "请先在上方勾选至少 1 段干声素材" : "")
       || (!el("TrainName")?.value.trim() ? "请先输入音色名称" : "");
     setReason("TrainReason", trainReason);
+    if (el("RefDeleteSel")) el("RefDeleteSel").disabled = isBusy() || orderedSelected().length === 0;
     syncInstallButton();
   }
 
@@ -984,7 +1002,8 @@
     for (const input of el("InstallSelect").querySelectorAll('input[name="audioInstallEngine"]')) {
       input.onchange = () => {
         input.dataset.userTouched = "1";
-        syncInstallButton();
+        if (el("RefDeleteSel")) el("RefDeleteSel").disabled = isBusy() || orderedSelected().length === 0;
+    syncInstallButton();
       };
     }
   }
@@ -1184,6 +1203,43 @@
     el("TrainEpochs").addEventListener("input", () => syncPresetChips("data-epochs", "TrainEpochs"));
     syncPresetChips("data-epochs", "TrainEpochs");
   }
+  if (el("RefSelectAll")) {
+    el("RefSelectAll").onclick = () => {
+      for (const ref of ui.data?.refs || []) ui.selectedRefs.add(ref.id);
+      renderRefs(ui.data?.refs || []);
+      updateButtons();
+    };
+  }
+  if (el("RefSelectNone")) {
+    el("RefSelectNone").onclick = () => {
+      ui.selectedRefs.clear();
+      renderRefs(ui.data?.refs || []);
+      updateButtons();
+    };
+  }
+  if (el("RefDeleteSel")) {
+    el("RefDeleteSel").onclick = async () => {
+      if (isBusy()) return showToast("请等待当前任务结束");
+      const chosen = orderedSelected();
+      if (!chosen.length) return;
+      if (!confirm("确定删除已选的 " + chosen.length + " 段参考音频？")) return;
+      let removed = 0;
+      for (const ref of chosen) {
+        try {
+          await json(api + "refs/" + encodeURIComponent(ref.id), { method: "DELETE" });
+          ui.selectedRefs.delete(ref.id);
+          ui.knownRefs.delete(ref.id);
+          removed++;
+        } catch (error) {
+          showToast("移除「" + ref.name + "」失败：" + error.message);
+          break;
+        }
+      }
+      if (removed) showToast("已批量删除 " + removed + " 段参考音频");
+      await refresh(true);
+    };
+  }
+
   setAudioMode("tts");
 
   window.refreshAudio = refresh;

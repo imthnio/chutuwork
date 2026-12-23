@@ -1120,6 +1120,14 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           <span class="file-drop-text"><strong>点击选择或拖入干声素材</strong><small data-file-name>WAV / MP3 / FLAC / M4A / OGG / OPUS / WebM / AAC · 单段 ≤ 100 MB · 支持安装期间上传</small></span>
         </label>
         <p class="upload-hint" id="audioRefMsg" role="status"></p>
+        <div id="audioRefBulk" class="bulk-bar" hidden>
+          <span id="audioRefBulkInfo">已选 0 段</span>
+          <div class="line">
+            <button type="button" class="btn btn-soft btn-sm" id="audioRefSelectAll">全选</button>
+            <button type="button" class="btn btn-soft btn-sm" id="audioRefSelectNone">取消全选</button>
+            <button type="button" class="btn btn-danger btn-sm" id="audioRefDeleteSel" disabled>删除已选</button>
+          </div>
+        </div>
         <div id="audioRefList" class="audio-ref-list"></div>
       </section>
 

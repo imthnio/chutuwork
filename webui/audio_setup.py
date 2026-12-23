@@ -1211,6 +1211,15 @@ def install(
                 _download_qwen_model(root, work, QWEN_DEFAULT_MODEL)
         except Exception as exc:  # noqa: BLE001
             errors.append(f"Qwen3-TTS: {exc}")
+    uv = _find_uv()
+    if uv and not os.getenv("UV_INTERNAL__PARENT_INTERPRETER") and ".cache/uv/" not in sys.executable:
+        try:
+            subprocess.run(
+                [uv, "cache", "prune"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     if errors:
         raise RuntimeError("部分语音引擎安装未完成，其余引擎已保留，可稍后点击「安装 / 补全语音引擎」重试：" + "；".join(errors))
     progress(100, "语音引擎已就绪")
