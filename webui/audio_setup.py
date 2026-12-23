@@ -47,6 +47,16 @@ RVC_ASSETS: dict[str, tuple[int, str | None]] = {
     "hubert_base/pytorch_model.bin": (189206711, "cc8c20f4b90a520757260197a3ff2505705a7adbd20ad9eeaa4e1a9b38442ef5"),
     "rmvpe.pt": (181184272, "6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193"),
 }
+RVC_TRAIN_PRETRAINED: dict[str, dict[str, tuple[int, str]]] = {
+    "40k": {
+        "pretrained_v2/f0G40k.pth": (73106273, "3b2c44035e782c4b14ddc0bede9e2f4a724d025cd073f736d4f43708453adfcb"),
+        "pretrained_v2/f0D40k.pth": (142875703, "6b6ab091e70801b28e3f41f335f2fc5f3f35c75b39ae2628d419644ec2b0fa09"),
+    },
+    "48k": {
+        "pretrained_v2/f0G48k.pth": (75465569, "b5d51f589cc3632d4eae36a315b4179397695042edc01d15312e1bddc2b764a4"),
+        "pretrained_v2/f0D48k.pth": (142875703, "2269b73c7a4cf34da09aea99274dabf99b2ddb8a42cbfb065fb3c0aa9a2fc748"),
+    },
+}
 # Destinations relative to the RVC checkout's assets directory.
 RVC_ASSET_TARGETS = {
     "hubert_base/config.json": "hubert_base/config.json",
@@ -92,6 +102,7 @@ RVC_PACKAGES = [
     "einops>=0.8.0,<1",
     "tqdm>=4.67.0,<5",
     "PyYAML>=6.0.1",
+    "tensorboard>=2.18,<3",
 ]
 
 TTS_PYTHON = "3.11"
@@ -933,6 +944,47 @@ def _install_qwen(root: Path, work: Path, *, force: bool) -> None:
     })
 
 
+def _install_rvc_train_assets(root: Path, work: Path, sr: str = "40k") -> None:
+    """Ensure tensorboard and RVC v2 pretrained G/D base checkpoints are ready for voice training."""
+    if sr not in RVC_TRAIN_PRETRAINED:
+        raise RuntimeError(f"不支持的 RVC 训练采样率: {sr}")
+    directory = rvc_dir(work)
+    python = rvc_python(work)
+    if not python.is_file():
+        raise RuntimeError("RVC 运行环境尚未安装，请先安装语音引擎")
+    check = subprocess.run(
+        [str(python), "-c", "import tensorboard"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+    )
+    if check.returncode != 0:
+        progress(4, "正在补装 RVC 训练依赖（tensorboard）", est_bytes=15 * 1024**2)
+        _pip_install(python, ["tensorboard>=2.18,<3"], _pip_index(root))
+    assets = directory / "assets"
+    specs = RVC_TRAIN_PRETRAINED[sr]
+    for idx, (key, (size, sha256)) in enumerate(specs.items(), start=1):
+        target = assets / key
+        try:
+            if (
+                target.is_file() and not target.is_symlink() and target.stat().st_size == size
+                and _sha256(target) == sha256
+            ):
+                continue
+        except OSError:
+            pass
+        progress(5 + idx * 2, f"正在下载 RVC 训练底模 {Path(key).name}（{size / 1024**2:.0f} MiB）", est_bytes=size)
+        errors = []
+        for endpoint in _hf_endpoints(root):
+            url = f"{endpoint}/{RVC_HF_REPO}/resolve/main/{key}"
+            try:
+                _download_verified(url, target, size, sha256)
+                break
+            except (OSError, urllib.error.URLError, RuntimeError) as exc:
+                errors.append(str(exc))
+        else:
+            raise RuntimeError(f"无法下载 RVC 训练底模 {key}，请检查网络或 HF_ENDPOINT。" + "；".join(errors[:2]))
+    progress(10, f"RVC {sr} 训练底模已就绪")
+
+
 def _install_rvc_assets(rvc: Path, root: Path) -> None:
     assets = rvc / "assets"
     for key, (size, sha256) in RVC_ASSETS.items():
@@ -1169,6 +1221,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model-only", action="store_true", help="用已安装的环境补全并校验 VoxCPM2 模型")
     parser.add_argument("--sovits-assets-only", action="store_true", help="只补全并校验 GPT-SoVITS 词法资源与 v2 权重")
     parser.add_argument("--qwen-model-only", choices=sorted(QWEN_MODELS), help="只补全并校验指定规格的 Qwen3-TTS 权重")
+    parser.add_argument("--rvc-train-assets-only", action="store_true", help="只补全 RVC 音色训练所需的预训练底模与依赖")
+    parser.add_argument("--rvc-sr", choices=sorted(RVC_TRAIN_PRETRAINED), default="40k", help="RVC 训练底模采样率")
     parser.add_argument("--skip-model", action="store_true", help="只安装运行环境，不下载各引擎权重")
     parser.add_argument("--skip-tts", action="store_true")
     parser.add_argument("--skip-rvc", action="store_true")
@@ -1184,6 +1238,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.qwen_model_only:
             root = args.root.expanduser().resolve()
             _download_qwen_model(root, studio_dir(root), args.qwen_model_only)
+        elif args.rvc_train_assets_only:
+            root = args.root.expanduser().resolve()
+            _install_rvc_train_assets(root, studio_dir(root), args.rvc_sr)
         else:
             install(
                 args.root, force=args.force, skip_model=args.skip_model, skip_tts=args.skip_tts,

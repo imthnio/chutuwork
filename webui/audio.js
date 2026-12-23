@@ -164,6 +164,17 @@
         " · 克隆时按顺序使用，最多取前 45 秒。";
     }
     el("TtsRefsHint").textContent = text;
+    const trainHint = el("TrainRefsHint");
+    if (trainHint) {
+      if (!refs.length) trainHint.textContent = "还没有参考音频，请先在上方上传并勾选要用于训练的干声片段。";
+      else if (!chosen.length) trainHint.textContent = "请至少勾选 1 段上方参考音频作为音色训练素材。";
+      else {
+        const known = chosen.every(ref => Number.isFinite(Number(ref.duration)) && ref.duration !== null);
+        const total = chosen.reduce((sum, ref) => sum + (Number(ref.duration) || 0), 0);
+        trainHint.textContent = "已选 " + chosen.length + " 段训练素材" + (known ? " · 总时长 " + fmtDuration(total) : "") +
+          " · 训练完成后将自动加入 RVC 音色库。";
+      }
+    }
   }
 
   function renderRefs(refs) {
@@ -486,6 +497,9 @@
     else if (engine === "qwen") engineReady = !!(runtime.qwen_runtime && runtime.ffmpeg);
     el("TtsStart").disabled = blocked || !engineReady || orderedSelected().length === 0 || !el("Text").value.trim();
     el("VcStart").disabled = blocked || !runtime.rvc_ready || !ui.sourceId || !ui.voiceId;
+    if (el("TrainStart")) {
+      el("TrainStart").disabled = blocked || !runtime.rvc_ready || orderedSelected().length === 0 || !el("TrainName").value.trim();
+    }
     el("InstallBtn").disabled = blocked || stateRunning();
   }
 
@@ -531,6 +545,14 @@
           data.outputs.some(item => item.name === data.output.name)) {
         ui.outputShown = data.output.name;
         showOutput(data.output, !ui.firstStatus && !byId("paneAudio").hidden && !document.hidden);
+      }
+      if (data.state === "done" && data.voice && data.voice.id && data.voice.id !== ui.lastTrainedVoice &&
+          (data.voices || []).some(item => item.id === data.voice.id)) {
+        ui.lastTrainedVoice = data.voice.id;
+        ui.voiceId = data.voice.id;
+        el("VcVoice").value = data.voice.id;
+        updateVoiceMeta();
+        if (!ui.firstStatus) showToast("音色「" + data.voice.name + "」训练完成，已自动选中");
       }
       if (!ui.activeOutput && (data.outputs || []).length) {
         showOutput(data.outputs[0], false);
@@ -797,6 +819,39 @@
       updateButtons();
     }
   };
+
+  if (el("TrainName")) el("TrainName").oninput = () => updateButtons();
+  if (el("TrainForm")) {
+    el("TrainForm").onsubmit = async event => {
+      event.preventDefault();
+      if (isBusy() || stateRunning()) return showToast("请等待当前任务结束");
+      const name = el("TrainName").value.trim();
+      if (!name) return showToast("请输入要训练的音色名称");
+      const refs = orderedSelected().map(ref => ref.id);
+      if (!refs.length) return showToast("请至少勾选一段参考音频作为训练素材");
+      const payload = {
+        name,
+        refs,
+        sr: el("TrainSr").value,
+        epochs: Number(el("TrainEpochs").value),
+        batch_size: Number(el("TrainBatch").value),
+        save_every: Number(el("TrainSaveEvery").value),
+        f0_method: el("TrainF0").value,
+        cache_gpu: !!el("TrainCacheGpu").checked,
+      };
+      el("TrainStart").disabled = true;
+      try {
+        await json(api + "train_voice", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+        });
+        showToast("已开始训练音色「" + name + "」");
+        await refresh(true);
+      } catch (error) {
+        showToast(error.message);
+        updateButtons();
+      }
+    };
+  }
 
   window.refreshAudio = refresh;
   syncEngineFields();

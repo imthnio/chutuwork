@@ -641,6 +641,49 @@ class AudioTests(unittest.TestCase):
         self.assertNotIn("net", current)
         self.assertTrue(any(n["speed_bps"] > 0 and n["eta_seconds"] is not None for n in seen_nets) or len(seen_nets) > 0)
 
+    def test_voice_train_endpoint_registers_voice(self):
+        import json
+        ref = self.upload_ref("sunshangxiang.wav", seconds=1.5).json()["ref"]
+        fake_ffmpeg = self.root / "fake_ffmpeg_train.py"
+        fake_ffmpeg.write_text(
+            "#!/usr/bin/env python3\n"
+            "import shutil, sys\n"
+            "src = sys.argv[sys.argv.index('-i') + 1]\n"
+            "shutil.copy2(src, sys.argv[-1])\n",
+            encoding="utf-8",
+        )
+        fake_ffmpeg.chmod(0o755)
+
+        def fake_stream(_state, current, cmd, _env):
+            if any("audio_setup.py" in str(a) for a in cmd):
+                return 0, ""
+            job_path = Path(cmd[-1])
+            spec = json.loads(job_path.read_text(encoding="utf-8"))
+            Path(spec["output_model"]).write_bytes(b"PK\x03\x04" + b"0" * 2048)
+            Path(spec["output_index"]).write_bytes(b"IDX" + b"1" * 256)
+            return 0, ""
+
+        with patch("webui.audio_backend.rvc_runtime_ready", return_value=True), \
+             patch("webui.audio_backend.rvc_assets_ready", return_value=True), \
+             patch("webui.audio_backend._ffmpeg_bin", return_value=str(fake_ffmpeg)), \
+             patch("webui.audio_backend._stream_process", side_effect=fake_stream):
+            res = self.client.post("/api/audio/train_voice", json={
+                "name": "孙尚香", "refs": [ref["id"]], "sr": "40k", "epochs": 20, "batch_size": 4,
+            })
+            self.assertEqual(res.status_code, 200)
+            import time
+            status = {}
+            for _ in range(100):
+                status = self.client.get("/api/audio/status").json()
+                if status["state"] != "running":
+                    break
+                time.sleep(0.05)
+        self.assertEqual(status["state"], "done")
+        self.assertEqual(status["voice"]["name"], "孙尚香")
+        self.assertTrue(status["voice"]["has_index"])
+        voices = self.client.get("/api/audio/status").json()["voices"]
+        self.assertTrue(any(v["name"] == "孙尚香" and v["has_index"] for v in voices))
+
 
 if __name__ == "__main__":
     unittest.main()

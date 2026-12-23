@@ -153,6 +153,17 @@ class VCJob(BaseModel):
     speaker_id: int | None = Field(None, ge=0, le=1024)
 
 
+class VoiceTrainJob(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    refs: list[str] = Field(..., min_length=1, max_length=MAX_REFS)
+    sr: Literal["40k", "48k"] = "40k"
+    epochs: int = Field(60, ge=5, le=500)
+    batch_size: int = Field(8, ge=1, le=32)
+    save_every: int = Field(20, ge=1, le=500)
+    f0_method: Literal["rmvpe", "pm"] = "rmvpe"
+    cache_gpu: bool = True
+
+
 # ---------------------------------------------------------------------------
 # Small path / metadata helpers
 # ---------------------------------------------------------------------------
@@ -1571,6 +1582,136 @@ def install(app, state) -> None:
                         current.update(state="error", message=str(exc) or error)
             except Exception:
                 logger.exception("音色转换任务失败")
+                with state.lock:
+                    if current["state"] == "running":
+                        current.update(state="error", message=error)
+
+        state.run_worker("audio", worker)
+        return {"ok": True, "job": key}
+
+    @app.post("/api/audio/train_voice")
+    def start_voice_train(job: VoiceTrainJob):
+        voice_name = job.name.strip()
+        if not voice_name:
+            raise HTTPException(422, "请输入要训练的音色名称")
+        if len(job.refs) != len(set(job.refs)):
+            raise HTTPException(422, "同一段训练素材只能选择一次")
+        with state.files_lock, state.lock:
+            if state.busy() or state.uploads or state.download_status["state"] == "running":
+                raise HTTPException(409, "已有任务运行中，请稍后再试")
+            runtime = _runtime_status(root)
+            if not runtime["rvc_ready"]:
+                raise HTTPException(409, "请先点击「安装 / 补全语音引擎」准备 RVC 运行环境")
+            refs = []
+            for ref_id in job.refs:
+                meta, path = _ref_record(root, ref_id)
+                refs.append({"id": ref_id, "name": meta["name"], "path": str(path)})
+            voices_root = _ensure_dir(voices_dir(root), "音色目录")
+            temps = _ensure_dir(temp_dir(root), "语音临时目录")
+            key = f"vtrain-{secrets.token_hex(8)}"
+            current = {
+                "state": "running", "mode": "train_voice",
+                "message": f"正在准备训练音色「{voice_name}」…", "progress": 2,
+                "logs": [], "job": key, "created": time.time(),
+            }
+            state.audio_status = current
+            state.audio_proc = None
+
+        def worker():
+            error = "音色训练失败，请查看运行日志"
+            run_tool = lambda cmd, timeout: _tracked_tool(state, cmd, timeout)
+            work = studio_dir(root)
+            try:
+                setup_cmd = [
+                    sys.executable, "-u", str(HERE / "audio_setup.py"), str(root),
+                    "--rvc-train-assets-only", "--rvc-sr", job.sr,
+                ]
+                rc, explicit = _stream_process(state, current, setup_cmd, _audio_env(root))
+                if rc:
+                    raise AudioJobError(explicit or "RVC 训练底模或依赖准备失败")
+                with tempfile.TemporaryDirectory(prefix="vtrain-", dir=temps) as tmp_name:
+                    tmp = Path(tmp_name)
+                    dataset = tmp / "dataset"
+                    dataset.mkdir()
+                    with state.lock:
+                        if current["state"] != "running":
+                            return
+                        current.update(progress=11, message="正在转换训练素材为标准 WAV…")
+                    ffmpeg = _ffmpeg_bin()
+                    if not ffmpeg:
+                        raise AudioJobError("未找到 ffmpeg，请先安装语音引擎")
+                    target_sr = "48000" if job.sr == "48k" else "40000"
+                    for idx, item in enumerate(refs, start=1):
+                        with state.lock:
+                            if current["state"] != "running":
+                                return
+                        out_wav = dataset / f"clip_{idx:02d}.wav"
+                        result = run_tool(
+                            [ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                             "-i", item["path"], "-ac", "1", "-ar", target_sr, "-c:a", "pcm_s16le", str(out_wav)],
+                            timeout=180,
+                        )
+                        if result.returncode or not out_wav.is_file() or out_wav.stat().st_size < 1024:
+                            raise AudioJobError(f"无法读取训练音频「{item['name']}」，请确认文件有效")
+                    out_model = tmp / "model.pth"
+                    out_index = tmp / "index.index"
+                    exp_name = f"chux_{secrets.token_hex(4)}"
+                    payload = {
+                        "rvc_dir": str(rvc_dir(work)),
+                        "dataset_dir": str(dataset),
+                        "exp_name": exp_name,
+                        "sr": job.sr,
+                        "epochs": job.epochs,
+                        "batch_size": job.batch_size,
+                        "save_every": min(job.save_every, job.epochs),
+                        "f0_method": job.f0_method,
+                        "cache_gpu": job.cache_gpu,
+                        "output_model": str(out_model),
+                        "output_index": str(out_index),
+                    }
+                    job_file = tmp / "rvc-train-job.json"
+                    job_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+                    cmd = [str(rvc_python(work)), "-u", str(HERE / "rvc_train_worker.py"), str(job_file)]
+                    rc, explicit = _stream_process(state, current, cmd, _rvc_env(root))
+                    with state.lock:
+                        if current["state"] != "running":
+                            return
+                        if rc:
+                            raise AudioJobError(explicit or error)
+                        if not out_model.is_file() or out_model.stat().st_size < 1024:
+                            raise AudioJobError("音色训练未生成有效 .pth 文件，请查看运行日志")
+                        voice_id = _unique_voice_id(voices_root, voice_name)
+                        dest_dir = voices_root / voice_id
+                        dest_dir.mkdir()
+                        shutil.move(str(out_model), str(dest_dir / "model.pth"))
+                        has_index = False
+                        if out_index.is_file() and out_index.stat().st_size > 128:
+                            shutil.move(str(out_index), str(dest_dir / "index.index"))
+                            has_index = True
+                        meta = {
+                            "id": voice_id,
+                            "name": voice_name,
+                            "original": f"{voice_name}.pth",
+                            "has_index": has_index,
+                            "index_name": f"{voice_name}.index" if has_index else "",
+                            "sr": job.sr,
+                            "epochs": job.epochs,
+                            "trained": True,
+                            "created": time.time(),
+                        }
+                        _atomic_json(dest_dir / "voice.json", meta)
+                        public = _public_voice(_voice_record(root, voice_id))
+                        current.update(
+                            state="done", progress=100,
+                            message=f"音色「{voice_name}」训练完成，已加入 RVC 音色库",
+                            voice=public,
+                        )
+            except AudioJobError as exc:
+                with state.lock:
+                    if current["state"] == "running":
+                        current.update(state="error", message=str(exc) or error)
+            except Exception:
+                logger.exception("音色训练任务失败")
                 with state.lock:
                     if current["state"] == "running":
                         current.update(state="error", message=error)
