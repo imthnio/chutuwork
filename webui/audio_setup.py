@@ -201,8 +201,10 @@ QWEN_PACKAGES = [
 ]
 
 
-def progress(percent: int, message: str) -> None:
+def progress(percent: int, message: str, *, est_bytes: int = 0) -> None:
     print(f"AUDIO:{max(0, min(100, int(percent)))}:{message}", flush=True)
+    if est_bytes > 0:
+        print(f"AUDIO_EST:{int(est_bytes)}", flush=True)
 
 
 def studio_dir(root: Path) -> Path:
@@ -723,6 +725,7 @@ def _sovits_archive(root: Path, work: Path, spec: tuple[str, int, str]) -> Path:
     for endpoint in _hf_endpoints(root):
         try:
             print(f"[语音引擎] 下载 GPT-SoVITS 资源 {name} ({size / 1024**2:.1f} MiB)", flush=True)
+            print(f"AUDIO_EST:{int(size)}", flush=True)
             _download_verified(f"{endpoint}/{SOVITS_HF_REPO}/resolve/{SOVITS_HF_REVISION}/{name}", archive, size, digest)
             return archive
         except (OSError, urllib.error.URLError, RuntimeError) as exc:
@@ -816,7 +819,11 @@ def _download_sovits_pretrained(root: Path, work: Path) -> None:
             target = directory / "GPT_SoVITS" / name
             if target.is_file() or target.is_symlink():
                 target.unlink()
-        progress(80, "正在下载 GPT-SoVITS v2 权重（约 1.2 GB，可断点续传）")
+        progress(
+            80,
+            "正在下载 GPT-SoVITS v2 权重（约 1.2 GB，可断点续传）",
+            est_bytes=sum(SOVITS_PRETRAINED_FILES[name][0] for name in bad),
+        )
         try:
             _run([str(python), "-c", code], env=dict(env, HF_ENDPOINT=endpoint), label="下载 GPT-SoVITS v2 权重")
         except RuntimeError as exc:
@@ -868,7 +875,11 @@ def _download_qwen_model(root: Path, work: Path, tag: str = QWEN_DEFAULT_MODEL) 
             target = directory / name
             if target.is_file() or target.is_symlink():
                 target.unlink()
-        progress(98, f"正在下载 Qwen3-TTS {tag} 权重（约 {spec['download_size'] / 1024**3:.1f} GB，可断点续传）")
+        progress(
+            98,
+            f"正在下载 Qwen3-TTS {tag} 权重（约 {spec['download_size'] / 1024**3:.1f} GB，可断点续传）",
+            est_bytes=sum(spec["files"][name][0] for name in bad if name in spec["files"]) or spec["download_size"],
+        )
         try:
             _run([str(python), "-c", code], env=dict(env, HF_ENDPOINT=endpoint), label=f"下载 Qwen3-TTS {tag} 权重")
         except RuntimeError as exc:
@@ -898,9 +909,9 @@ def _install_qwen(root: Path, work: Path, *, force: bool) -> None:
     _create_venv(directory / ".venv", QWEN_PYTHON)
     pip_index = _pip_index(root)
     torch_index = _torch_index(root)
-    progress(91, "正在安装 Qwen3-TTS 的 PyTorch 运行环境（CUDA 12.8）")
+    progress(91, "正在安装 Qwen3-TTS 的 PyTorch 运行环境（CUDA 12.8）", est_bytes=2800 * 1024**2)
     _pip_install(python, ["torch==2.8.0+cu128", "torchaudio==2.8.0+cu128"], pip_index, extra=torch_index)
-    progress(94, "正在安装 Qwen3-TTS 推理依赖")
+    progress(94, "正在安装 Qwen3-TTS 推理依赖", est_bytes=250 * 1024**2)
     _pip_install(python, QWEN_PACKAGES, pip_index)
     uv = _find_uv()
     if uv:
@@ -939,6 +950,7 @@ def _install_rvc_assets(rvc: Path, root: Path) -> None:
             url = f"{endpoint}/{RVC_HF_REPO}/resolve/main/{key}"
             try:
                 print(f"[语音引擎] 下载 RVC 推理资源 {key} ({size / 1024**2:.1f} MiB)", flush=True)
+                print(f"AUDIO_EST:{int(size)}", flush=True)
                 _download_verified(url, target, size, sha256)
                 break
             except (OSError, urllib.error.URLError, RuntimeError) as exc:
@@ -973,9 +985,9 @@ def _install_tts(root: Path, work: Path, *, force: bool) -> None:
     _create_venv(directory / ".venv", TTS_PYTHON)
     pip_index = _pip_index(root)
     torch_index = _torch_index(root)
-    progress(10, "正在安装 VoxCPM2 的 PyTorch 运行环境（CUDA 12.8）")
+    progress(10, "正在安装 VoxCPM2 的 PyTorch 运行环境（CUDA 12.8）", est_bytes=2800 * 1024**2)
     _pip_install(python, ["torch==2.8.0+cu128", "torchaudio==2.8.0+cu128"], pip_index, extra=torch_index)
-    progress(16, "正在安装 VoxCPM2 语音克隆引擎")
+    progress(16, "正在安装 VoxCPM2 语音克隆引擎", est_bytes=250 * 1024**2)
     _pip_install(python, [f"voxcpm=={VOXCPM_VERSION}", "torchcodec==0.6.0", "huggingface-hub>=0.23", "soundfile>=0.13"], pip_index)
     progress(22, "正在校验 VoxCPM2 运行环境")
     _verify_python(
@@ -1009,7 +1021,7 @@ def _download_tts_model(root: Path, work: Path) -> None:
         print("[语音引擎] VoxCPM2 模型已存在，跳过下载", flush=True)
         return
     tts_python_path = tts_python(work)
-    progress(26, "正在下载 VoxCPM2 模型（约 5 GB，可断点续传）")
+    progress(26, "正在下载 VoxCPM2 模型（约 5 GB，可断点续传）", est_bytes=sum(VOXCPM_MODEL_FILES.values()))
     env = dict(os.environ, PYTHONUTF8="1", HF_HUB_DISABLE_TELEMETRY="1")
     endpoints = _hf_endpoints(root)
     code = (
@@ -1044,11 +1056,11 @@ def _install_rvc(root: Path, work: Path, *, force: bool) -> None:
     _create_venv(directory / ".venv", RVC_PYTHON)
     pip_index = _pip_index(root)
     torch_index = _torch_index(root)
-    progress(36, "正在安装 RVC 的 PyTorch 运行环境（CUDA 12.8）")
+    progress(36, "正在安装 RVC 的 PyTorch 运行环境（CUDA 12.8）", est_bytes=2800 * 1024**2)
     _pip_install(python, ["torch==2.7.1+cu128", "torchaudio==2.7.1+cu128"], pip_index, extra=torch_index)
-    progress(42, "正在安装 RVC 推理依赖")
+    progress(42, "正在安装 RVC 推理依赖", est_bytes=350 * 1024**2)
     _pip_install(python, RVC_PACKAGES, pip_index)
-    progress(48, "正在下载 HuBERT 与 RMVPE 推理资源")
+    progress(48, "正在下载 HuBERT 与 RMVPE 推理资源", est_bytes=sum(size for size, _ in RVC_ASSETS.values()))
     _install_rvc_assets(directory, root)
     progress(52, "正在校验 RVC 音色转换环境")
     _verify_python(
@@ -1073,13 +1085,13 @@ def _install_sovits(root: Path, work: Path, *, force: bool) -> None:
     _create_venv(directory / ".venv", SOVITS_PYTHON)
     pip_index = _pip_index(root)
     torch_index = _torch_index(root)
-    progress(60, "正在安装 GPT-SoVITS 的 PyTorch 运行环境（CUDA 12.8）")
+    progress(60, "正在安装 GPT-SoVITS 的 PyTorch 运行环境（CUDA 12.8）", est_bytes=2800 * 1024**2)
     _pip_install(
         python,
         ["torch==2.8.0+cu128", "torchaudio==2.8.0+cu128", "torchcodec==0.6.0"],
         pip_index, extra=torch_index,
     )
-    progress(66, "正在安装 GPT-SoVITS 推理依赖（requirements.txt）")
+    progress(66, "正在安装 GPT-SoVITS 推理依赖（requirements.txt）", est_bytes=500 * 1024**2)
     requirements = directory / "requirements.txt"
     if not requirements.is_file():
         raise RuntimeError("GPT-SoVITS 代码目录缺少 requirements.txt，请重新安装")

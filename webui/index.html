@@ -1210,6 +1210,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <div id="audioEmpty" class="empty">生成后在这里试听，成品会保存为 WAV。</div>
       <div class="line audio-status-line"><p id="audioState" role="status">正在检查语音引擎…</p><button id="audioStop" class="btn btn-danger btn-sm" type="button" hidden>停止任务</button></div>
       <progress id="audioProgress" max="100" value="0" hidden aria-label="语音任务进度"></progress>
+      <div id="audioNet" class="audio-net-meta" hidden></div>
       <details id="audioLogBox" class="audio-log-box" hidden><summary>运行日志</summary><pre id="audioLogs" class="log-box"></pre></details>
       <div class="block-head audio-history-head"><h2>历史成品</h2><small id="audioOutputCount">0 条</small></div>
       <div id="audioHistory" class="audio-history"><p class="audio-none">还没有生成记录。</p></div>

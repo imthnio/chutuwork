@@ -20,6 +20,21 @@
     const m = Math.floor(Math.round(seconds) / 60), s = Math.round(seconds) % 60;
     return m + " 分 " + s + " 秒";
   };
+  const fmtSpeed = bps => {
+    const n = Number(bps);
+    if (!Number.isFinite(n) || n <= 0) return "0 B/s";
+    return formatBytes(n) + "/s";
+  };
+  const fmtEta = seconds => {
+    const s = Math.round(Number(seconds));
+    if (!Number.isFinite(s) || s < 0) return "";
+    if (s < 60) return s + " 秒";
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (h > 0) return h + " 小时 " + m + " 分";
+    return m + " 分 " + String(rem).padStart(2, "0") + " 秒";
+  };
   const fmtTime = stamp => {
     if (!stamp) return "";
     try {
@@ -423,6 +438,39 @@
     el("Stop").hidden = state !== "running";
     el("Progress").hidden = !running;
     if (running) el("Progress").value = Number(data.progress) || 0;
+    const netEl = el("Net");
+    const net = running ? data.net : null;
+    if (netEl && net && typeof net === "object") {
+      const items = [];
+      const addItem = (label, value) => {
+        const span = document.createElement("span");
+        span.textContent = label + " ";
+        const strong = document.createElement("b");
+        strong.textContent = value;
+        span.append(strong);
+        items.push(span);
+      };
+      addItem("实时网速", fmtSpeed(net.speed_bps));
+      const dl = Number(net.downloaded_bytes) || 0;
+      const total = Number(net.total_bytes) || 0;
+      if (total > 0) addItem("本阶段已下", formatBytes(dl) + " / 约 " + formatBytes(total));
+      else if (dl > 0) addItem("本阶段已下", formatBytes(dl));
+      if (net.eta_seconds !== null && net.eta_seconds !== undefined && Number.isFinite(Number(net.eta_seconds))) {
+        addItem("预计剩余", "约 " + fmtEta(net.eta_seconds));
+      } else if (total > 0 && dl >= total && Number(net.speed_bps) > 0) {
+        addItem("预计剩余", "即将完成");
+      } else if (Number(net.speed_bps) > 0) {
+        addItem("预计剩余", "计算中…");
+      } else {
+        addItem("预计剩余", "等待网络/解压中");
+      }
+      if (Number(net.elapsed_seconds) >= 1) addItem("已用时", fmtEta(net.elapsed_seconds));
+      netEl.replaceChildren(...items);
+      netEl.hidden = false;
+    } else if (netEl) {
+      netEl.hidden = true;
+      netEl.replaceChildren();
+    }
     updateLogBox("audioLogs", data.logs || []);
     const logBox = el("LogBox");
     logBox.hidden = !(data.logs && data.logs.length);

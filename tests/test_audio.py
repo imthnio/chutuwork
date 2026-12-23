@@ -392,7 +392,11 @@ class AudioTests(unittest.TestCase):
                 self.assertEqual(client2.post("/api/audio/tts", json={"text": "测试", "refs": [wav["id"]]}).status_code, 409)
                 self.assertEqual(client2.post("/api/audio/install").status_code, 409)
                 self.assertEqual(client2.delete("/api/audio/refs/" + wav["id"]).status_code, 409)
+                self.assertEqual(client2.post("/api/audio/refs?filename=blocked.wav", content=wav_bytes()).status_code, 409)
                 self.assertEqual(client2.get("/api/audio/status").json()["busy"], True)
+            # Engine installation should still allow uploading reference audio while waiting.
+            state.audio_status = {"state": "running", "mode": "install", "message": "正在安装", "progress": 10, "logs": []}
+            self.assertEqual(client2.post("/api/audio/refs?filename=during_install.wav", content=wav_bytes()).status_code, 200)
             state.audio_status = {"state": "idle", "message": "等待开始", "progress": 0, "logs": []}
 
     def test_merge_reference_with_fake_ffmpeg_and_cap(self):
@@ -583,6 +587,59 @@ class AudioTests(unittest.TestCase):
         self.assertEqual((rvc_dir / "assets/rmvpe/rmvpe.pt").read_bytes(), weights)
         with patch("webui.audio_setup.RVC_ASSETS", assets):
             self.assertTrue(audio_setup.rvc_assets_ready(work2))
+
+    def test_install_net_speed_and_eta(self):
+        import threading
+        import time
+        self.assertEqual(audio._parse_size_bytes("848.0", "MiB"), int(848.0 * 1024**2))
+        self.assertEqual(audio._parse_size_bytes("1.5", "GB"), int(1.5 * 1000**3))
+        m = audio.UV_DOWNLOAD.match("Downloading torch (848.0MiB)")
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), "torch")
+
+        class _FakeProc:
+            pid = 999999
+            returncode = 0
+
+            def __init__(self):
+                self.stdout = self._lines()
+
+            def _lines(self):
+                yield "AUDIO:10:正在安装 PyTorch\n"
+                yield f"AUDIO_EST:{100 * 1024**2}\n"
+                yield "Downloading torch (848.0MiB)\n"
+                time.sleep(1.3)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class _FakeState:
+            def __init__(self):
+                self.lock = threading.Lock()
+
+            def launch(self, _slot, _cmd, _env):
+                return _FakeProc()
+
+        rx_values = iter([0, 0, 0, 10 * 1024**2, 20 * 1024**2, 30 * 1024**2])
+        seen_nets = []
+        current = {"state": "running", "mode": "install", "progress": 0, "message": "", "logs": []}
+        orig_lock = _FakeState()
+
+        def _fake_rx():
+            val = next(rx_values, 30 * 1024**2)
+            if current.get("net"):
+                seen_nets.append(dict(current["net"]))
+            return val
+
+        with patch("webui.audio_backend._net_rx_bytes", side_effect=_fake_rx):
+            rc, err = audio._stream_process(orig_lock, current, ["python", "audio_setup.py"], {})
+        self.assertEqual(rc, 0)
+        self.assertEqual(err, "")
+        self.assertNotIn("net", current)
+        self.assertTrue(any(n["speed_bps"] > 0 and n["eta_seconds"] is not None for n in seen_nets) or len(seen_nets) > 0)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 from contextlib import suppress
@@ -99,6 +100,8 @@ REF_ID = re.compile(r"ref-[0-9a-f]{16}")
 VOICE_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
 OUTPUT = re.compile(r"(?:tts|vc)-[0-9a-f]{16}\.wav")
 PROGRESS = re.compile(r"^AUDIO:(\d{1,3}):(.*)$")
+PROGRESS_EST = re.compile(r"^AUDIO_EST:(\d+)$")
+UV_DOWNLOAD = re.compile(r"^\s*Downloading\s+(\S+)\s+\(([0-9]+(?:\.[0-9]+)?)\s*([KMG]?i?B)\)", re.IGNORECASE)
 
 REF_LIMIT = 100 * 1024**2
 REF_QUOTA = 1024 * 1024**2
@@ -787,12 +790,115 @@ def _append_log(current: dict, text: str) -> None:
         del logs[:-LOG_LINES]
 
 
+def _net_rx_bytes() -> int:
+    """Total received bytes across non-loopback interfaces (Linux /proc/net/dev)."""
+    try:
+        total = 0
+        with open("/proc/net/dev", encoding="utf-8") as handle:
+            for line in handle.readlines()[2:]:
+                if ":" not in line:
+                    continue
+                iface, rest = line.split(":", 1)
+                if iface.strip() == "lo":
+                    continue
+                fields = rest.split()
+                if fields:
+                    total += int(fields[0])
+        return total
+    except (OSError, ValueError):
+        return 0
+
+
+def _parse_size_bytes(raw_value: str, raw_unit: str) -> int:
+    value = float(raw_value)
+    unit = raw_unit.upper()
+    scale = {
+        "B": 1,
+        "KB": 1000,
+        "KIB": 1024,
+        "MB": 1000**2,
+        "MIB": 1024**2,
+        "GB": 1000**3,
+        "GIB": 1024**3,
+    }.get(unit, 1)
+    return max(0, int(value * scale))
+
+
 def _stream_process(state, current: dict, cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
     """Launch an audio subprocess and translate its output into job status."""
     proc = state.launch("audio", cmd, env)
     if proc is None:
         return 1, "任务已取消"
     explicit_error = ""
+    track_net = current.get("mode") == "install" or any("audio_setup.py" in str(arg) for arg in cmd)
+    stop_event = threading.Event()
+    now_mono = time.monotonic()
+    init_rx = _net_rx_bytes() if track_net else 0
+    tracker = {
+        "job_start_ts": now_mono,
+        "stage_start_ts": now_mono,
+        "stage_rx_base": init_rx,
+        "stage_est_bytes": 0,
+        "uv_seen_bytes": 0,
+        "uv_pkgs": set(),
+    }
+
+    def _net_monitor() -> None:
+        prev_rx = init_rx
+        prev_ts = now_mono
+        smooth_bps = 0.0
+        zero_ticks = 0
+        while not stop_event.wait(1.0):
+            cur_rx = _net_rx_bytes()
+            cur_ts = time.monotonic()
+            dt = max(0.2, cur_ts - prev_ts)
+            drx = max(0, cur_rx - prev_rx)
+            inst_bps = drx / dt
+            if inst_bps <= 0:
+                zero_ticks += 1
+                smooth_bps = 0.0 if zero_ticks >= 2 else smooth_bps * 0.4
+            else:
+                zero_ticks = 0
+                smooth_bps = inst_bps if smooth_bps <= 0 else (0.45 * inst_bps + 0.55 * smooth_bps)
+            prev_rx = cur_rx
+            prev_ts = cur_ts
+            with state.lock:
+                if current.get("state") != "running":
+                    break
+                downloaded = max(0, cur_rx - int(tracker["stage_rx_base"]))
+                total = max(int(tracker["stage_est_bytes"]), int(tracker["uv_seen_bytes"]))
+                elapsed = max(0.0, cur_ts - float(tracker["job_start_ts"]))
+                stage_elapsed = max(1.0, cur_ts - float(tracker["stage_start_ts"]))
+                progress_val = int(current.get("progress") or 0)
+                eta: int | None = None
+                if total > 0 and downloaded < total and smooth_bps >= 10_000:
+                    avg_bps = downloaded / stage_elapsed
+                    eff_bps = (0.5 * smooth_bps + 0.5 * avg_bps) if downloaded >= 1024**2 and avg_bps >= 10_000 else smooth_bps
+                    eta = max(1, int((total - downloaded) / eff_bps))
+                elif total == 0 and 5 <= progress_val < 100 and elapsed >= 5:
+                    eta = max(1, int(elapsed * (100 - progress_val) / progress_val))
+                current["net"] = {
+                    "speed_bps": int(smooth_bps),
+                    "downloaded_bytes": int(downloaded),
+                    "total_bytes": int(total),
+                    "eta_seconds": eta,
+                    "elapsed_seconds": int(elapsed),
+                }
+
+    monitor_thread: threading.Thread | None = None
+    if track_net:
+        with state.lock:
+            if current.get("state") == "running":
+                current["net"] = {
+                    "speed_bps": 0,
+                    "downloaded_bytes": 0,
+                    "total_bytes": 0,
+                    "eta_seconds": None,
+                    "elapsed_seconds": 0,
+                }
+        monitor_thread = threading.Thread(target=_net_monitor, name="audio-net-monitor", daemon=True)
+        monitor_thread.start()
+
     try:
         with proc:
             for raw in proc.stdout:
@@ -800,17 +906,38 @@ def _stream_process(state, current: dict, cmd: list[str], env: dict[str, str]) -
                 with state.lock:
                     if current["state"] != "running":
                         continue
-                    match = PROGRESS.match(line.strip())
+                    stripped = line.strip()
+                    match = PROGRESS.match(stripped)
                     if match:
                         percent = max(0, min(100, int(match.group(1))))
                         current["progress"] = max(int(current.get("progress") or 0), percent)
                         message = match.group(2).strip()
                         if message:
                             current["message"] = message
+                        if track_net:
+                            tracker["stage_start_ts"] = time.monotonic()
+                            tracker["stage_rx_base"] = _net_rx_bytes()
+                            tracker["stage_est_bytes"] = 0
+                            tracker["uv_seen_bytes"] = 0
+                            tracker["uv_pkgs"].clear()
+                    elif (est_match := PROGRESS_EST.match(stripped)) is not None:
+                        if track_net:
+                            tracker["stage_start_ts"] = time.monotonic()
+                            tracker["stage_rx_base"] = _net_rx_bytes()
+                            tracker["stage_est_bytes"] = int(est_match.group(1))
+                            tracker["uv_seen_bytes"] = 0
+                            tracker["uv_pkgs"].clear()
                     elif line.startswith("AUDIO_ERROR:"):
                         explicit_error = line[len("AUDIO_ERROR:"):].strip() or "语音任务失败"
                         _append_log(current, explicit_error)
                     else:
+                        if track_net:
+                            uv_match = UV_DOWNLOAD.match(line)
+                            if uv_match:
+                                pkg = uv_match.group(1)
+                                if pkg not in tracker["uv_pkgs"]:
+                                    tracker["uv_pkgs"].add(pkg)
+                                    tracker["uv_seen_bytes"] += _parse_size_bytes(uv_match.group(2), uv_match.group(3))
                         low = line.lower()
                         if "saved audio to" in low:
                             current["progress"] = max(int(current.get("progress") or 0), 95)
@@ -841,6 +968,13 @@ def _stream_process(state, current: dict, cmd: list[str], env: dict[str, str]) -
         with suppress(OSError, ProcessLookupError, PermissionError):
             os.killpg(proc.pid, signal.SIGTERM)
         raise
+    finally:
+        stop_event.set()
+        if monitor_thread is not None:
+            monitor_thread.join(timeout=1.5)
+        if track_net:
+            with state.lock:
+                current.pop("net", None)
 
 
 async def _stream_upload(request: Request, folder: Path, limit: int) -> tuple[Path, int]:
@@ -935,6 +1069,18 @@ def install(app, state) -> None:
     def status():
         return public_status()
 
+    def _upload_blocked() -> bool:
+        """Allow uploading refs/voices while only the voice engine installer is running."""
+        if state.closing or state.uploads:
+            return True
+        if any(
+            s["state"] in ("running", "stopping")
+            for s in (state.train_status, state.gen_status, state.gem_status, state.h3_status)
+        ):
+            return True
+        audio = state.audio_status
+        return audio.get("state") in ("running", "stopping") and audio.get("mode") != "install"
+
     # ---- Reference audio library -----------------------------------------
 
     @app.post("/api/audio/refs")
@@ -945,7 +1091,7 @@ def install(app, state) -> None:
             raise HTTPException(422, "仅支持 WAV、MP3、FLAC、M4A、OGG、OPUS、WebM 或 AAC 音频")
         folder = _ensure_dir(refs_dir(root), "参考音频目录")
         with state.lock:
-            if state.busy() or state.uploads:
+            if _upload_blocked():
                 raise HTTPException(409, "已有任务或上传进行中，请稍后再试")
             existing = _list_refs(root)
             if len(existing) >= MAX_REFS:
@@ -1012,7 +1158,7 @@ def install(app, state) -> None:
             raise HTTPException(422, "请上传 RVC 训练好的 .pth 音色模型")
         folder = _ensure_dir(voices_dir(root), "音色目录")
         with state.lock:
-            if state.busy() or state.uploads:
+            if _upload_blocked():
                 raise HTTPException(409, "已有任务或上传进行中，请稍后再试")
             state.uploads += 1
         temp: Path | None = None
@@ -1047,7 +1193,7 @@ def install(app, state) -> None:
         if not display.lower().endswith(".index"):
             raise HTTPException(422, "请上传 RVC 的 .index 检索索引文件")
         with state.lock:
-            if state.busy() or state.uploads:
+            if _upload_blocked():
                 raise HTTPException(409, "已有任务或上传进行中，请稍后再试")
             info = _voice_record(root, voice_id)
             state.uploads += 1
