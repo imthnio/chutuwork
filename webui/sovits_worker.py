@@ -102,6 +102,7 @@ def run_job(job: dict) -> None:
     if not (checkout / "GPT_SoVITS" / "TTS_infer_pack" / "TTS.py").is_file():
         raise RuntimeError("GPT-SoVITS 推理代码不完整，请重新安装语音引擎")
     os.chdir(checkout)
+    sys.path.insert(0, str(checkout / "GPT_SoVITS"))
     sys.path.insert(0, str(checkout))
 
     progress(12, "正在导入 GPT-SoVITS 推理引擎…")

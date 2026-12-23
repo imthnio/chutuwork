@@ -1156,6 +1156,7 @@ def _install_sovits(root: Path, work: Path, *, force: bool) -> None:
     progress(72, "正在校验 GPT-SoVITS 推理环境")
     _verify_python(
         python,
+        "import sys; sys.path.insert(0, 'GPT_SoVITS')\n"
         "import torch, torchaudio, soundfile, librosa, transformers, onnxruntime, pyopenjtalk, nltk, fast_langdetect\n"
         "from GPT_SoVITS.TTS_infer_pack.TTS import TTS, TTS_Config\n"
         "assert torch.__version__ == torchaudio.__version__\n"
