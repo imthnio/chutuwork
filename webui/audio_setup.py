@@ -1149,15 +1149,15 @@ def _install_sovits(root: Path, work: Path, *, force: bool) -> None:
         raise RuntimeError("GPT-SoVITS 代码目录缺少 requirements.txt，请重新安装")
     uv = _find_uv()
     if uv:
-        cmd = [uv, "pip", "install", "--python", str(python), "--index-url", pip_index, "-r", str(requirements)]
+        cmd = [uv, "pip", "install", "--python", str(python), "--index-url", pip_index, "-r", str(requirements), "resampy"]
     else:
-        cmd = [str(python), "-m", "pip", "install", "--index-url", pip_index, "-r", str(requirements)]
+        cmd = [str(python), "-m", "pip", "install", "--index-url", pip_index, "-r", str(requirements), "resampy"]
     _run(cmd, label="安装 GPT-SoVITS Python 依赖")
     progress(72, "正在校验 GPT-SoVITS 推理环境")
     _verify_python(
         python,
         "import sys; sys.path.insert(0, 'GPT_SoVITS')\n"
-        "import torch, torchaudio, soundfile, librosa, transformers, onnxruntime, pyopenjtalk, nltk, fast_langdetect\n"
+        "import torch, torchaudio, soundfile, librosa, resampy, transformers, onnxruntime, pyopenjtalk, nltk, fast_langdetect\n"
         "from GPT_SoVITS.TTS_infer_pack.TTS import TTS, TTS_Config\n"
         "assert torch.__version__ == torchaudio.__version__\n"
         "print('sovits', torch.__version__, transformers.__version__)\n",
