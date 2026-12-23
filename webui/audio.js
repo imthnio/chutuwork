@@ -870,17 +870,23 @@
         continue;
       }
       const msg = el("RefMsg");
+      const vcMsg = el("VcRefMsg");
+      const setMsg = text => {
+        msg.textContent = text;
+        if (vcMsg) vcMsg.textContent = text;
+      };
       try {
-        msg.textContent = "正在上传 " + index + " / " + queue.length + "：" + file.name + " · 0%";
+        setMsg("正在上传 " + index + " / " + queue.length + "：" + file.name + " · 0%");
         const data = await uploadFile(api + "refs?filename=" + encodeURIComponent(file.name), file, (loaded, total) => {
-          msg.textContent = "正在上传 " + index + " / " + queue.length + "：" + file.name + " · " + Math.round(loaded * 100 / total) + "%";
+          setMsg("正在上传 " + index + " / " + queue.length + "：" + file.name + " · " + Math.round(loaded * 100 / total) + "%");
         });
         ui.selectedRefs.add(data.ref.id);
         ui.knownRefs.add(data.ref.id);
-        msg.textContent = "已上传：" + data.ref.name;
-        showToast("已上传参考音频：" + data.ref.name);
+        if (ui.activeMode === "vc") ui.sourceId = data.ref.id;
+        setMsg("已上传：" + data.ref.name);
+        showToast("已上传音频：" + data.ref.name);
       } catch (error) {
-        msg.textContent = "「" + file.name + "」上传失败：" + error.message;
+        setMsg("「" + file.name + "」上传失败：" + error.message);
         showToast("「" + file.name + "」上传失败：" + error.message);
       } finally {
         ui.uploading = Math.max(0, ui.uploading - 1);
