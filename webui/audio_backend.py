@@ -139,6 +139,7 @@ class TTSJob(BaseModel):
     top_k: int = Field(12, ge=1, le=100)
     repetition_penalty: float = Field(1.35, ge=1.0, le=2.0, allow_inf_nan=False)
     seed: int = Field(-1, ge=-1, le=2_147_483_647)
+    dry_voice: bool = True
 
 
 class VCJob(BaseModel):
@@ -618,6 +619,32 @@ def _tracked_tool(state, cmd: list[str], timeout: int) -> subprocess.CompletedPr
         with state.lock:
             if state.audio_proc is proc:
                 state.audio_proc = None
+
+
+def _apply_dry_voice(src: Path, tmp: Path, runner=None) -> Path:
+    """Apply close-mic dry-voice EQ & reverb-tail gating so output sounds face-to-face."""
+    ffmpeg = _ffmpeg_bin()
+    if not ffmpeg:
+        return src
+    processed = tmp / (src.stem + "-dry.wav")
+    af = (
+        "highpass=f=90,"
+        "equalizer=f=300:t=q:w=1.2:g=-3.0,"
+        "equalizer=f=3200:t=q:w=1.0:g=2.2,"
+        "agate=threshold=-34dB:ratio=5:attack=4:release=55,"
+        "acompressor=threshold=-20dB:ratio=2.4:attack=6:release=70:makeup=2,"
+        "alimiter=limit=0.95"
+    )
+    try:
+        res = _run_audio_tool(
+            [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-af", af, "-c:a", "pcm_s16le", str(processed)],
+            60, runner,
+        )
+        if res.returncode == 0 and processed.is_file() and processed.stat().st_size > 1024:
+            processed.replace(src)
+    except (OSError, subprocess.TimeoutExpired):
+        processed.unlink(missing_ok=True)
+    return src
 
 
 def _merge_tts_reference(refs: list[dict], output: Path, tmp: Path, runner=None) -> Path:
@@ -1401,6 +1428,8 @@ def install(app, state) -> None:
                             if not output.is_file() or output.stat().st_size < 1024:
                                 raise AudioJobError("Qwen3-TTS 没有生成有效音频，请查看运行日志")
                             current.update(progress=96, message="正在保存成品…")
+                            if getattr(job, "dry_voice", False):
+                                _apply_dry_voice(output, tmp, runner=run_tool)
                             output.replace(dest)
                             duration = _probe_duration(dest)
                             ref_text = job.ref_text.strip()
@@ -1453,6 +1482,8 @@ def install(app, state) -> None:
                             if not output.is_file() or output.stat().st_size < 1024:
                                 raise AudioJobError("GPT-SoVITS 没有生成有效音频，请查看运行日志")
                             current.update(progress=96, message="正在保存成品…")
+                            if getattr(job, "dry_voice", False):
+                                _apply_dry_voice(output, tmp, runner=run_tool)
                             output.replace(dest)
                             duration = _probe_duration(dest)
                             ref_text = job.ref_text.strip()
@@ -1499,6 +1530,8 @@ def install(app, state) -> None:
                         if not output.is_file() or output.stat().st_size < 1024:
                             raise AudioJobError("VoxCPM2 没有生成有效音频，请查看运行日志")
                         current.update(progress=96, message="正在保存成品…")
+                        if getattr(job, "dry_voice", False):
+                            _apply_dry_voice(output, tmp, runner=run_tool)
                         output.replace(dest)
                         duration = _probe_duration(dest)
                         meta = {
@@ -1578,6 +1611,8 @@ def install(app, state) -> None:
                         if not output.is_file() or output.stat().st_size < 1024:
                             raise AudioJobError("RVC 没有生成有效音频，请查看运行日志")
                         current.update(progress=96, message="正在保存成品…")
+                        if getattr(job, "dry_voice", False):
+                            _apply_dry_voice(output, tmp, runner=run_tool)
                         output.replace(dest)
                         duration = _probe_duration(dest)
                         meta = {

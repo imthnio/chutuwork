@@ -1012,7 +1012,7 @@
     const text = el("Text").value.trim();
     if (!text) return showToast("请输入要生成的文字");
     const engine = currentEngine();
-    const payload = { engine, text, refs };
+    const payload = { engine, text, refs, dry_voice: el("DryVoice") ? !!el("DryVoice").checked : true };
     if (engine === "voxcpm") {
       payload.steps = Number(el("Steps").value);
       payload.cfg = Number(el("Cfg").value);

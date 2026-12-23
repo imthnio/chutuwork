@@ -1222,6 +1222,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
               <p>默认 16 步 + CFG 1.6 可减少空旷感与回声、贴近自然干声；如参考音频本身带混响，建议只勾选 1 段最干净的干声。</p>
             </div>
           </details>
+          <label class="check"><input id="audioDryVoice" type="checkbox" checked><span>近场干声处理（削减房间空间感与回声，贴近面对面说话）</span></label>
           <div class="audio-cta-row">
             <button class="btn btn-primary btn-lg" id="audioTtsStart" type="submit" disabled><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>生成克隆语音</button>
             <small class="audio-cta-hint" id="audioTtsReason" hidden></small>
