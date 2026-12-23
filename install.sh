@@ -87,12 +87,27 @@ _bootstrap_fetch_repo() {
           continue
         fi
         if ! git -C "$target_dir" merge-base --is-ancestor "$current" "$incoming"; then
-          if [[ "$u" == "$SELF_REPO_URL" ]]; then
-            echo "[错误] 不能快进到 GitHub main，已保留本地提交并停止更新。" >&2
-            return 1
+          if git -C "$target_dir" merge-base --is-ancestor "$incoming" "$current"; then
+            if [[ "$u" == "$SELF_REPO_URL" ]]; then
+              echo "[错误] 本地分支领先于 GitHub main，已保留本地提交并停止更新。" >&2
+              return 1
+            fi
+            echo "[引导] 来源版本较旧，继续尝试其他来源。" >&2
+            continue
           fi
-          echo "[引导] 来源版本较旧或历史不同，保留当前版本。" >&2
-          continue
+          local cur_ts inc_ts
+          cur_ts=$(git -C "$target_dir" show -s --format=%ct "$current" 2>/dev/null || echo 0)
+          inc_ts=$(git -C "$target_dir" show -s --format=%ct "$incoming" 2>/dev/null || echo 0)
+          if [[ "$u" != "$SELF_REPO_URL" ]] && (( inc_ts <= cur_ts )); then
+            echo "[引导] 来源版本较旧或历史不同，保留当前版本。" >&2
+            continue
+          fi
+          # 远端历史发生改写（如 rebase / force-push）：工作区干净且在 main 分支，备份旧提交后自动对齐。
+          git -C "$target_dir" update-ref "refs/krea2-backup/main-${current:0:7}" "$current" 2>/dev/null || true
+          git -C "$target_dir" reset --hard "$incoming" >/dev/null || return 1
+          git -C "$target_dir" update-ref refs/remotes/origin/main "$incoming" || return 1
+          echo "[引导] 检测到远端历史已改写，已自动对齐 ${current:0:7} → ${incoming:0:7}（旧提交已备份）"
+          return 0
         fi
         git -C "$target_dir" merge --ff-only --no-overwrite-ignore "$incoming" || return 1
         git -C "$target_dir" update-ref refs/remotes/origin/main "$incoming" || return 1

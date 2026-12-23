@@ -73,6 +73,14 @@ grep -q "^$(git -C "$src" rev-parse --short HEAD) " "$root/krea2_easy_ui/VERSION
 grep -q modelscope "$root/config/krea2_hardware.json"
 [[ "$(cat "$root/sd-models/keep")" == model && "$(cat "$root/output/keep")" == lora ]]
 run_update
+# 模拟远端改写历史（amend / force-push）：工作区干净且在 main 分支时应自动对齐并完成更新。
+old_head=$(git -C "$HOME/krea2xunlian" rev-parse HEAD)
+echo '改写历史新版' > "$src/webui/index.html"
+git -C "$src" commit -qa --amend -m "rewritten history"
+run_update || { cat "$work/log"; exit 1; }
+grep -q '检测到远端历史已改写，已自动对齐' "$work/log"
+cmp "$src/webui/index.html" "$root/krea2_easy_ui/index.html"
+[[ "$(git -C "$HOME/krea2xunlian" rev-parse "refs/krea2-backup/main-${old_head:0:7}")" == "$old_head" ]]
 mv "$src" "$work/offline"
 if run_update; then exit 1; fi
 grep -q '已停止更新' "$work/log"
@@ -83,5 +91,5 @@ git -C "$HOME/krea2xunlian" checkout -q main
 echo local > "$HOME/krea2xunlian/webui/index.html"
 if run_update; then exit 1; fi
 [[ "$(cat "$HOME/krea2xunlian/webui/index.html")" == local ]]
-[[ "$(grep -c started "$HOME/start.log")" == 3 ]]
-echo "重复更新、任务保护、离线与本地修改测试通过"
+[[ "$(grep -c started "$HOME/start.log")" == 4 ]]
+echo "重复更新、历史改写自动对齐、任务保护、离线与本地修改测试通过"
