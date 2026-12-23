@@ -12,6 +12,7 @@
     lastVoiceId: "", lastHasIndex: null,
     uploading: 0, fetching: false, firstStatus: true,
     activeMode: "tts", engineDrawerTouched: false,
+    filesRefsSig: "", filesVoicesSig: "", filesOutputsSig: "",
   };
 
   const fmtDuration = value => {
@@ -629,10 +630,142 @@
     updateButtons();
   }
 
+  function renderAudioFiles(data) {
+    const refs = data.refs || [];
+    const voices = data.voices || [];
+    const outputs = data.outputs || [];
+    window.setAudioFileCount?.(refs.length + voices.length + outputs.length);
+
+    const refsCount = byId("filesAudioRefsCount");
+    const refsList = byId("filesAudioRefsList");
+    if (refsCount) refsCount.textContent = refs.length + " 段";
+    const rSig = JSON.stringify(refs.map(r => [r.id, r.name, r.duration, r.size]));
+    if (refsList && rSig !== ui.filesRefsSig) {
+      ui.filesRefsSig = rSig;
+      if (!refs.length) {
+        const none = document.createElement("p");
+        none.className = "audio-none";
+        none.textContent = "还没有参考音频素材。";
+        refsList.replaceChildren(none);
+      } else {
+        refsList.replaceChildren(...refs.map(ref => {
+          const row = document.createElement("div");
+          row.className = "audio-ref-item";
+          const top = document.createElement("div");
+          top.className = "audio-ref-top";
+          const info = document.createElement("div");
+          info.className = "audio-ref-info";
+          const b = document.createElement("b");
+          b.textContent = ref.name;
+          b.title = ref.name;
+          const small = document.createElement("small");
+          small.textContent = fmtDuration(ref.duration) + " · " + formatBytes(ref.size);
+          info.append(b, small);
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "plain audio-ref-del";
+          del.textContent = "删除";
+          del.onclick = () => deleteRef(ref);
+          top.append(info, del);
+          const player = document.createElement("audio");
+          player.controls = true;
+          player.preload = "none";
+          player.src = ref.url;
+          row.append(top, player);
+          return row;
+        }));
+      }
+    }
+
+    const voicesCount = byId("filesAudioVoicesCount");
+    const voicesList = byId("filesAudioVoicesList");
+    if (voicesCount) voicesCount.textContent = voices.length + " 个";
+    const vSig = JSON.stringify(voices.map(v => [v.id, v.name, v.has_index, v.size]));
+    if (voicesList && vSig !== ui.filesVoicesSig) {
+      ui.filesVoicesSig = vSig;
+      if (!voices.length) {
+        const none = document.createElement("p");
+        none.className = "audio-none";
+        none.textContent = "还没有 RVC 音色模型。";
+        voicesList.replaceChildren(none);
+      } else {
+        voicesList.replaceChildren(...voices.map(voice => {
+          const row = document.createElement("div");
+          row.className = "audio-voice-item";
+          const info = document.createElement("div");
+          info.className = "audio-ref-info";
+          const b = document.createElement("b");
+          b.textContent = voice.name;
+          b.title = voice.name;
+          const small = document.createElement("small");
+          small.textContent = [formatBytes(voice.size), voice.has_index ? "含 .index 索引" : "无索引"].filter(Boolean).join(" · ");
+          info.append(b, small);
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "plain audio-ref-del";
+          del.textContent = "删除";
+          del.onclick = () => deleteVoice(voice);
+          row.append(info, del);
+          return row;
+        }));
+      }
+    }
+
+    const outsCount = byId("filesAudioOutputsCount");
+    const outsList = byId("filesAudioOutputsList");
+    if (outsCount) outsCount.textContent = outputs.length + " 条";
+    const oSig = JSON.stringify(outputs.map(o => [o.name, o.title, o.duration, o.size, o.created]));
+    if (outsList && oSig !== ui.filesOutputsSig) {
+      ui.filesOutputsSig = oSig;
+      if (!outputs.length) {
+        const none = document.createElement("p");
+        none.className = "audio-none";
+        none.textContent = "还没有语音成品记录。";
+        outsList.replaceChildren(none);
+      } else {
+        outsList.replaceChildren(...outputs.map(item => {
+          const row = document.createElement("div");
+          row.className = "audio-ref-item";
+          const top = document.createElement("div");
+          top.className = "audio-ref-top";
+          const info = document.createElement("div");
+          info.className = "audio-ref-info";
+          const b = document.createElement("b");
+          b.textContent = item.title || item.name;
+          b.title = item.title || item.name;
+          const small = document.createElement("small");
+          small.textContent = [engineShort(item), fmtDuration(item.duration), fmtTime(item.created), formatBytes(item.size)].filter(Boolean).join(" · ");
+          info.append(b, small);
+          const actions = document.createElement("div");
+          actions.className = "audio-history-actions";
+          const dl = document.createElement("a");
+          dl.className = "btn btn-soft btn-sm";
+          dl.href = item.download || (api + "outputs/" + encodeURIComponent(item.name) + "?download=1");
+          dl.setAttribute("download", item.name);
+          dl.textContent = "下载 WAV";
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "plain audio-ref-del";
+          del.textContent = "删除";
+          del.onclick = () => deleteOutput(item);
+          actions.append(dl, del);
+          top.append(info, actions);
+          const player = document.createElement("audio");
+          player.controls = true;
+          player.preload = "none";
+          player.src = item.url || (api + "outputs/" + encodeURIComponent(item.name));
+          row.append(top, player);
+          return row;
+        }));
+      }
+    }
+  }
+
   async function refresh(force = false) {
     if (ui.fetching) return;
     if (!force && document.hidden) return;
-    if (!force && byId("paneAudio").hidden && !stateRunning()) return;
+    const filesAudioOpen = !byId("paneFiles").hidden && !byId("filesAudio")?.hidden;
+    if (!force && byId("paneAudio").hidden && !filesAudioOpen && !stateRunning()) return;
     ui.fetching = true;
     try {
       const data = await json(api + "status", { timeout: 30000 });
@@ -641,6 +774,7 @@
       renderRefs(data.refs || []);
       renderVoices(data.voices || []);
       renderOutputs(data.outputs || []);
+      renderAudioFiles(data);
       renderJob(data);
       if (ui.activeOutput && !data.outputs.some(item => item.name === ui.activeOutput)) clearOutput();
       if (data.state === "done" && data.output && data.output.name !== ui.outputShown &&

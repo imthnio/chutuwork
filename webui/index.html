@@ -106,6 +106,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           <button data-category="krea" aria-controls="filesKrea" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>Krea 2<small id="fileKreaCount">0</small></button>
           <button data-category="gem" aria-controls="filesGem" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>Anima-Gem<small id="fileGemCount">0</small></button>
           <button data-category="h3" aria-controls="filesH3" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#play"/></svg>MINIMAX-H3<small id="fileH3Count">0</small></button>
+          <button data-category="audio" aria-controls="filesAudio" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#mic"/></svg>GPT-SoVITS<small id="fileAudioCount">0</small></button>
           <button data-category="manage" aria-controls="filesManage" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#tune"/></svg>模型管理</button>
         </div>
         <div class="mode-switch" id="h3Bar" role="group" aria-label="H3 功能" hidden>
@@ -1394,6 +1395,25 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <div id="h3History"></div>
     </section>
   </div>
+  <div class="desk-grid files-grid" id="filesAudio" data-area="audio" hidden>
+    <div class="stack files-side-col">
+      <section class="sheet" id="filesAudioRefs">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#mic"/></svg>参考音频素材</h2><small id="filesAudioRefsCount">0 段</small></div>
+        <p>用于零样本克隆、音色转换原声与 RVC 音色训练的音频素材。</p>
+        <div id="filesAudioRefsList" class="audio-ref-list"></div>
+      </section>
+      <section class="sheet" id="filesAudioVoices">
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>RVC 音色模型</h2><small id="filesAudioVoicesCount">0 个</small></div>
+        <p>已上传或本机训练生成的 RVC 音色（.pth 及 .index 检索索引）。</p>
+        <div id="filesAudioVoicesList" class="audio-voice-list"></div>
+      </section>
+    </div>
+    <section class="sheet files-gallery-sheet" id="filesAudioOutputs">
+      <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#play"/></svg>GPT-SoVITS · 语音成品</h2><small id="filesAudioOutputsCount">0 条</small></div>
+      <p>所有文字克隆与音色转换生成的 WAV 音频。可直接试听、下载或删除。</p>
+      <div id="filesAudioOutputsList" class="audio-history"></div>
+    </section>
+  </div>
   <div class="desk-grid files-manage-grid" id="filesManage" data-area="manage" hidden>
     <section class="sheet" id="modelManager">
       <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
@@ -2644,7 +2664,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     const parts=raw.split("/");
     if (parts[0]==="krea") return {tab:parts[1]==="gen"?"gen":parts[1]==="train"?"train":"krea"};
     if (parts[0]==="gem" || parts[0]==="h3" || parts[0]==="audio") return {tab:parts[0]};
-    if (parts[0]==="files") return {tab:"files", area:["krea","gem","h3","manage"].includes(parts[1])?parts[1]:null};
+    if (parts[0]==="files") return {tab:"files", area:["krea","gem","h3","audio","manage"].includes(parts[1])?parts[1]:null};
     return null;
   }
   function writeRoute(tab, push) {
@@ -2665,8 +2685,10 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       byId(btn.getAttribute("aria-controls")).hidden=!active;
     }
     if(currentArea!=="h3") byId("h3History").querySelectorAll("video").forEach(v=>v.pause());
+    if(currentArea!=="audio") byId("filesAudio")?.querySelectorAll("audio").forEach(a=>a.pause());
     if(currentArea==="h3"||currentArea==="manage") window.refreshH3?.();
     if(currentArea==="gem") window.refreshGemFiles?.();
+    if(currentArea==="audio") window.refreshAudio?.(true);
     try { sessionStorage.setItem("studio_files_area",currentArea); } catch {}
   }
   fileTabs.forEach(btn=>{btn.onclick=()=>{
@@ -2698,11 +2720,12 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     byId("tabBtnGen").setAttribute("aria-pressed",kreaMode==="gen");
     byId("fileModes").hidden=tab!=="files";
     if(tab==="files") {
-      chooseFiles(opts.area||(["krea","gem","h3","manage"].includes(currentModel)?currentModel:currentArea));
+      chooseFiles(opts.area||(["krea","gem","h3","audio","manage"].includes(currentModel)?currentModel:currentArea));
       currentModel=null;
     } else {
       currentModel=krea?"krea":tab;
       byId("h3History").querySelectorAll("video").forEach(v=>v.pause());
+      byId("filesAudio")?.querySelectorAll("audio").forEach(a=>a.pause());
     }
     if(tab==="h3") window.refreshH3?.();
     else byId("h3Video").pause();
@@ -2711,7 +2734,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     byId("envBtn").hidden = tab === "train" || (tab === "gem" && !!window.gemTrainingMode);
     setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",h3:"MINIMAX-H3",audio:"GPT-SoVITS",files:"文件管理"}[tab]);
     document.title = {train:"Krea 2 · LoRA 训练",gen:"Krea 2 · 图像生成",gem:"Anima-Gem",h3:"MINIMAX-H3",audio:"GPT-SoVITS 语音工坊",files:"文件管理"}[tab] + " · 出图工作台";
-    setText("pageSub", {train:"日系插画 LoRA 训练与图像生成",gen:"日系插画图像生成与参考图重绘",gem:"Anima-Gem 2.9B · 二次元出图与角色训练",h3:"MINIMAX-H3 · 视频生成与角色 LoRA 训练",audio:"GPT-SoVITS · Qwen3-TTS · VoxCPM2 零样本克隆 · RVC 自训练音色转换",files:"统一管理模型、生成图片与视频成品"}[tab]);
+    setText("pageSub", {train:"日系插画 LoRA 训练与图像生成",gen:"日系插画图像生成与参考图重绘",gem:"Anima-Gem 2.9B · 二次元出图与角色训练",h3:"MINIMAX-H3 · 视频生成与角色 LoRA 训练",audio:"GPT-SoVITS · Qwen3-TTS · VoxCPM2 零样本克隆 · RVC 自训练音色转换",files:"统一管理模型、生成图片、视频与语音成品"}[tab]);
     try { sessionStorage.setItem("krea2_tab", tab); } catch {}
     if(!opts.fromHistory) writeRoute(tab, true);
     routeStarted=true;
@@ -3045,13 +3068,15 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           ${downloadLink(im.download_url,im.name)}${fileActions("genimg",im.name)}</div>
       </div></div>`;
   }
-  let kreaFileCount=0,gemFileCount=0,h3FileCount=0;
+  let kreaFileCount=0,gemFileCount=0,h3FileCount=0,audioFileCount=0;
   function updateFileCount(){
     setText("fileKreaCount",kreaFileCount);
     setText("fileGemCount",gemFileCount);
     setText("fileH3Count",h3FileCount);
-    setText("filesCountBadge",kreaFileCount+gemFileCount+h3FileCount);
+    if (byId("fileAudioCount")) setText("fileAudioCount",audioFileCount);
+    setText("filesCountBadge",kreaFileCount+gemFileCount+h3FileCount+audioFileCount);
   }
+  window.setAudioFileCount=n=>{audioFileCount=Number(n)||0;updateFileCount();};
   function renderFiles(data) {
     const outs = data.outputs || [], images = data.gen_images || [], loras = data.loras || [];
     const uploads=loras.filter(o=>o.source==="uploaded");
