@@ -1201,11 +1201,20 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
               </select></label>
             </div>
           </div>
+          <div class="audio-pitch-row">
+            <label for="audioSpeed">说话速度（倍率）<input id="audioSpeed" type="number" min="0.5" max="2" step="0.05" value="1" required></label>
+            <div class="audio-presets" role="group" aria-label="快捷语速">
+              <button type="button" class="audio-preset-chip" data-speed="0.85">0.85× 偏慢</button>
+              <button type="button" class="audio-preset-chip" data-speed="1">1.0× 原速</button>
+              <button type="button" class="audio-preset-chip" data-speed="1.15">1.15× 稍快</button>
+              <button type="button" class="audio-preset-chip" data-speed="1.3">1.3× 较快</button>
+              <button type="button" class="audio-preset-chip" data-speed="1.5">1.5× 很快</button>
+            </div>
+          </div>
           <details class="audio-adv">
             <summary>高级合成参数</summary>
             <div id="audioSovitsAdvanced">
               <div class="field-grid">
-                <label>语速倍率<input id="audioSpeed" type="number" min="0.5" max="2" step="0.05" value="1" required></label>
                 <label>温度 temperature<input id="audioTemperature" type="number" min="0.1" max="2" step="0.05" value="1" required></label>
                 <label>Top-K 采样<input id="audioTopK" type="number" min="1" max="100" step="1" value="15" required></label>
                 <label>重复惩罚<input id="audioRepetition" type="number" min="1" max="2" step="0.05" value="1.35" required></label>

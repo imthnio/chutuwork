@@ -715,6 +715,30 @@ def _clamp_wav_duration(path: Path, min_sec: float, max_sec: float) -> None:
         writer.writeframes(frames)
 
 
+def _apply_speed(path: Path, speed_factor: float, runner=None) -> None:
+    """Adjust speaking tempo via ffmpeg atempo (pitch-preserving) when speed_factor != 1.0."""
+    if abs(speed_factor - 1.0) < 0.01:
+        return
+    ffmpeg = _ffmpeg_bin()
+    if not ffmpeg:
+        raise AudioJobError("未找到 ffmpeg，无法调整语速")
+    rate = _wav_rate(path) or 24000
+    tmp_out = path.with_name(path.stem + ".speed.wav")
+    cmd = [
+        ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(path),
+        "-af", f"atempo={speed_factor:.4f}",
+        "-ar", str(rate), "-c:a", "pcm_s16le", str(tmp_out),
+    ]
+    try:
+        result = _run_audio_tool(cmd, 180, runner)
+    except (OSError, subprocess.TimeoutExpired):
+        raise AudioJobError("语速调整失败，请检查 ffmpeg") from None
+    if result.returncode or not tmp_out.is_file() or tmp_out.stat().st_size <= 44:
+        tmp_out.unlink(missing_ok=True)
+        raise AudioJobError("语速调整失败，请尝试接近 1.0 的语速倍率")
+    tmp_out.replace(path)
+
+
 def _normalize_sovits_reference(item: dict, output: Path, rate: int = 32000, runner=None) -> Path:
     """Decode any accepted upload to the mono PCM WAV a cloning engine expects."""
     ffmpeg = _ffmpeg_bin()
@@ -1442,6 +1466,10 @@ def install(app, state) -> None:
                             if not output.is_file() or output.stat().st_size < 1024:
                                 raise AudioJobError("Qwen3-TTS 没有生成有效音频，请查看运行日志")
                             current.update(progress=96, message="正在保存成品…")
+                        _apply_speed(output, job.speed_factor, runner=run_tool)
+                        with state.lock:
+                            if current["state"] != "running":
+                                return
                             output.replace(dest)
                             duration = _probe_duration(dest)
                             ref_text = job.ref_text.strip()
@@ -1453,6 +1481,7 @@ def install(app, state) -> None:
                                 "engine_version": job.qwen_model,
                                 "ref_text": ref_text, "prompt_mode": "icl" if ref_text else "x_vector_only",
                                 "text_lang": job.text_lang,
+                                "speed_factor": job.speed_factor,
                                 "temperature": job.temperature, "top_k": job.top_k,
                                 "repetition_penalty": job.repetition_penalty, "seed": job.seed,
                                 "duration": round(duration, 3) if duration is not None else None,
@@ -1541,6 +1570,10 @@ def install(app, state) -> None:
                         if not output.is_file() or output.stat().st_size < 1024:
                             raise AudioJobError("VoxCPM2 没有生成有效音频，请查看运行日志")
                         current.update(progress=96, message="正在保存成品…")
+                    _apply_speed(output, job.speed_factor, runner=run_tool)
+                    with state.lock:
+                        if current["state"] != "running":
+                            return
                         output.replace(dest)
                         duration = _probe_duration(dest)
                         meta = {
@@ -1549,6 +1582,7 @@ def install(app, state) -> None:
                             "text": text, "refs": [item["name"] for item in refs],
                             "voice_name": "参考音频克隆", "duration": round(duration, 3) if duration is not None else None,
                             "sample_rate": 48000, "steps": job.steps, "cfg": job.cfg,
+                            "speed_factor": job.speed_factor,
                             "created": time.time(),
                         }
                         _atomic_json(dest.with_suffix(".json"), meta)

@@ -1066,7 +1066,7 @@
     const text = el("Text").value.trim();
     if (!text) return showToast("请输入要生成的文字");
     const engine = currentEngine();
-    const payload = { engine, text, refs };
+    const payload = { engine, text, refs, speed_factor: Number(el("Speed").value) };
     if (engine === "voxcpm") {
       payload.steps = Number(el("Steps").value);
       payload.cfg = Number(el("Cfg").value);
@@ -1085,7 +1085,6 @@
         ref_text: el("RefText").value.trim(),
         text_lang: el("TextLang").value,
         prompt_lang: el("PromptLang").value,
-        speed_factor: Number(el("Speed").value),
         temperature: Number(el("Temperature").value),
         top_k: Number(el("TopK").value),
         repetition_penalty: Number(el("Repetition").value),
@@ -1215,11 +1214,23 @@
   el("Text").addEventListener("input", syncTextCount);
   syncTextCount();
   const syncPresetChips = (attr, inputId) => {
-    const val = String(el(inputId)?.value ?? "");
+    const raw = String(el(inputId)?.value ?? "").trim();
+    const num = Number(raw);
     for (const chip of document.querySelectorAll("#paneAudio [" + attr + "]")) {
-      chip.setAttribute("aria-pressed", String(chip.getAttribute(attr) === val));
+      const target = chip.getAttribute(attr);
+      const matched = raw !== "" && Number.isFinite(num) && Number.isFinite(Number(target))
+        ? Math.abs(num - Number(target)) < 1e-6
+        : target === raw;
+      chip.setAttribute("aria-pressed", String(matched));
     }
   };
+  for (const chip of document.querySelectorAll("#paneAudio [data-speed]")) {
+    chip.onclick = () => { el("Speed").value = chip.dataset.speed; syncPresetChips("data-speed", "Speed"); };
+  }
+  if (el("Speed")) {
+    el("Speed").addEventListener("input", () => syncPresetChips("data-speed", "Speed"));
+    syncPresetChips("data-speed", "Speed");
+  }
   for (const chip of document.querySelectorAll("#paneAudio [data-pitch]")) {
     chip.onclick = () => { el("Pitch").value = chip.dataset.pitch; syncPresetChips("data-pitch", "Pitch"); };
   }
