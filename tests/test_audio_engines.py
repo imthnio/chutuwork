@@ -313,7 +313,7 @@ class WorkerUnitTests(unittest.TestCase):
         custom = configs["custom"]
         self.assertEqual(custom["version"], "v2")
         self.assertEqual(custom["device"], "cuda")
-        self.assertTrue(custom["is_half"])
+        self.assertFalse(custom["is_half"])
         self.assertTrue(custom["t2s_weights_path"].startswith(str(checkout)))
         self.assertTrue(custom["t2s_weights_path"].endswith("s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt"))
         self.assertTrue(custom["vits_weights_path"].endswith("gsv-v2final-pretrained/s2G2333k.pth"))

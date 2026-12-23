@@ -134,7 +134,7 @@ class TTSJob(BaseModel):
     ref_text: str = Field("", max_length=600)
     text_lang: str = "auto"
     prompt_lang: str = "auto"
-    speed_factor: float = Field(1.0, ge=0.5, le=2.0, allow_inf_nan=False)
+    speed_factor: float = Field(1.1, ge=0.5, le=2.0, allow_inf_nan=False)
     temperature: float = Field(0.8, ge=0.1, le=2.0, allow_inf_nan=False)
     top_k: int = Field(12, ge=1, le=100)
     repetition_penalty: float = Field(1.35, ge=1.0, le=2.0, allow_inf_nan=False)
@@ -705,7 +705,14 @@ def _clamp_wav_duration(path: Path, min_sec: float, max_sec: float) -> None:
     if len(frames) > max_bytes:
         frames = frames[:max_bytes]
     elif len(frames) < min_bytes:
-        frames = frames + bytes(min_bytes - len(frames))
+        # Repeat the clip with a short 0.18s natural breath pause instead of long dead
+        # silence so GPT-SoVITS keeps a normal speaking pace instead of slowing down.
+        pause = bytes(int(0.18 * params.framerate) * frame_bytes)
+        unit = frames
+        while len(frames) < min_bytes:
+            frames = frames + pause + unit
+        if len(frames) > max_bytes:
+            frames = frames[:max_bytes]
     with wave.open(str(path), "wb") as writer:
         writer.setparams(params)
         writer.writeframes(frames)

@@ -40,7 +40,7 @@ def build_configs(checkout: Path, device: str) -> dict:
     return {
         "custom": {
             "device": device,
-            "is_half": device.startswith("cuda"),
+            "is_half": False,
             "version": VERSION,
             "t2s_weights_path": str(
                 models / "gsv-v2final-pretrained" / "s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt"
@@ -143,7 +143,9 @@ def run_job(job: dict) -> None:
         raise RuntimeError("GPT-SoVITS 生成的音频为空")
     if np.issubdtype(data.dtype, np.floating):
         peak = float(np.max(np.abs(data))) if data.size else 0.0
-        if peak <= 1.0:
+        if peak <= 10.0:
+            if peak > 1.0:
+                data = data / peak * 0.98
             data = data * 32767.0
     data = np.ascontiguousarray(np.clip(data, -32768, 32767).astype(np.int16).reshape(-1))
 

@@ -103,6 +103,7 @@ RVC_PACKAGES = [
     "tqdm>=4.67.0,<5",
     "PyYAML>=6.0.1",
     "tensorboard>=2.18,<3",
+    "matplotlib>=3.9,<4",
 ]
 
 TTS_PYTHON = "3.11"
@@ -953,12 +954,12 @@ def _install_rvc_train_assets(root: Path, work: Path, sr: str = "40k") -> None:
     if not python.is_file():
         raise RuntimeError("RVC 运行环境尚未安装，请先安装语音引擎")
     check = subprocess.run(
-        [str(python), "-c", "import tensorboard"],
+        [str(python), "-c", "import tensorboard, matplotlib"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
     )
     if check.returncode != 0:
-        progress(4, "正在补装 RVC 训练依赖（tensorboard）", est_bytes=15 * 1024**2)
-        _pip_install(python, ["tensorboard>=2.18,<3"], _pip_index(root))
+        progress(4, "正在补装 RVC 训练依赖（tensorboard / matplotlib）", est_bytes=25 * 1024**2)
+        _pip_install(python, ["tensorboard>=2.18,<3", "matplotlib>=3.9,<4"], _pip_index(root))
     assets = directory / "assets"
     specs = RVC_TRAIN_PRETRAINED[sr]
     for idx, (key, (size, sha256)) in enumerate(specs.items(), start=1):
