@@ -1403,8 +1403,9 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <div id="filesAudioRefsList" class="audio-ref-list"></div>
       </section>
       <section class="sheet" id="filesAudioVoices">
-        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>RVC 音色模型</h2><small id="filesAudioVoicesCount">0 个</small></div>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>RVC 音色模型</h2><small id="filesAudioVoicesCount">0 个</small><label class="btn btn-soft btn-sm audio-quick-upload" for="audioVoiceInput"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传模型</label></div>
         <p>已上传或本机训练生成的 RVC 音色（.pth 及 .index 检索索引）。</p>
+        <p class="upload-hint" id="filesAudioVoiceMsg" role="status"></p>
         <div id="filesAudioVoicesList" class="audio-voice-list"></div>
       </section>
     </div>
