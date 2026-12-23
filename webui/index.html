@@ -1355,8 +1355,8 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 <div id="paneFiles" role="tabpanel" aria-labelledby="tabBtnFiles" hidden>
   <input type="file" id="filesLoraInput" accept=".safetensors" multiple hidden>
   <p class="upload-hint files-upload-hint" id="filesUploadMsg" role="status"></p>
-  <div class="desk-grid" id="filesKrea" data-area="krea" hidden>
-    <div class="stack">
+  <div class="desk-grid files-grid" id="filesKrea" data-area="krea" hidden>
+    <div class="stack files-side-col">
       <section class="sheet">
         <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>LoRA 成品</h2><small id="mgrLoraSummary"></small></div>
         <p>包括最终模型和训练中间版本。</p>
@@ -1368,40 +1368,41 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <div id="uploadedBulk"></div><div id="uploadedList"></div>
       </section>
     </div>
-    <section class="sheet" id="kreaPictures">
+    <section class="sheet files-gallery-sheet" id="kreaPictures">
       <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>Krea 2 · 生成图片</h2><small id="mgrImgSummary"></small></div>
       <p>点击查看原图。删除前请下载需要保留的作品。</p>
       <div id="mgrBulk"></div>
       <div class="gallery" id="mgrImgGallery"></div>
     </section>
   </div>
-  <div class="desk-grid" id="filesGem" data-area="gem" hidden>
-    <section class="sheet" id="gemLorasSection">
+  <div class="desk-grid files-grid" id="filesGem" data-area="gem" hidden>
+    <section class="sheet files-side-col" id="gemLorasSection">
       <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>Anima-Gem · LoRA 模型</h2><small id="gemLoraSummary"></small><button type="button" class="btn btn-soft btn-sm files-upload-btn" data-upload-kind="gem"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传 LoRA</button></div>
       <p>Anima-Gem 训练成品与上传的模型（与 Krea 2 不通用）。可直接在这里上传 .safetensors，单个最大 2 GB。</p>
       <div id="gemLoraBulk"></div><div id="gemLoraList"></div>
     </section>
-    <section class="sheet" id="gemPictures">
+    <section class="sheet files-gallery-sheet" id="gemPictures">
       <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#photo"/></svg>Anima-Gem · 生成图片</h2><small id="gemFileCount"></small></div>
       <div id="gemFileBulk"></div><div class="gallery" id="gemFileImages"></div>
     </section>
   </div>
-  <div class="stack" id="filesH3" data-area="h3" hidden>
-    <section class="sheet" id="h3Models"><div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>MINIMAX-H3 · LoRA 模型</h2><button type="button" class="btn btn-soft btn-sm files-upload-btn" data-upload-kind="h3"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传 LoRA</button></div><p>上传 Ref2VA 兼容的 H3 LoRA（.safetensors，单个最大 2 GB），上传后可在「视频生成 → H3 LoRA」中选用。</p><div id="h3ModelList"></div></section>
-    <section class="sheet" id="h3Files">
+  <div class="desk-grid files-grid" id="filesH3" data-area="h3" hidden>
+    <section class="sheet files-side-col" id="h3Models"><div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>MINIMAX-H3 · LoRA 模型</h2><button type="button" class="btn btn-soft btn-sm files-upload-btn" data-upload-kind="h3"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传 LoRA</button></div><p>上传 Ref2VA 兼容的 H3 LoRA（.safetensors，单个最大 2 GB），上传后可在「视频生成 → H3 LoRA」中选用。</p><div id="h3ModelList"></div></section>
+    <section class="sheet files-gallery-sheet" id="h3Files">
       <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#play"/></svg>MINIMAX-H3 · 生成视频</h2><small id="h3Count"></small></div>
       <div id="h3VideoBulk"></div>
       <div id="h3History"></div>
     </section>
   </div>
-  <div class="stack" id="filesManage" data-area="manage" hidden>
+  <div class="desk-grid files-manage-grid" id="filesManage" data-area="manage" hidden>
     <section class="sheet" id="modelManager">
       <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#layers"/></svg>模型管理</h2><small>仅统计本地模型文件，公盘权重不占实例空间</small></div>
       <div id="modelCards"></div>
     </section>
-    <section class="sheet">
-      <div class="block-head"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
+    <section class="sheet files-danger-sheet">
+      <div class="block-head"><h2>退租前清理</h2><span class="badge error">不可撤销</span></div>
       <p>此处只清理 Krea 2 项目数据。Anima-Gem 和 H3 的个人文件可在卸载时勾选清理。参考音频、音色和语音成品请到 GPT-SoVITS 语音工坊分别删除。</p>
+      <button class="btn btn-danger btn-lg" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button>
     </section>
   </div>
 </div>

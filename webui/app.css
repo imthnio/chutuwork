@@ -451,50 +451,55 @@ dialog,
 /* ---------- 05 · Workbench, masthead & editorial index ---------- */
 .workbench { min-width: 0; display: flex; flex-direction: column; }
 .masthead {
-  position: relative; overflow: hidden;
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+  position: relative;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap;
   width: 100%; max-width: var(--shell-max); margin: 0 auto;
-  padding: 36px 24px 16px;
+  padding: 18px 24px 10px;
 }
 .masthead-copy { position: relative; z-index: 1; min-width: 0; }
 .eyebrow {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin-bottom: 12px;
-  font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  margin-bottom: 6px;
+  font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
   color: var(--ink-3);
 }
-.eyebrow-rule { width: 20px; height: 2px; border-radius: 2px; background: var(--color-accent); flex: none; }
+.eyebrow-rule { width: 16px; height: 2px; border-radius: 2px; background: var(--color-accent); flex: none; }
 .eyebrow-sep { font-style: normal; color: var(--ink-3); opacity: .6; }
 #crumbTitle { color: var(--ink); }
 #pageTitle {
   font-family: var(--font-display);
-  font-size: clamp(34px, 4.1vw, 54px); font-weight: 800; letter-spacing: -.045em; line-height: .98;
+  font-size: clamp(24px, 2.6vw, 32px); font-weight: 780; letter-spacing: -.035em; line-height: 1.1;
   color: var(--ink);
 }
-.page-sub { margin-top: 10px; font-size: 15px; line-height: 1.5; color: var(--ink-2); max-width: 60ch; }
-.masthead-folio {
-  position: absolute; right: 24px; top: 14px; z-index: 0;
-  font-family: var(--font-mono); font-size: clamp(84px, 10vw, 142px); font-weight: 700;
-  line-height: .8; letter-spacing: -.09em; color: var(--color-accent); opacity: .11;
-  pointer-events: none; user-select: none;
-}
+.page-sub { margin-top: 5px; font-size: 13.5px; line-height: 1.45; color: var(--ink-3); max-width: 64ch; }
+.masthead-folio { display: none; }
 .masthead-modes { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mode-switch {
   position: relative; isolation: isolate;
-  display: inline-flex; align-items: center; gap: 2px;
+  display: inline-flex; align-items: center; gap: 3px;
   max-width: 100%; padding: 4px;
-  border-radius: 14px; background: var(--fill);
+  border: 1px solid var(--glass-border); border-radius: var(--r-pill);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-1);
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
 }
 .mode-switch::-webkit-scrollbar { display: none; }
 .mode-switch button {
   position: relative; z-index: 1;
   display: inline-flex; align-items: center; gap: 6px;
-  height: 36px; padding: 0 13px;
-  border: 0; border-radius: 10px; background: transparent;
+  height: 36px; padding: 0 14px;
+  border: 0; border-radius: var(--r-pill); background: transparent;
   color: var(--ink-2); font-size: 13px; font-weight: 620; white-space: nowrap;
+  cursor: pointer;
   transition: color var(--dur-fast) var(--ease);
 }
+.mode-switch button:focus-visible,
+.onpage-track a:focus-visible,
+.preset-card:focus-visible,
+#refStops button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.masthead-modes .seg-thumb { border-radius: var(--r-pill); }
 .mode-switch button .ico { width: 15px; height: 15px; flex: none; }
 .mode-switch button:hover { color: var(--ink); }
 .mode-switch button[aria-pressed="true"] { color: var(--ink); }
@@ -509,10 +514,10 @@ dialog,
 /* Quiet editorial index — no glass here, keeps content layer calm. */
 #onpageNav.onpage {
   position: sticky; top: var(--appbar-h); z-index: 35;
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 8px;
   width: 100%; max-width: var(--shell-max); margin: 0 auto;
-  padding: 8px 24px 10px;
-  background: linear-gradient(var(--canvas) 72%, transparent);
+  padding: 4px 24px 8px;
+  background: linear-gradient(var(--canvas) 78%, transparent);
 }
 .onpage-label { flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; color: var(--ink-3); }
 .onpage-track { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; }
@@ -559,32 +564,68 @@ dialog,
 
 .desk {
   width: 100%; max-width: var(--shell-max); margin: 0 auto;
-  padding: 10px 24px 64px; outline: none;
+  padding: 8px 24px 56px; outline: none;
 }
-.desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 24px; align-items: start; }
+.desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(350px, 404px); gap: 18px; align-items: start; }
 .desk-grid > .stack { min-width: 0; }
-.stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-.colophon {
-  display: flex; flex-wrap: wrap; gap: 6px 20px;
-  width: 100%; max-width: var(--shell-max); margin: 0 auto;
-  padding: 12px 24px 30px;
-  border-top: 1px solid var(--border);
-  font-size: 12px; color: var(--ink-3);
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* Sticky studio monitor rails on desktop for Krea 2, Anima-Gem & MINIMAX-H3 */
+#paneTrain > .stack:last-child,
+#paneGen > section.sheet:last-child,
+#paneGem .desk-grid > .stack:last-child,
+#paneH3 #h3Monitor {
+  position: sticky; top: 106px;
 }
-.colophon b { color: var(--ink-2); font-weight: 700; }
-.colophon i { font-style: normal; opacity: .5; }
-.colophon-no { margin-left: auto; font-family: var(--font-mono); font-size: 11px; letter-spacing: .07em; }
+
+/* Rebuilt File Manager balanced grids: compact LoRA rail on left, spacious media gallery on right */
+.desk-grid.files-grid {
+  grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+}
+.files-grid > .files-side-col {
+  position: sticky; top: 106px;
+}
+.files-gallery-sheet .gallery,
+.files-gallery-sheet #mgrImgGallery,
+.files-gallery-sheet #gemFileImages {
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+}
+.desk-grid.files-manage-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+}
+.files-danger-sheet {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+}
+.files-danger-sheet .btn-danger { margin-top: 12px; }
+#modelCards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;
+}
+@media (max-width: 1060px) {
+  .desk-grid, .desk-grid.files-grid, .desk-grid.files-manage-grid { grid-template-columns: minmax(0, 1fr); }
+  #paneTrain > .stack:last-child,
+  #paneGen > section.sheet:last-child,
+  #paneGem .desk-grid > .stack:last-child,
+  #paneH3 #h3Monitor,
+  .files-grid > .files-side-col { position: static; }
+}
 
 /* ---------- 06 · Content surfaces ---------- */
 .sheet {
   position: relative; min-width: 0;
-  padding: 24px;
-  border-radius: var(--r-xl);
+  padding: 20px;
+  border-radius: var(--r-lg);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-1);
-  scroll-margin-top: 140px;
+  scroll-margin-top: 120px;
 }
+.sheet details:not(.audio-detail-chips):not(.audio-log-box) {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-muted);
+}
+.sheet details:not(.audio-detail-chips):not(.audio-log-box)[open] > summary { margin-bottom: 10px; }
 .sheet > p + p { margin-top: 8px; }
 .sheet > p { margin-bottom: 10px; }
 .sheet > p:last-child { margin-bottom: 0; }
@@ -1561,10 +1602,11 @@ dialog.media-preview {
   .appbar-actions { justify-self: end; }
   .appbar-link { display: none; }
   .desk { padding: 8px 14px 116px; }
-  .masthead { padding: 24px 14px 12px; }
-  .masthead-folio { right: 14px; top: 10px; font-size: 96px; }
+  .masthead { padding: 14px 14px 8px; }
   .masthead-modes { width: 100%; }
-  #onpageNav.onpage { top: calc(58px + env(safe-area-inset-top)); padding: 8px 14px 10px; }
+  .masthead-modes .mode-switch button { height: 40px; }
+  #refStops button { min-height: 38px; padding: 0 13px; }
+  #onpageNav.onpage { top: calc(58px + env(safe-area-inset-top)); padding: 4px 14px 8px; }
   .colophon { padding: 12px 14px 112px; }
   .mobile-dock {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -1915,7 +1957,7 @@ dialog.media-preview {
     --glass-bg-strong: #17171B;
     --glass-border: #3F3F46;
   }
-  .appbar, .artist-menu, dialog, #toast, #transfers, #gemFeedback:not(.idle), #kreaTaskDock:not(.idle), .mobile-dock, .studio-nav, .audio-topbar {
+  .appbar, .artist-menu, dialog, #toast, #transfers, #gemFeedback:not(.idle), #kreaTaskDock:not(.idle), .mobile-dock, .studio-nav, .mode-switch, .audio-topbar {
     -webkit-backdrop-filter: none; backdrop-filter: none;
     background: var(--glass-bg-solid);
     box-shadow: none;
@@ -1929,7 +1971,7 @@ dialog.media-preview {
   :root:not([data-theme="light"]) { --glass-bg: #17171B; --glass-bg-strong: #17171B; --glass-border: #3F3F46; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .appbar, .artist-menu, dialog, #toast, #transfers, #gemFeedback:not(.idle), #kreaTaskDock:not(.idle), .mobile-dock, .studio-nav, .audio-topbar {
+  .appbar, .artist-menu, dialog, #toast, #transfers, #gemFeedback:not(.idle), #kreaTaskDock:not(.idle), .mobile-dock, .studio-nav, .mode-switch, .audio-topbar {
     background: var(--glass-bg-solid);
     border-color: var(--border-strong);
   }
