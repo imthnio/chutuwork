@@ -1,5 +1,5 @@
-/* ChuX Studio · 语音工坊
-   Reference-audio cloning TTS (VoxCPM2) and self-trained RVC timbre conversion. */
+/* ChuX Studio · GPT-SoVITS 语音工坊
+   GPT-SoVITS v2 zero-shot cloning, VoxCPM2 cloning and RVC timbre conversion. */
 (() => {
   "use strict";
 
@@ -30,6 +30,22 @@
   };
   const stateRunning = () => ["running", "stopping"].includes(ui.data?.state);
   const isBusy = () => !!ui.data?.busy || ui.uploading > 0 || ui.fetching;
+  const currentEngine = () => {
+    const value = el("Engine").value;
+    return value === "voxcpm" || value === "qwen" ? value : "sovits";
+  };
+  const engineLabel = item => {
+    if (item.kind === "vc") return "RVC 音色转换";
+    if (item.engine === "sovits") return "GPT-SoVITS 克隆语音";
+    if (item.engine === "qwen") return "Qwen3-TTS 克隆语音";
+    return "VoxCPM2 克隆语音";
+  };
+  const engineShort = item => {
+    if (item.kind === "vc") return "RVC 音色转换";
+    if (item.engine === "sovits") return "GPT-SoVITS 克隆";
+    if (item.engine === "qwen") return "Qwen3-TTS 克隆";
+    return "VoxCPM2 克隆";
+  };
   const orderedSelected = () => {
     const byId = new Map((ui.data?.refs || []).map(ref => [ref.id, ref]));
     return Array.from(ui.selectedRefs, id => byId.get(id)).filter(Boolean);
@@ -71,13 +87,18 @@
 
   function renderRuntime(runtime) {
     const chips = [];
-    const add = (label, ok, detail) => {
+    const add = (label, ok, detail, optional) => {
       const chip = document.createElement("span");
-      chip.className = "audio-chip " + (ok ? "ok" : "missing");
-      chip.textContent = label + (ok ? " ✓" : " · 待安装");
+      chip.className = "audio-chip " + (ok ? "ok" : optional ? "" : "missing");
+      chip.textContent = label + (ok ? " ✓" : optional ? " · 按需下载" : " · 待安装");
       chip.title = detail || "";
       chips.push(chip);
     };
+    add("GPT-SoVITS 运行环境", runtime.sovits_runtime);
+    add("GPT-SoVITS 模型资源", runtime.sovits_assets);
+    add("Qwen3-TTS 运行环境", runtime.qwen_runtime);
+    add("Qwen3-TTS 0.6B 模型", runtime.qwen_models?.["0.6B"]);
+    add("Qwen3-TTS 1.7B 模型", runtime.qwen_models?.["1.7B"], "选用 1.7B 时自动下载，不选可不装", true);
     add("VoxCPM2 运行环境", runtime.tts_runtime);
     add("VoxCPM2 模型", runtime.tts_model);
     add("RVC 运行环境", runtime.rvc_runtime);
@@ -85,8 +106,10 @@
     add("FFmpeg", runtime.ffmpeg);
     el("RuntimeChips").replaceChildren(...chips);
 
-    const allReady = runtime.tts_ready && runtime.rvc_ready && runtime.tts_model;
-    const partial = runtime.tts_ready || runtime.rvc_ready;
+    const sovitsReady = runtime.sovits_ready;
+    const qwenReady = runtime.qwen_ready;
+    const allReady = !!runtime.all_ready || !!(runtime.tts_ready && runtime.rvc_ready && runtime.tts_model && sovitsReady && qwenReady);
+    const partial = !!(runtime.sovits_runtime || runtime.qwen_runtime || runtime.tts_ready || runtime.rvc_ready || runtime.sovits_assets);
     const badge = el("EngineBadge");
     badge.textContent = allReady ? "已就绪" : partial ? "部分就绪" : "未安装";
     badge.className = "badge " + (allReady ? "ok" : partial ? "warn" : "");
@@ -97,9 +120,10 @@
     installButton.textContent = installing ? "正在安装语音引擎…" : "安装 / 补全语音引擎";
     let hint;
     if (installing) hint = "安装进行中，可在右侧查看进度与运行日志。";
-    else if (allReady) hint = "语音引擎已就绪。VoxCPM2 克隆 TTS 与 RVC 音色转换均可使用。";
-    else if (runtime.tts_runtime && runtime.rvc_runtime) hint = runtime.ffmpeg ? "运行环境已安装，仍有模型或推理资源待补全。" : "缺少 ffmpeg，请点击安装 / 补全语音引擎。";
-    else hint = "首次使用需安装独立运行环境并下载约 5 GB 模型，建议预留 20 GB 磁盘空间与 NVIDIA 显卡。";
+    else if (allReady) hint = "语音引擎已就绪。GPT-SoVITS、Qwen3-TTS、VoxCPM2 文字克隆与 RVC 音色转换均可使用；Qwen3-TTS 1.7B 首次选用时自动下载。";
+    else if (sovitsReady || qwenReady) hint = "已有可用的克隆引擎，可以直接开始合成；其余引擎可按需点击「安装 / 补全语音引擎」补齐。";
+    else if (runtime.sovits_runtime || runtime.qwen_runtime || runtime.tts_runtime || runtime.rvc_runtime) hint = runtime.ffmpeg ? "运行环境已安装，仍有模型或推理资源待补全。首次克隆 GPT-SoVITS 或选用 Qwen3-TTS 1.7B 时也会自动补全对应模型。" : "缺少 ffmpeg，请点击安装 / 补全语音引擎。";
+    else hint = "首次使用需安装独立运行环境并下载 GPT-SoVITS（约 1.8 GB）、Qwen3-TTS 0.6B（约 2.5 GB）、VoxCPM2 与 RVC 资源，建议预留 45 GB 磁盘空间与 NVIDIA 显卡。";
     el("RuntimeHint").textContent = hint;
   }
 
@@ -109,6 +133,13 @@
     let text;
     if (!refs.length) text = "还没有参考音频，请先在上方上传。";
     else if (!chosen.length) text = "请至少勾选一段参考音频用于克隆。";
+    else if (currentEngine() === "sovits" || currentEngine() === "qwen") {
+      const first = chosen[0];
+      const engineName = currentEngine() === "qwen" ? "Qwen3-TTS" : "GPT-SoVITS";
+      text = engineName + " 将只使用勾选的第 1 段「" + first.name + "」(" + fmtDuration(first.duration) + ") 作为参考" +
+        (chosen.length > 1 ? "，其余 " + (chosen.length - 1) + " 段不会参与本次克隆。" : "。") +
+        "建议 3–10 秒清晰人声。";
+    }
     else {
       const known = chosen.every(ref => Number.isFinite(Number(ref.duration)) && ref.duration !== null);
       const total = chosen.reduce((sum, ref) => sum + (Number(ref.duration) || 0), 0);
@@ -292,8 +323,7 @@
     el("Now").hidden = false;
     el("Empty").hidden = true;
     el("NowTitle").textContent = item.title || item.name;
-    const kindLabel = item.kind === "vc" ? "RVC 音色转换" : "VoxCPM2 克隆语音";
-    el("NowMeta").textContent = [kindLabel, fmtDuration(item.duration), fmtTime(item.created)].filter(Boolean).join(" · ");
+    el("NowMeta").textContent = [engineLabel(item), fmtDuration(item.duration), fmtTime(item.created)].filter(Boolean).join(" · ");
     const player = el("Player");
     const sourceUrl = item.url || (api + "outputs/" + encodeURIComponent(item.name));
     if (player.dataset.src !== sourceUrl) {
@@ -344,8 +374,7 @@
           title.textContent = item.title || item.name;
           title.title = item.title || item.name;
           const meta = document.createElement("small");
-          const kind = item.kind === "vc" ? "RVC 音色转换" : "VoxCPM2 克隆";
-          meta.textContent = [kind, fmtDuration(item.duration), fmtTime(item.created), formatBytes(item.size)].filter(Boolean).join(" · ");
+          meta.textContent = [engineShort(item), fmtDuration(item.duration), fmtTime(item.created), formatBytes(item.size)].filter(Boolean).join(" · ");
           info.append(title, meta);
           const actions = document.createElement("div");
           actions.className = "audio-history-actions";
@@ -401,9 +430,37 @@
   function updateButtons() {
     const runtime = ui.data?.runtime || {};
     const blocked = isBusy() || stateRunning();
-    el("TtsStart").disabled = blocked || !runtime.tts_ready || orderedSelected().length === 0 || !el("Text").value.trim();
+    const engine = currentEngine();
+    let engineReady = !!runtime.tts_ready;
+    if (engine === "sovits") engineReady = !!(runtime.sovits_runtime && runtime.ffmpeg);
+    else if (engine === "qwen") engineReady = !!(runtime.qwen_runtime && runtime.ffmpeg);
+    el("TtsStart").disabled = blocked || !engineReady || orderedSelected().length === 0 || !el("Text").value.trim();
     el("VcStart").disabled = blocked || !runtime.rvc_ready || !ui.sourceId || !ui.voiceId;
     el("InstallBtn").disabled = blocked || stateRunning();
+  }
+
+  function syncEngineFields() {
+    const engine = currentEngine();
+    el("RefTextFields").hidden = engine === "voxcpm";
+    el("SovitsFields").hidden = engine !== "sovits";
+    el("QwenFields").hidden = engine !== "qwen";
+    el("SovitsAdvanced").hidden = engine !== "sovits";
+    el("QwenAdvanced").hidden = engine !== "qwen";
+    el("VoxAdvanced").hidden = engine !== "voxcpm";
+    const badge = el("TtsBadge");
+    const desc = el("TtsDesc");
+    if (engine === "qwen") {
+      badge.textContent = "Qwen3-TTS · 3 秒参考 · 10 语言";
+      desc.textContent = "勾选第一段参考音频并输入台词，Qwen3-TTS Base 会用其音色合成中文、英文、日文、韩文、德文、法文、俄文、葡萄牙文、西班牙文或意大利文语音。填写第一段参考的准确台词走 ICL 模式，相似度更高；不填则只用声纹特征（x-vector）克隆。";
+    } else if (engine === "voxcpm") {
+      badge.textContent = "VoxCPM2 · 30 语言零样本克隆";
+      desc.textContent = "勾选参考音频并输入台词，VoxCPM2 会按参考音色生成新的中文、英文或其他语言语音。多段参考会按顺序合并为同一音色的提示（最多取前 45 秒）。";
+    } else {
+      badge.textContent = "GPT-SoVITS v2 · 零样本克隆";
+      desc.textContent = "勾选参考音频并输入台词，GPT-SoVITS 会用第一段参考音色生成新的中文、英文、日文、粤语或韩语语音。填写第一段参考的准确台词可明显提升相似度；不填也能用无参考台词模式合成。";
+    }
+    updateTtsHint();
+    updateButtons();
   }
 
   async function refresh(force = false) {
@@ -596,6 +653,7 @@
     uploadIndex(file);
   };
   el("Text").addEventListener("input", updateButtons);
+  el("Engine").onchange = () => syncEngineFields();
   el("VcSource").onchange = event => { ui.sourceId = event.target.value; updateButtons(); };
   el("VcVoice").onchange = event => {
     ui.voiceId = event.target.value;
@@ -625,11 +683,33 @@
     if (!refs.length) return showToast("请至少勾选一段参考音频");
     const text = el("Text").value.trim();
     if (!text) return showToast("请输入要生成的文字");
-    const payload = {
-      text, refs,
-      steps: Number(el("Steps").value),
-      cfg: Number(el("Cfg").value),
-    };
+    const engine = currentEngine();
+    const payload = { engine, text, refs };
+    if (engine === "voxcpm") {
+      payload.steps = Number(el("Steps").value);
+      payload.cfg = Number(el("Cfg").value);
+    } else if (engine === "qwen") {
+      Object.assign(payload, {
+        qwen_model: el("QwenModel").value,
+        ref_text: el("RefText").value.trim(),
+        text_lang: el("QwenLang").value,
+        temperature: Number(el("QwenTemperature").value),
+        top_k: Number(el("QwenTopK").value),
+        repetition_penalty: Number(el("QwenRepetition").value),
+        seed: Number(el("QwenSeed").value),
+      });
+    } else {
+      Object.assign(payload, {
+        ref_text: el("RefText").value.trim(),
+        text_lang: el("TextLang").value,
+        prompt_lang: el("PromptLang").value,
+        speed_factor: Number(el("Speed").value),
+        temperature: Number(el("Temperature").value),
+        top_k: Number(el("TopK").value),
+        repetition_penalty: Number(el("Repetition").value),
+        seed: Number(el("Seed").value),
+      });
+    }
     el("TtsStart").disabled = true;
     try {
       await json(api + "tts", {
@@ -669,6 +749,7 @@
   };
 
   window.refreshAudio = refresh;
+  syncEngineFields();
   refresh(true);
   setInterval(() => {
     const active = !byId("paneAudio").hidden;

@@ -11,7 +11,7 @@
 # 可选参数:
 #   --start            部署/更新完成后立即启动（或重启）服务
 #   --with-models      同时检查并补齐缺失的 Krea 2 模型
-#   --with-audio       同时安装「语音工坊」独立环境（VoxCPM2 克隆 TTS + RVC 音色转换）
+#   --with-audio       同时安装「GPT-SoVITS」语音工坊（GPT-SoVITS + Qwen3-TTS 0.6B + VoxCPM2 + RVC）
 #   --force-reinstall  强制完整重装 Python 环境与依赖
 #   --update-upstream  在更新模式下同步拉取上游 lora-scripts-next 最新代码
 #   --no-self-update   跳过从 GitHub 自动拉取 krea2xunlian 最新代码（离线/本地调试用）
@@ -538,7 +538,7 @@ EOF
   _sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
 
   if [[ "$WITH_AUDIO" == "1" ]]; then
-    echo "[更新] 正在检查 / 安装语音工坊独立运行环境（VoxCPM2 + RVC）..."
+    echo "[更新] 正在检查 / 安装 GPT-SoVITS 语音工坊（GPT-SoVITS + Qwen3-TTS + VoxCPM2 + RVC）..."
     python "$REPO_ROOT/krea2_easy_ui/audio_setup.py" "$REPO_ROOT" || echo "[警告] 语音引擎安装未完成，可在网页「语音工坊」重试"
   fi
 
@@ -753,7 +753,7 @@ _sync_easy_ui_and_scripts "$REPO_ROOT" "$START_SCRIPT"
 
 if [[ "$WITH_AUDIO" == "1" ]]; then
   _setup_phase "正在安装语音工坊运行环境"
-  echo "[语音工坊] 正在安装独立环境（VoxCPM2 + RVC）..."
+  echo "[GPT-SoVITS] 正在安装独立环境（GPT-SoVITS + Qwen3-TTS + VoxCPM2 + RVC）..."
   python "$REPO_ROOT/krea2_easy_ui/audio_setup.py" "$REPO_ROOT" || echo "[警告] 语音引擎安装未完成，可在网页「语音工坊」重试"
 fi
 

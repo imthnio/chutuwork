@@ -1,8 +1,12 @@
-"""Voice Studio backend: reference-audio cloning TTS and RVC timbre conversion.
+"""GPT-SoVITS Voice Studio backend.
 
-The two neural runtimes live in isolated virtual environments under
+Three neural runtimes live in isolated virtual environments under
 ``extensions/audio-studio`` and are always launched as subprocesses, so their
-PyTorch / Transformers versions can never disturb Krea 2, Musubi or the WebUI.
+PyTorch / Transformers versions can never disturb Krea 2, Musubi or the WebUI:
+
+* GPT-SoVITS v2 — primary zero-shot cloning TTS (``sovits_worker.py``).
+* VoxCPM2 — optional multilingual cloning TTS.
+* RVC — timbre conversion with self-trained voices.
 """
 
 from __future__ import annotations
@@ -31,13 +35,28 @@ from pydantic import BaseModel, Field
 
 if __package__:
     from .audio_setup import (
+        QWEN_COMMIT,
+        QWEN_DEFAULT_MODEL,
+        QWEN_MODELS,
         RVC_COMMIT,
+        SOVITS_COMMIT,
+        SOVITS_VERSION,
         VOXCPM_MODEL_ID,
         default_model_dir,
+        qwen_assets_ready,
+        qwen_dir,
+        qwen_model_dir,
+        qwen_model_ready,
+        qwen_python,
+        qwen_runtime_ready,
         rvc_assets_ready,
         rvc_dir,
         rvc_python,
         rvc_runtime_ready,
+        sovits_assets_ready,
+        sovits_dir,
+        sovits_python,
+        sovits_runtime_ready,
         studio_dir,
         tts_model_ready,
         tts_python,
@@ -46,13 +65,28 @@ if __package__:
     from .gem_backend import checked
 else:
     from audio_setup import (
+        QWEN_COMMIT,
+        QWEN_DEFAULT_MODEL,
+        QWEN_MODELS,
         RVC_COMMIT,
+        SOVITS_COMMIT,
+        SOVITS_VERSION,
         VOXCPM_MODEL_ID,
         default_model_dir,
+        qwen_assets_ready,
+        qwen_dir,
+        qwen_model_dir,
+        qwen_model_ready,
+        qwen_python,
+        qwen_runtime_ready,
         rvc_assets_ready,
         rvc_dir,
         rvc_python,
         rvc_runtime_ready,
+        sovits_assets_ready,
+        sovits_dir,
+        sovits_python,
+        sovits_runtime_ready,
         studio_dir,
         tts_model_ready,
         tts_python,
@@ -80,16 +114,31 @@ VOICE_MODEL_LIMIT = 600 * 1024**2
 VOICE_INDEX_LIMIT = 600 * 1024**2
 LOG_LINES = 80
 
+SOVITS_LANGUAGES = ("auto", "auto_yue", "en", "zh", "ja", "yue", "ko", "all_zh", "all_ja", "all_yue", "all_ko")
+QWEN_LANGUAGES = ("auto", "zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it")
+
 
 class AudioJobError(RuntimeError):
     """An expected, user-readable job failure."""
 
 
 class TTSJob(BaseModel):
+    engine: Literal["voxcpm", "sovits", "qwen"] = "voxcpm"
+    qwen_model: Literal["0.6B", "1.7B"] = "0.6B"
     text: str = Field(..., min_length=1, max_length=TTS_MAX_TEXT)
     refs: list[str] = Field(..., min_items=1, max_items=MAX_REFS)
     steps: int = Field(10, ge=4, le=30)
     cfg: float = Field(2.0, ge=1.0, le=3.0, allow_inf_nan=False)
+    # GPT-SoVITS-only controls. ``ref_text`` is the transcript of the FIRST
+    # selected reference clip; when empty upstream runs in text-free mode.
+    ref_text: str = Field("", max_length=600)
+    text_lang: str = "auto"
+    prompt_lang: str = "auto"
+    speed_factor: float = Field(1.0, ge=0.5, le=2.0, allow_inf_nan=False)
+    temperature: float = Field(1.0, ge=0.1, le=2.0, allow_inf_nan=False)
+    top_k: int = Field(15, ge=1, le=100)
+    repetition_penalty: float = Field(1.35, ge=1.0, le=2.0, allow_inf_nan=False)
+    seed: int = Field(-1, ge=-1, le=2_147_483_647)
 
 
 class VCJob(BaseModel):
@@ -166,6 +215,15 @@ def _wav_duration(path: Path) -> float | None:
         with wave.open(str(path), "rb") as reader:
             rate = reader.getframerate()
             return reader.getnframes() / rate if rate > 0 else None
+    except (wave.Error, EOFError, OSError):
+        return None
+
+
+def _wav_rate(path: Path) -> int | None:
+    try:
+        with wave.open(str(path), "rb") as reader:
+            rate = reader.getframerate()
+            return rate if rate > 0 else None
     except (wave.Error, EOFError, OSError):
         return None
 
@@ -442,16 +500,29 @@ def _runtime_status(root: Path) -> dict:
     tts_runtime = tts_runtime_ready(work)
     rvc_runtime = rvc_runtime_ready(work)
     rvc_assets = rvc_assets_ready(work)
+    sovits_runtime = sovits_runtime_ready(work)
+    sovits_assets = sovits_assets_ready(work) if sovits_runtime else False
+    qwen_runtime = qwen_runtime_ready(work)
+    qwen_models = {tag: qwen_model_ready(work, tag) for tag in QWEN_MODELS}
     model_dir = default_model_dir(work)
     tts_model = tts_model_ready(model_dir)
     tts_ready = tts_runtime and ffmpeg
     rvc_ready = rvc_runtime and rvc_assets and ffmpeg
+    sovits_ready = sovits_runtime and sovits_assets and ffmpeg
+    voxcpm_ready = tts_ready and tts_model
+    qwen_ready = qwen_runtime and ffmpeg and qwen_models.get(QWEN_DEFAULT_MODEL, False)
+    all_ready = voxcpm_ready and rvc_ready and sovits_ready and qwen_ready
     return {
         "ffmpeg": ffmpeg, "tts_runtime": tts_runtime, "tts_model": tts_model,
         "tts_ready": tts_ready, "rvc_runtime": rvc_runtime, "rvc_assets": rvc_assets,
-        "rvc_ready": rvc_ready, "ready": tts_ready and rvc_ready and tts_model,
-        "install_needed": not (tts_ready and rvc_ready and tts_model),
-        "voxcpm_model": VOXCPM_MODEL_ID, "rvc_commit": RVC_COMMIT,
+        "rvc_ready": rvc_ready, "sovits_runtime": sovits_runtime, "sovits_assets": sovits_assets,
+        "sovits_ready": sovits_ready, "sovits_model": SOVITS_VERSION,
+        "qwen_runtime": qwen_runtime, "qwen_models": qwen_models, "qwen_ready": qwen_ready,
+        "qwen_default_model": QWEN_DEFAULT_MODEL, "qwen_commit": QWEN_COMMIT,
+        "ready": all_ready, "all_ready": all_ready,
+        "install_needed": not all_ready,
+        "engines": {"sovits": sovits_ready, "qwen": qwen_runtime and ffmpeg, "voxcpm": voxcpm_ready, "rvc": rvc_ready},
+        "voxcpm_model": VOXCPM_MODEL_ID, "rvc_commit": RVC_COMMIT, "sovits_commit": SOVITS_COMMIT,
     }
 
 
@@ -485,6 +556,26 @@ def _rvc_env(root: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
     env["TORCH_FORCE_WEIGHTS_ONLY_LOAD"] = "1"
     checkout = str(rvc_dir(studio_dir(root)))
     env["PYTHONPATH"] = checkout + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    return env
+
+
+def _sovits_env(root: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
+    env = _audio_env(root, extra)
+    # Upstream loads its own pinned checkpoints with weights_only=False.
+    env.pop("TORCH_FORCE_WEIGHTS_ONLY_LOAD", None)
+    env["PYTHONIOENCODING"] = "utf-8"
+    checkout = str(sovits_dir(studio_dir(root)))
+    env["PYTHONPATH"] = checkout + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    return env
+
+
+def _qwen_env(root: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
+    env = _audio_env(root, extra)
+    env.pop("TORCH_FORCE_WEIGHTS_ONLY_LOAD", None)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["HF_HUB_OFFLINE"] = "1"
+    env["TRANSFORMERS_OFFLINE"] = "1"
+    env["HF_HUB_DISABLE_TELEMETRY"] = "1"
     return env
 
 
@@ -559,6 +650,27 @@ def _normalize_vc_source(item: dict, output: Path) -> Path:
     return output
 
 
+def _normalize_sovits_reference(item: dict, output: Path, rate: int = 32000) -> Path:
+    """Decode any accepted upload to the mono PCM WAV a cloning engine expects."""
+    ffmpeg = _ffmpeg_bin()
+    if not ffmpeg:
+        raise AudioJobError("未找到 ffmpeg，请先安装语音引擎或安装 ffmpeg")
+    cmd = [
+        ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", item["path"],
+        "-vn", "-ac", "1", "-ar", str(rate), "-c:a", "pcm_s16le", str(output),
+    ]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise AudioJobError(f"参考音频「{item['name']}」处理失败，请检查文件或 ffmpeg") from None
+    if result.returncode or not output.is_file() or output.stat().st_size <= 44:
+        raise AudioJobError(f"参考音频「{item['name']}」无法解码，请检查文件格式")
+    duration = _wav_duration(output)
+    if duration is None or duration < MIN_REF_SECONDS:
+        raise AudioJobError("参考音频太短，请上传至少 0.2 秒的清晰人声")
+    return output
+
+
 def _tts_command(root: Path, job: TTSJob, reference: Path, output: Path) -> list[str]:
     work = studio_dir(root)
     cmd = [
@@ -589,6 +701,55 @@ def _rvc_command(root: Path, job: VCJob, voice: dict, source: Path, output: Path
     if job.speaker_id is not None:
         cmd += ["--speaker-id", str(job.speaker_id)]
     return cmd
+
+
+def _sovits_job_payload(job: TTSJob, reference: Path, output: Path) -> dict:
+    """Serialise one GPT-SoVITS request for ``sovits_worker.py``."""
+    return {
+        "text": job.text.strip(),
+        "text_lang": job.text_lang,
+        "reference": str(reference),
+        "prompt_text": job.ref_text.strip(),
+        "prompt_lang": job.prompt_lang,
+        "speed_factor": job.speed_factor,
+        "temperature": job.temperature,
+        "top_k": job.top_k,
+        "repetition_penalty": job.repetition_penalty,
+        "seed": job.seed,
+        "device": os.getenv("SOVITS_DEVICE") or os.getenv("AUDIO_DEVICE", "auto"),
+        "output": str(output),
+    }
+
+
+def _sovits_command(root: Path, job_file: Path) -> list[str]:
+    work = studio_dir(root)
+    return [str(sovits_python(work)), "-u", str(HERE / "sovits_worker.py"), str(job_file)]
+
+
+def _qwen_job_payload(root: Path, job: TTSJob, reference: Path, output: Path) -> dict:
+    """Serialise one Qwen3-TTS clone request for ``qwen_worker.py``."""
+    work = studio_dir(root)
+    ref_text = job.ref_text.strip()
+    return {
+        "text": job.text.strip(),
+        "language": job.text_lang,
+        "reference": str(reference),
+        "ref_text": ref_text,
+        "x_vector_only_mode": not bool(ref_text),
+        "model_dir": str(qwen_model_dir(work, job.qwen_model)),
+        "model": job.qwen_model,
+        "temperature": job.temperature,
+        "top_k": job.top_k,
+        "repetition_penalty": job.repetition_penalty,
+        "seed": job.seed,
+        "device": os.getenv("QWEN_TTS_DEVICE") or os.getenv("AUDIO_DEVICE", "auto"),
+        "output": str(output),
+    }
+
+
+def _qwen_command(root: Path, job_file: Path) -> list[str]:
+    work = studio_dir(root)
+    return [str(qwen_python(work)), "-u", str(HERE / "qwen_worker.py"), str(job_file)]
 
 
 def _append_log(current: dict, text: str) -> None:
@@ -629,6 +790,12 @@ def _stream_process(state, current: dict, cmd: list[str], env: dict[str, str]) -
                         if "saved audio to" in low:
                             current["progress"] = max(int(current.get("progress") or 0), 95)
                             current["message"] = "正在写入成品…"
+                        elif any(tag in low for tag in (
+                            "loading text2semantic weights", "loading vits weights", "loading cnhubert weights",
+                            "loading bert weights", "loading gpt-sovits",
+                        )):
+                            current["progress"] = max(int(current.get("progress") or 0), 30)
+                            current["message"] = "正在加载 GPT-SoVITS 模型…"
                         elif "model loaded" in low or "loaded voxcpm2model" in low:
                             current["progress"] = max(int(current.get("progress") or 0), 46)
                             current["message"] = "模型已加载，正在合成语音…"
@@ -959,11 +1126,24 @@ def install(app, state) -> None:
             raise HTTPException(422, "请输入要生成的文字")
         if len(job.refs) != len(set(job.refs)):
             raise HTTPException(422, "同一段参考音频只能选择一次")
+        if job.engine == "sovits":
+            if job.text_lang not in SOVITS_LANGUAGES:
+                raise HTTPException(422, "GPT-SoVITS 不支持所选的目标语言")
+            if job.prompt_lang not in SOVITS_LANGUAGES:
+                raise HTTPException(422, "GPT-SoVITS 不支持所选的参考文本语言")
+        elif job.engine == "qwen" and job.text_lang not in QWEN_LANGUAGES:
+            raise HTTPException(422, "Qwen3-TTS 不支持所选的目标语言")
         with state.files_lock, state.lock:
             if state.busy() or state.uploads or state.download_status["state"] == "running":
                 raise HTTPException(409, "已有任务运行中，请稍后再试")
             runtime = _runtime_status(root)
-            if not runtime["tts_ready"]:
+            if job.engine == "sovits":
+                if not (runtime["sovits_runtime"] and runtime["ffmpeg"]):
+                    raise HTTPException(409, "请先点击「安装语音引擎」准备 GPT-SoVITS 运行环境")
+            elif job.engine == "qwen":
+                if not (runtime["qwen_runtime"] and runtime["ffmpeg"]):
+                    raise HTTPException(409, "请先点击「安装语音引擎」准备 Qwen3-TTS 运行环境")
+            elif not runtime["tts_ready"]:
                 raise HTTPException(409, "请先点击「安装语音引擎」准备 VoxCPM2 运行环境")
             refs = []
             for ref_id in job.refs:
@@ -985,6 +1165,114 @@ def install(app, state) -> None:
             try:
                 with tempfile.TemporaryDirectory(prefix="tts-", dir=temps) as tmp_name:
                     tmp = Path(tmp_name)
+                    if job.engine == "qwen":
+                        with state.lock:
+                            if current["state"] != "running":
+                                return
+                            current.update(progress=8, message="正在整理 Qwen3-TTS 参考音频…")
+                        first = refs[0]
+                        reference = _normalize_sovits_reference(first, tmp / "reference.wav", rate=24000)
+                        with state.lock:
+                            if current["state"] != "running":
+                                return
+                            current.update(progress=14, message="正在加载 Qwen3-TTS 并克隆音色（首次会下载模型）…")
+                        output = tmp / "output.wav"
+                        if not runtime["qwen_models"].get(job.qwen_model):
+                            setup = [
+                                sys.executable, "-u", str(HERE / "audio_setup.py"), str(root),
+                                "--qwen-model-only", job.qwen_model,
+                            ]
+                            rc, explicit = _stream_process(state, current, setup, _audio_env(root))
+                            if rc:
+                                raise AudioJobError(explicit or f"Qwen3-TTS {job.qwen_model} 模型下载或校验失败")
+                        job_file = tmp / "qwen-job.json"
+                        job_file.write_text(
+                            json.dumps(_qwen_job_payload(root, job, reference, output), ensure_ascii=False),
+                            encoding="utf-8",
+                        )
+                        cmd = _qwen_command(root, job_file)
+                        rc, explicit = _stream_process(state, current, cmd, _qwen_env(root))
+                        with state.lock:
+                            if current["state"] != "running":
+                                return
+                            if rc:
+                                raise AudioJobError(explicit or error)
+                            if not output.is_file() or output.stat().st_size < 1024:
+                                raise AudioJobError("Qwen3-TTS 没有生成有效音频，请查看运行日志")
+                            current.update(progress=96, message="正在保存成品…")
+                            output.replace(dest)
+                            duration = _probe_duration(dest)
+                            ref_text = job.ref_text.strip()
+                            meta = {
+                                "name": dest.name, "kind": "tts", "engine": "qwen",
+                                "title": text[:60] + ("…" if len(text) > 60 else ""),
+                                "text": text, "refs": [first["name"]],
+                                "voice_name": f"Qwen3-TTS {job.qwen_model} 零样本克隆",
+                                "engine_version": job.qwen_model,
+                                "ref_text": ref_text, "prompt_mode": "icl" if ref_text else "x_vector_only",
+                                "text_lang": job.text_lang,
+                                "temperature": job.temperature, "top_k": job.top_k,
+                                "repetition_penalty": job.repetition_penalty, "seed": job.seed,
+                                "duration": round(duration, 3) if duration is not None else None,
+                                "sample_rate": _wav_rate(dest) or 24000, "created": time.time(),
+                            }
+                            _atomic_json(dest.with_suffix(".json"), meta)
+                            public = _public_output(meta)
+                            current.update(state="done", progress=100, message="Qwen3-TTS 克隆语音已生成", output=public)
+                        return
+                    if job.engine == "sovits":
+                        with state.lock:
+                            if current["state"] != "running":
+                                return
+                            current.update(progress=8, message="正在整理 GPT-SoVITS 参考音频…")
+                        first = refs[0]
+                        reference = _normalize_sovits_reference(first, tmp / "reference.wav")
+                        with state.lock:
+                            if current["state"] != "running":
+                                return
+                            current.update(progress=14, message="正在加载 GPT-SoVITS 并克隆音色（首次会下载模型）…")
+                        output = tmp / "output.wav"
+                        if not runtime["sovits_assets"]:
+                            setup = [sys.executable, "-u", str(HERE / "audio_setup.py"), str(root), "--sovits-assets-only"]
+                            rc, explicit = _stream_process(state, current, setup, _audio_env(root))
+                            if rc:
+                                raise AudioJobError(explicit or "GPT-SoVITS 模型资源下载或校验失败")
+                        job_file = tmp / "sovits-job.json"
+                        job_file.write_text(
+                            json.dumps(_sovits_job_payload(job, reference, output), ensure_ascii=False),
+                            encoding="utf-8",
+                        )
+                        cmd = _sovits_command(root, job_file)
+                        rc, explicit = _stream_process(state, current, cmd, _sovits_env(root))
+                        with state.lock:
+                            if current["state"] != "running":
+                                return
+                            if rc:
+                                raise AudioJobError(explicit or error)
+                            if not output.is_file() or output.stat().st_size < 1024:
+                                raise AudioJobError("GPT-SoVITS 没有生成有效音频，请查看运行日志")
+                            current.update(progress=96, message="正在保存成品…")
+                            output.replace(dest)
+                            duration = _probe_duration(dest)
+                            ref_text = job.ref_text.strip()
+                            meta = {
+                                "name": dest.name, "kind": "tts", "engine": "sovits",
+                                "title": text[:60] + ("…" if len(text) > 60 else ""),
+                                "text": text, "refs": [first["name"]],
+                                "voice_name": "GPT-SoVITS v2 零样本克隆",
+                                "engine_version": SOVITS_VERSION,
+                                "ref_text": ref_text, "prompt_mode": "text" if ref_text else "text_free",
+                                "text_lang": job.text_lang, "prompt_lang": job.prompt_lang,
+                                "speed_factor": job.speed_factor, "temperature": job.temperature,
+                                "top_k": job.top_k, "repetition_penalty": job.repetition_penalty,
+                                "seed": job.seed,
+                                "duration": round(duration, 3) if duration is not None else None,
+                                "sample_rate": 32000, "created": time.time(),
+                            }
+                            _atomic_json(dest.with_suffix(".json"), meta)
+                            public = _public_output(meta)
+                            current.update(state="done", progress=100, message="GPT-SoVITS 克隆语音已生成", output=public)
+                        return
                     with state.lock:
                         if current["state"] != "running":
                             return
@@ -1013,7 +1301,8 @@ def install(app, state) -> None:
                         output.replace(dest)
                         duration = _probe_duration(dest)
                         meta = {
-                            "name": dest.name, "kind": "tts", "title": text[:60] + ("…" if len(text) > 60 else ""),
+                            "name": dest.name, "kind": "tts", "engine": "voxcpm",
+                            "title": text[:60] + ("…" if len(text) > 60 else ""),
                             "text": text, "refs": [item["name"] for item in refs],
                             "voice_name": "参考音频克隆", "duration": round(duration, 3) if duration is not None else None,
                             "sample_rate": 48000, "steps": job.steps, "cfg": job.cfg,

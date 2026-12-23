@@ -78,6 +78,8 @@ class AudioTests(unittest.TestCase):
         for name, value in (
             ("tts_runtime_ready", True), ("rvc_runtime_ready", True),
             ("rvc_assets_ready", True), ("tts_model_ready", True),
+            ("sovits_runtime_ready", True), ("sovits_assets_ready", True),
+            ("qwen_runtime_ready", True), ("qwen_model_ready", True),
             ("_ffmpeg_bin", "/usr/bin/ffmpeg"),
         ):
             patcher = patch("webui.audio_backend." + name, return_value=value)
@@ -547,12 +549,20 @@ class AudioTests(unittest.TestCase):
              patch("webui.audio_setup._ensure_ffmpeg") as ffmpeg, \
              patch("webui.audio_setup._install_tts") as tts, \
              patch("webui.audio_setup._download_tts_model") as model, \
-             patch("webui.audio_setup._install_rvc") as rvc:
+             patch("webui.audio_setup._install_rvc") as rvc, \
+             patch("webui.audio_setup._install_sovits") as sovits, \
+             patch("webui.audio_setup._install_sovits_assets") as sovits_assets, \
+             patch("webui.audio_setup._install_qwen") as qwen, \
+             patch("webui.audio_setup._download_qwen_model") as qwen_model:
             audio_setup.install(self.root, skip_model=True)
         ffmpeg.assert_called_once()
         tts.assert_called_once()
         model.assert_not_called()
         rvc.assert_called_once()
+        sovits.assert_called_once()
+        sovits_assets.assert_not_called()
+        qwen.assert_called_once()
+        qwen_model.assert_not_called()
 
         hub = self.root / "fakehub" / "lj1995" / "VoiceConversionWebUI" / "resolve" / "main"
         small = b'{"model_type":"hubert"}'
