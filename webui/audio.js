@@ -11,6 +11,7 @@
     voiceId: "", sourceId: "", activeOutput: "", outputShown: "",
     lastVoiceId: "", lastHasIndex: null,
     uploading: 0, fetching: false, firstStatus: true,
+    activeMode: "tts", engineDrawerTouched: false,
   };
 
   const fmtDuration = value => {
@@ -146,20 +147,47 @@
     const badge = el("EngineBadge");
     badge.textContent = allReady ? "已就绪" : partial ? "部分就绪" : "未安装";
     badge.className = "badge " + (allReady ? "ok" : partial ? "warn" : "");
+    const readyMap = {
+      sovits: !!(runtime.sovits_runtime && runtime.sovits_assets),
+      qwen: !!(runtime.qwen_runtime && runtime.qwen_models?.["0.6B"]),
+      voxcpm: !!(runtime.tts_ready && runtime.tts_model),
+      rvc: !!runtime.rvc_ready,
+    };
+    const readyCount = Object.values(readyMap).filter(Boolean).length;
     const installing = stateRunning() && ui.data?.mode === "install";
+    const engineDot = el("EngineDot");
+    const engineSummary = el("EngineSummary");
+    if (engineDot) {
+      engineDot.dataset.tone = installing ? "running" : allReady ? "ok" : readyCount > 0 ? "warn" : "";
+    }
+    if (engineSummary) {
+      engineSummary.textContent = installing
+        ? "正在安装引擎…"
+        : allReady
+          ? "引擎管理 · 4/4 就绪"
+          : readyCount > 0
+            ? "引擎管理 · " + readyCount + "/4 就绪"
+            : "引擎未安装 · 点击配置";
+    }
+    const drawer = el("EngineCard");
+    const toggle = el("EngineToggle");
+    if (drawer && toggle && !ui.engineDrawerTouched) {
+      const shouldOpen = readyCount === 0 && !installing;
+      drawer.hidden = !shouldOpen;
+      toggle.setAttribute("aria-expanded", String(shouldOpen));
+    }
     const installSelect = el("InstallSelect");
     if (installSelect) {
-      installSelect.hidden = allReady && !installing;
-      const readyMap = {
-        sovits: !!(runtime.sovits_runtime && runtime.sovits_assets),
-        qwen: !!(runtime.qwen_runtime && runtime.qwen_models?.["0.6B"]),
-        voxcpm: !!(runtime.tts_ready && runtime.tts_model),
-        rvc: !!runtime.rvc_ready,
-      };
+      installSelect.hidden = false;
       for (const input of installSelect.querySelectorAll('input[name="audioInstallEngine"]')) {
         const done = !!readyMap[input.value];
         if (!input.dataset.userTouched && done) input.checked = false;
         input.disabled = installing;
+        const pill = installSelect.querySelector('[data-engine-pill="' + input.value + '"]');
+        if (pill) {
+          pill.textContent = done ? "已就绪" : "待安装";
+          pill.classList.toggle("ok", done);
+        }
       }
     }
     const installButton = el("InstallBtn");
@@ -212,13 +240,18 @@
     for (const id of Array.from(ui.selectedRefs)) if (!ids.has(id)) ui.selectedRefs.delete(id);
     for (const id of ids) if (!ui.knownRefs.has(id)) ui.selectedRefs.add(id);
     ui.knownRefs = ids;
+    const refsCountBadge = el("RefsCountBadge");
+    if (refsCountBadge) {
+      const maxRefs = ui.data?.limits?.max_refs || 8;
+      refsCountBadge.textContent = refs.length + " / " + maxRefs + " 段";
+    }
     const signature = JSON.stringify(refs.map(ref => [ref.id, ref.name, ref.duration, ref.size]));
     if (signature !== ui.refsSig) {
       ui.refsSig = signature;
       if (!refs.length) {
         const none = document.createElement("p");
         none.className = "audio-none";
-        none.textContent = "还没有参考音频。上传 1–8 段清晰人声即可开始克隆。";
+        none.textContent = "还没有参考音频。上传 1–8 段清晰人声即可用于克隆、转换或音色训练。";
         el("RefList").replaceChildren(none);
       } else {
         el("RefList").replaceChildren(...refs.map((ref, index) => {
@@ -226,12 +259,15 @@
           row.className = "audio-ref-item" + (ui.selectedRefs.has(ref.id) ? " selected" : "");
           row.dataset.id = ref.id;
 
+          const top = document.createElement("div");
+          top.className = "audio-ref-top";
+
           const check = document.createElement("label");
           check.className = "audio-ref-check";
           const box = document.createElement("input");
           box.type = "checkbox";
           box.checked = ui.selectedRefs.has(ref.id);
-          box.setAttribute("aria-label", "使用参考音频 " + ref.name + " 进行克隆");
+          box.setAttribute("aria-label", "使用参考音频 " + ref.name);
           box.onchange = () => {
             if (box.checked) ui.selectedRefs.add(ref.id); else ui.selectedRefs.delete(ref.id);
             row.classList.toggle("selected", box.checked);
@@ -252,11 +288,6 @@
           meta.textContent = fmtDuration(ref.duration) + " · " + formatBytes(ref.size);
           info.append(name, meta);
 
-          const player = document.createElement("audio");
-          player.controls = true;
-          player.preload = "none";
-          player.src = ref.url;
-
           const remove = document.createElement("button");
           remove.type = "button";
           remove.className = "plain audio-ref-del";
@@ -264,7 +295,14 @@
           remove.title = "移除 " + ref.name;
           remove.onclick = () => deleteRef(ref);
 
-          row.append(check, info, player, remove);
+          top.append(check, info, remove);
+
+          const player = document.createElement("audio");
+          player.controls = true;
+          player.preload = "none";
+          player.src = ref.url;
+
+          row.append(top, player);
           return row;
         }));
       }
@@ -476,6 +514,7 @@
     const label = state === "running" ? "进行中" : state === "stopping" ? "正在停止" : state === "done" ? "已完成" : state === "error" ? "失败" : state === "stopped" ? "已停止" : "空闲";
     el("State").textContent = (data.message || "等待开始") + (running && Number.isFinite(Number(data.progress)) ? " · " + label + " " + Math.round(Number(data.progress) || 0) + "%" : "");
     el("State").dataset.state = state;
+    if (el("TaskCard")) el("TaskCard").dataset.state = state;
     el("Stop").hidden = state !== "running";
     el("Progress").hidden = !running;
     if (running) el("Progress").value = Number(data.progress) || 0;
@@ -535,6 +574,12 @@
 
   function syncEngineFields() {
     const engine = currentEngine();
+    const pills = el("TtsEnginePills");
+    if (pills) {
+      for (const btn of pills.querySelectorAll("[data-tts-engine]")) {
+        btn.setAttribute("aria-checked", String(btn.dataset.ttsEngine === engine));
+      }
+    }
     el("RefTextFields").hidden = engine === "voxcpm";
     el("SovitsFields").hidden = engine !== "sovits";
     el("QwenFields").hidden = engine !== "qwen";
@@ -897,6 +942,77 @@
       }
     };
   }
+
+  function setAudioMode(mode) {
+    const next = mode === "vc" || mode === "train" ? mode : "tts";
+    ui.activeMode = next;
+    const map = { tts: "TtsCard", vc: "VcCard", train: "TrainCard" };
+    for (const [key, id] of Object.entries(map)) {
+      const panel = el(id);
+      if (panel) panel.hidden = key !== next;
+    }
+    const bar = el("ModeBar");
+    if (bar) {
+      for (const tab of bar.querySelectorAll("[data-audio-mode]")) {
+        tab.setAttribute("aria-selected", String(tab.dataset.audioMode === next));
+      }
+    }
+  }
+  const modeBar = el("ModeBar");
+  if (modeBar) {
+    const tabs = Array.from(modeBar.querySelectorAll("[data-audio-mode]"));
+    for (const tab of tabs) {
+      tab.onclick = () => setAudioMode(tab.dataset.audioMode);
+      tab.onkeydown = event => {
+        const idx = tabs.indexOf(tab);
+        if (event.key === "ArrowRight") { event.preventDefault(); const n = tabs[(idx + 1) % tabs.length]; n.focus(); setAudioMode(n.dataset.audioMode); }
+        else if (event.key === "ArrowLeft") { event.preventDefault(); const n = tabs[(idx - 1 + tabs.length) % tabs.length]; n.focus(); setAudioMode(n.dataset.audioMode); }
+      };
+    }
+  }
+  const toggleDrawer = force => {
+    const drawer = el("EngineCard");
+    const toggle = el("EngineToggle");
+    if (!drawer || !toggle) return;
+    ui.engineDrawerTouched = true;
+    const open = typeof force === "boolean" ? force : drawer.hidden;
+    drawer.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  if (el("EngineToggle")) el("EngineToggle").onclick = () => toggleDrawer();
+  if (el("EngineClose")) el("EngineClose").onclick = () => toggleDrawer(false);
+  if (el("TtsEnginePills")) {
+    for (const btn of el("TtsEnginePills").querySelectorAll("[data-tts-engine]")) {
+      btn.onclick = () => {
+        el("Engine").value = btn.dataset.ttsEngine;
+        syncEngineFields();
+      };
+    }
+  }
+  const syncTextCount = () => {
+    if (el("TextCount")) el("TextCount").textContent = el("Text").value.length + " / 3000";
+  };
+  el("Text").addEventListener("input", syncTextCount);
+  syncTextCount();
+  const syncPresetChips = (attr, inputId) => {
+    const val = String(el(inputId)?.value ?? "");
+    for (const chip of document.querySelectorAll("#paneAudio [" + attr + "]")) {
+      chip.setAttribute("aria-pressed", String(chip.getAttribute(attr) === val));
+    }
+  };
+  for (const chip of document.querySelectorAll("#paneAudio [data-pitch]")) {
+    chip.onclick = () => { el("Pitch").value = chip.dataset.pitch; syncPresetChips("data-pitch", "Pitch"); };
+  }
+  el("Pitch").addEventListener("input", () => syncPresetChips("data-pitch", "Pitch"));
+  syncPresetChips("data-pitch", "Pitch");
+  for (const chip of document.querySelectorAll("#paneAudio [data-epochs]")) {
+    chip.onclick = () => { el("TrainEpochs").value = chip.dataset.epochs; syncPresetChips("data-epochs", "TrainEpochs"); };
+  }
+  if (el("TrainEpochs")) {
+    el("TrainEpochs").addEventListener("input", () => syncPresetChips("data-epochs", "TrainEpochs"));
+    syncPresetChips("data-epochs", "TrainEpochs");
+  }
+  setAudioMode("tts");
 
   window.refreshAudio = refresh;
   syncEngineFields();
