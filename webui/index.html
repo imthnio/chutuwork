@@ -85,7 +85,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <button role="tab" id="tabBtnKrea" aria-controls="paneKrea" aria-selected="true" title="Krea 2（Alt+1）"><svg class="ico" aria-hidden="true"><use href="#layers"/></svg><span>Krea 2</span></button>
       <button role="tab" id="tabBtnGem" aria-controls="paneGem" aria-selected="false" aria-label="Anima-Gem" title="Anima-Gem（Alt+2）"><svg class="ico" aria-hidden="true"><use href="#photo"/></svg><span>Anima<span class="nav-long">-Gem</span></span></button>
       <button role="tab" id="tabBtnH3" aria-controls="paneH3" aria-selected="false" aria-label="MINIMAX-H3" title="MINIMAX-H3（Alt+3）"><svg class="ico" aria-hidden="true"><use href="#play"/></svg><span><span class="nav-long">MINIMAX-</span>H3</span></button>
-      <button role="tab" id="tabBtnAudio" aria-controls="paneAudio" aria-selected="false" title="语音工坊（Alt+4）"><svg class="ico" aria-hidden="true"><use href="#mic"/></svg><span>语音工坊</span></button>
+      <button role="tab" id="tabBtnAudio" aria-controls="paneAudio" aria-selected="false" title="GPT-SoVITS 语音工坊（Alt+4）"><svg class="ico" aria-hidden="true"><use href="#mic"/></svg><span>GPT-SoVITS</span></button>
       <button role="tab" id="tabBtnFiles" aria-controls="paneFiles" aria-selected="false" title="文件管理（Alt+5）"><svg class="ico" aria-hidden="true"><use href="#folder"/></svg><span>文件管理</span><small class="nav-count" id="filesCountBadge">0</small></button>
     </nav>
 
@@ -1038,15 +1038,15 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   <div class="desk-grid">
     <div class="stack">
       <section class="sheet" id="audioEngineCard">
-        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg>语音引擎</h2><span class="badge" id="audioEngineBadge">检查中</span></div>
-        <p>文字克隆使用 <b>VoxCPM2</b>（30 种语言、短参考音频零样本克隆）；音色转换使用 <b>RVC</b>（加载你自己训练的 .pth 音色）。两套环境独立安装，不影响出图与视频。</p>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#cpu"/></svg>GPT-SoVITS 语音引擎</h2><span class="badge" id="audioEngineBadge">检查中</span></div>
+        <p>文字克隆主引擎为 <b>GPT-SoVITS v2</b>（bilibili 开源，短参考音频即可零样本克隆）；可选 <b>Qwen3-TTS</b>（阿里开源，约 3 秒参考、10 种语言、Apache-2.0）与 <b>VoxCPM2</b>（30 种语言）；<b>RVC</b> 负责加载你自己训练的 .pth 音色做转换。四套环境独立安装，不影响出图与视频。</p>
         <div id="audioRuntimeChips" class="audio-chips" aria-live="polite"></div>
-        <p class="optimize-hint" id="audioRuntimeHint">首次使用需安装独立运行环境并下载约 5 GB 模型，建议预留 20 GB 磁盘空间与 NVIDIA 显卡。</p>
+        <p class="optimize-hint" id="audioRuntimeHint">首次使用需安装独立运行环境并下载 GPT-SoVITS、Qwen3-TTS 0.6B、VoxCPM2、RVC 的权重，建议预留 45 GB 磁盘空间与 NVIDIA 显卡。</p>
         <button class="btn btn-soft" id="audioInstallBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>安装 / 补全语音引擎</button>
       </section>
       <section class="sheet" id="audioRefsCard">
         <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#mic"/></svg>参考音频</h2><span class="badge">可多段 · 最多 8 段</span></div>
-        <p>上传你想克隆的音色片段，可一次选择多段。文字转语音会按勾选顺序拼接参考（只取前 45 秒）；音色转换时选择其中一段作为原声。建议每段 3–10 秒清晰人声。</p>
+        <p>上传你想克隆的音色片段，可一次选择多段。GPT-SoVITS 与 Qwen3-TTS 只使用勾选的第一段作为参考（建议 3–10 秒清晰人声）；VoxCPM2 会按勾选顺序拼接参考（只取前 45 秒）；RVC 音色转换时选择其中一段作为原声。</p>
         <label class="file-drop file-drop-sm" for="audioRefInput">
           <input class="file-drop-input" id="audioRefInput" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg,.opus,.webm,.aac,.mp4" multiple aria-label="上传参考音频">
           <span class="file-drop-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#up"/></svg></span>
@@ -1056,19 +1056,97 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <div id="audioRefList" class="audio-ref-list"></div>
       </section>
       <section class="sheet" id="audioTtsCard">
-        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>文字生成语音</h2><span class="badge">VoxCPM2 · 零样本克隆</span></div>
-        <p>勾选参考音频并输入台词，模型会按参考音色生成新的中文、英文或其他语言语音。多段参考会合并为同一音色的提示。</p>
+        <div class="block-head"><h2><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>文字生成语音</h2><span class="badge" id="audioTtsBadge">GPT-SoVITS v2 · 零样本克隆</span></div>
+        <p id="audioTtsDesc">勾选参考音频并输入台词，GPT-SoVITS 会用第一段参考音色生成新的中文、英文、日文、粤语或韩语语音。填写第一段参考的准确台词可明显提升相似度；不填也能用无参考台词模式合成。</p>
         <form id="audioTtsForm">
+          <label for="audioEngine">克隆引擎</label>
+          <select id="audioEngine">
+            <option value="sovits" selected>GPT-SoVITS v2（推荐 · 中文稳定，零样本克隆）</option>
+            <option value="qwen">Qwen3-TTS（阿里开源 · 3 秒参考 · 10 种语言 · Apache-2.0）</option>
+            <option value="voxcpm">VoxCPM2（30 种语言，短参考零样本克隆）</option>
+          </select>
           <label for="audioText">要说的文字</label>
-          <textarea id="audioText" required maxlength="3000" rows="5" placeholder="例如：欢迎来到语音工坊，这是一段用参考音色生成的旁白。"></textarea>
+          <textarea id="audioText" required maxlength="3000" rows="5" placeholder="例如：欢迎使用 GPT-SoVITS，这是一段用参考音色生成的旁白。"></textarea>
           <p class="optimize-hint" id="audioTtsRefsHint">还没有参考音频，请先在上方上传。</p>
+          <div id="audioRefTextFields">
+            <label for="audioRefText">第一段参考音频说了什么（可选）</label>
+            <textarea id="audioRefText" maxlength="600" rows="2" placeholder="按第一段参考音频的实际台词填写，例如：今天天气不错，我们出去走走吧。填写后克隆相似度更高；留空则只用声纹特征（无参考台词模式）。"></textarea>
+          </div>
+          <div id="audioSovitsFields">
+            <div class="field-grid">
+              <label>目标语言<select id="audioTextLang">
+                <option value="auto" selected>自动识别（多语种混合）</option>
+                <option value="zh">中文（可混英文）</option>
+                <option value="en">英文</option>
+                <option value="ja">日文（可混英文）</option>
+                <option value="yue">粤语（可混英文）</option>
+                <option value="ko">韩语（可混英文）</option>
+                <option value="all_zh">全部按中文</option>
+                <option value="all_ja">全部按日文</option>
+                <option value="all_yue">全部按粤语</option>
+                <option value="all_ko">全部按韩语</option>
+                <option value="auto_yue">自动识别（中文按粤语）</option>
+              </select></label>
+              <label>参考台词语言<select id="audioPromptLang">
+                <option value="auto" selected>自动识别</option>
+                <option value="zh">中文</option>
+                <option value="en">英文</option>
+                <option value="ja">日文</option>
+                <option value="yue">粤语</option>
+                <option value="ko">韩语</option>
+              </select></label>
+            </div>
+          </div>
+          <div id="audioQwenFields" hidden>
+            <label>Qwen3-TTS 模型规格<select id="audioQwenModel">
+              <option value="0.6B" selected>0.6B-Base（约 2.5 GB · 省显存 · 默认）</option>
+              <option value="1.7B">1.7B-Base（约 4.5 GB · 更自然 · 首次选用自动下载）</option>
+            </select></label>
+            <div class="field-grid">
+              <label>目标语言<select id="audioQwenLang">
+                <option value="auto" selected>自动识别</option>
+                <option value="zh">中文</option>
+                <option value="en">英文</option>
+                <option value="ja">日文</option>
+                <option value="ko">韩语</option>
+                <option value="de">德语</option>
+                <option value="fr">法语</option>
+                <option value="ru">俄语</option>
+                <option value="pt">葡萄牙语</option>
+                <option value="es">西班牙语</option>
+                <option value="it">意大利语</option>
+              </select></label>
+            </div>
+            <p class="optimize-hint">Qwen3-TTS 只使用勾选的第一段参考音频，官方建议约 3 秒以上干净人声。支持中文、英文、日文、韩文、德文、法文、俄文、葡萄牙文、西班牙文、意大利文共 10 种语言，模型权重与代码为 Apache-2.0 许可。</p>
+          </div>
           <details>
             <summary>高级设置</summary>
-            <div class="field-grid">
-              <label>采样步数<input id="audioSteps" type="number" min="4" max="30" step="1" value="10" required></label>
-              <label>引导强度 CFG<input id="audioCfg" type="number" min="1" max="3" step="0.1" value="2" required></label>
+            <div id="audioSovitsAdvanced">
+              <div class="field-grid">
+                <label>语速倍率<input id="audioSpeed" type="number" min="0.5" max="2" step="0.05" value="1" required></label>
+                <label>温度 temperature<input id="audioTemperature" type="number" min="0.1" max="2" step="0.05" value="1" required></label>
+                <label>Top-K 采样<input id="audioTopK" type="number" min="1" max="50" step="1" value="15" required></label>
+                <label>重复惩罚<input id="audioRepetition" type="number" min="1" max="2" step="0.05" value="1.35" required></label>
+                <label>随机种子<input id="audioSeed" type="number" min="-1" max="2147483647" step="1" value="-1" required></label>
+              </div>
+              <p>种子填 -1 每次随机；固定数字可复现同一结果。语速 1 为原速；重复、漏字时可把温度降到 0.8 左右或提高重复惩罚。</p>
             </div>
-            <p>10 步适合快速试听；提高步数或 CFG 可增强细节，也会增加耗时。</p>
+            <div id="audioQwenAdvanced" hidden>
+              <div class="field-grid">
+                <label>温度 temperature<input id="audioQwenTemperature" type="number" min="0.1" max="2" step="0.05" value="0.9" required></label>
+                <label>Top-K 采样<input id="audioQwenTopK" type="number" min="1" max="100" step="1" value="50" required></label>
+                <label>重复惩罚<input id="audioQwenRepetition" type="number" min="1" max="2" step="0.05" value="1.05" required></label>
+                <label>随机种子<input id="audioQwenSeed" type="number" min="-1" max="2147483647" step="1" value="-1" required></label>
+              </div>
+              <p>以上为 Qwen3-TTS 官方 Base 推荐默认值。种子填 -1 每次随机；固定数字可复现同一结果。</p>
+            </div>
+            <div id="audioVoxAdvanced" hidden>
+              <div class="field-grid">
+                <label>采样步数<input id="audioSteps" type="number" min="4" max="30" step="1" value="10" required></label>
+                <label>引导强度 CFG<input id="audioCfg" type="number" min="1" max="3" step="0.1" value="2" required></label>
+              </div>
+              <p>10 步适合快速试听；提高步数或 CFG 可增强细节，也会增加耗时。</p>
+            </div>
           </details>
           <button class="btn btn-primary btn-lg" id="audioTtsStart" type="submit" disabled><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>生成克隆语音</button>
         </form>
@@ -1133,7 +1211,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <details id="audioLogBox" class="audio-log-box" hidden><summary>运行日志</summary><pre id="audioLogs" class="log-box"></pre></details>
       <div class="block-head audio-history-head"><h2>历史成品</h2><small id="audioOutputCount">0 条</small></div>
       <div id="audioHistory" class="audio-history"><p class="audio-none">还没有生成记录。</p></div>
-      <p class="audio-tech">参考音频克隆：<a href="https://github.com/OpenBMB/VoxCPM" target="_blank" rel="noopener">VoxCPM2</a>（Apache-2.0） · 音色转换：<a href="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI" target="_blank" rel="noopener">RVC</a>（MIT）</p>
+      <p class="audio-tech">文字克隆：<a href="https://github.com/bilibili/GPT-SoVITS" target="_blank" rel="noopener">GPT-SoVITS</a>（MIT） · <a href="https://github.com/QwenLM/Qwen3-TTS" target="_blank" rel="noopener">Qwen3-TTS</a>（Apache-2.0） · <a href="https://github.com/OpenBMB/VoxCPM" target="_blank" rel="noopener">VoxCPM2</a>（Apache-2.0） · 音色转换：<a href="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI" target="_blank" rel="noopener">RVC</a>（MIT）</p>
     </section>
   </div>
 </div>
@@ -1186,7 +1264,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     </section>
     <section class="sheet">
       <div class="block-head"><h2>退租前清理</h2><button class="btn btn-danger" id="privacyOpen" onclick="previewPrivacy()">一键清除隐私数据</button></div>
-      <p>此处只清理 Krea 2 项目数据。Anima-Gem 和 H3 的个人文件可在卸载时勾选清理。参考音频、音色和语音成品请到语音工坊分别删除。</p>
+      <p>此处只清理 Krea 2 项目数据。Anima-Gem 和 H3 的个人文件可在卸载时勾选清理。参考音频、音色和语音成品请到 GPT-SoVITS 语音工坊分别删除。</p>
     </section>
   </div>
 </div>
@@ -1253,7 +1331,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
 </dialog>
 <dialog id="privacyDialog" aria-labelledby="privacyTitle">
   <h2 id="privacyTitle">清除训练机隐私数据</h2>
-  <p>以下内容来自 Krea 2 的全部项目，包括共用 output 目录下的模型和图片。Anima-Gem 和 H3 文件请在卸载时另行清理。语音工坊中的音频、台词及音色不会被清理。删除后无法恢复，请先下载需要保留的文件。</p>
+  <p>以下内容来自 Krea 2 的全部项目，包括共用 output 目录下的模型和图片。Anima-Gem 和 H3 文件请在卸载时另行清理。GPT-SoVITS 语音工坊中的音频、台词及音色不会被清理。删除后无法恢复，请先下载需要保留的文件。</p>
   <div id="privacyInfo"></div>
   <p>保留运行环境、底模和硬件配置。不涉及其他应用、云平台快照或你的本机文件。普通删除不保证磁盘无法恢复。</p>
   <label for="privacyAnswer">输入「清除隐私」确认</label><input id="privacyAnswer" autocomplete="off">
@@ -2497,9 +2575,9 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     if(tab==="audio") window.refreshAudio?.(true);
     else byId("paneAudio").querySelectorAll("audio").forEach(player=>player.pause());
     byId("envBtn").hidden = tab === "train" || (tab === "gem" && !!window.gemTrainingMode);
-    setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",h3:"MINIMAX-H3",audio:"语音工坊",files:"文件管理"}[tab]);
-    document.title = {train:"Krea 2 · LoRA 训练",gen:"Krea 2 · 图像生成",gem:"Anima-Gem",h3:"MINIMAX-H3",audio:"语音工坊",files:"文件管理"}[tab] + " · 出图工作台";
-    setText("pageSub", {train:"日系插画 LoRA 训练与图像生成",gen:"日系插画图像生成与参考图重绘",gem:"Anima-Gem 2.9B · 二次元出图与角色训练",h3:"MINIMAX-H3 · 视频生成与角色 LoRA 训练",audio:"VoxCPM2 参考音频克隆 · RVC 自训练音色转换",files:"统一管理模型、生成图片与视频成品"}[tab]);
+    setText("pageTitle", {train:"Krea 2",gen:"Krea 2",gem:"Anima-Gem",h3:"MINIMAX-H3",audio:"GPT-SoVITS",files:"文件管理"}[tab]);
+    document.title = {train:"Krea 2 · LoRA 训练",gen:"Krea 2 · 图像生成",gem:"Anima-Gem",h3:"MINIMAX-H3",audio:"GPT-SoVITS 语音工坊",files:"文件管理"}[tab] + " · 出图工作台";
+    setText("pageSub", {train:"日系插画 LoRA 训练与图像生成",gen:"日系插画图像生成与参考图重绘",gem:"Anima-Gem 2.9B · 二次元出图与角色训练",h3:"MINIMAX-H3 · 视频生成与角色 LoRA 训练",audio:"GPT-SoVITS · Qwen3-TTS · VoxCPM2 零样本克隆 · RVC 自训练音色转换",files:"统一管理模型、生成图片与视频成品"}[tab]);
     try { sessionStorage.setItem("krea2_tab", tab); } catch {}
     if(!opts.fromHistory) writeRoute(tab, true);
     routeStarted=true;
