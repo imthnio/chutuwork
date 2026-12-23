@@ -1223,6 +1223,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           </details>
           <div class="audio-cta-row">
             <button class="btn btn-primary btn-lg" id="audioTtsStart" type="submit" disabled><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>生成克隆语音</button>
+            <small class="audio-cta-hint" id="audioTtsReason" hidden></small>
           </div>
         </form>
       </section>
@@ -1275,6 +1276,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           </details>
           <div class="audio-cta-row">
             <button class="btn btn-primary btn-lg" id="audioVcStart" type="submit" disabled><svg class="ico" aria-hidden="true"><use href="#pulse"/></svg>转换为目标音色</button>
+            <small class="audio-cta-hint" id="audioVcReason" hidden></small>
           </div>
         </form>
       </section>
@@ -1312,6 +1314,7 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
           </details>
           <div class="audio-cta-row">
             <button class="btn btn-primary btn-lg" id="audioTrainStart" type="submit" disabled><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>开始训练音色</button>
+            <small class="audio-cta-hint" id="audioTrainReason" hidden></small>
           </div>
         </form>
       </section>

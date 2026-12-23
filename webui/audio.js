@@ -564,11 +564,38 @@
     let engineReady = !!runtime.tts_ready;
     if (engine === "sovits") engineReady = !!(runtime.sovits_runtime && runtime.ffmpeg);
     else if (engine === "qwen") engineReady = !!(runtime.qwen_runtime && runtime.ffmpeg);
-    el("TtsStart").disabled = blocked || !engineReady || orderedSelected().length === 0 || !el("Text").value.trim();
+    const refsCount = orderedSelected().length;
+    const hasText = !!el("Text").value.trim();
+    el("TtsStart").disabled = blocked || !engineReady || refsCount === 0 || !hasText;
     el("VcStart").disabled = blocked || !runtime.rvc_ready || !ui.sourceId || !ui.voiceId;
     if (el("TrainStart")) {
-      el("TrainStart").disabled = blocked || !runtime.rvc_ready || orderedSelected().length === 0 || !el("TrainName").value.trim();
+      el("TrainStart").disabled = blocked || !runtime.rvc_ready || refsCount === 0 || !el("TrainName").value.trim();
     }
+    const setReason = (id, text) => {
+      const node = el(id);
+      if (!node) return;
+      node.textContent = text || "";
+      node.hidden = !text;
+    };
+    const busyMsg = stateRunning()
+      ? (ui.data?.mode === "install" ? "正在安装语音引擎，完成后即可开始" : "当前有语音任务进行中，请等待完成")
+      : isBusy() ? "工作台有其他任务或上传进行中，请稍候" : "";
+    const engineName = engine === "sovits" ? "GPT-SoVITS v2" : engine === "qwen" ? "Qwen3-TTS" : "VoxCPM2";
+    const ttsReason = busyMsg
+      || (!engineReady ? engineName + " 尚未安装，请在右上角「引擎管理」安装或切换已就绪引擎" : "")
+      || (refsCount === 0 ? "请先在上方勾选至少 1 段参考音频" : "")
+      || (!hasText ? "请先输入要合成的台词内容" : "");
+    setReason("TtsReason", ttsReason);
+    const vcReason = busyMsg
+      || (!runtime.rvc_ready ? "RVC 引擎尚未安装，请在右上角「引擎管理」安装" : "")
+      || (!ui.sourceId ? "请先选择一段原声音频" : "")
+      || (!ui.voiceId ? "请先在下方上传或训练一个 RVC 音色" : "");
+    setReason("VcReason", vcReason);
+    const trainReason = busyMsg
+      || (!runtime.rvc_ready ? "RVC 引擎尚未安装，请在右上角「引擎管理」安装" : "")
+      || (refsCount === 0 ? "请先在上方勾选至少 1 段干声素材" : "")
+      || (!el("TrainName")?.value.trim() ? "请先输入音色名称" : "");
+    setReason("TrainReason", trainReason);
     syncInstallButton();
   }
 
