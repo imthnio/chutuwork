@@ -691,6 +691,26 @@ def _normalize_vc_source(item: dict, output: Path, runner=None) -> Path:
     return output
 
 
+def _clamp_wav_duration(path: Path, min_sec: float, max_sec: float) -> None:
+    """Ensure a PCM WAV sits strictly within [min_sec, max_sec] (e.g. GPT-SoVITS 3-10s rule)."""
+    duration = _wav_duration(path)
+    if duration is None or (min_sec <= duration <= max_sec):
+        return
+    with wave.open(str(path), "rb") as reader:
+        params = reader.getparams()
+        frames = reader.readframes(reader.getnframes())
+    frame_bytes = params.nchannels * params.sampwidth
+    min_bytes = int(min_sec * params.framerate) * frame_bytes
+    max_bytes = int(max_sec * params.framerate) * frame_bytes
+    if len(frames) > max_bytes:
+        frames = frames[:max_bytes]
+    elif len(frames) < min_bytes:
+        frames = frames + bytes(min_bytes - len(frames))
+    with wave.open(str(path), "wb") as writer:
+        writer.setparams(params)
+        writer.writeframes(frames)
+
+
 def _normalize_sovits_reference(item: dict, output: Path, rate: int = 32000, runner=None) -> Path:
     """Decode any accepted upload to the mono PCM WAV a cloning engine expects."""
     ffmpeg = _ffmpeg_bin()
@@ -1428,6 +1448,7 @@ def install(app, state) -> None:
                             current.update(progress=8, message="正在整理 GPT-SoVITS 参考音频…")
                         first = refs[0]
                         reference = _normalize_sovits_reference(first, tmp / "reference.wav", runner=run_tool)
+                        _clamp_wav_duration(reference, 3.2, 9.8)
                         with state.lock:
                             if current["state"] != "running":
                                 return
