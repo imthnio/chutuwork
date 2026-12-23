@@ -40,7 +40,7 @@ def build_configs(checkout: Path, device: str) -> dict:
     return {
         "custom": {
             "device": device,
-            "is_half": False,
+            "is_half": device.startswith("cuda"),
             "version": VERSION,
             "t2s_weights_path": str(
                 models / "gsv-v2final-pretrained" / "s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt"

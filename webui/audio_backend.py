@@ -127,16 +127,16 @@ class TTSJob(BaseModel):
     qwen_model: Literal["0.6B", "1.7B"] = "0.6B"
     text: str = Field(..., min_length=1, max_length=TTS_MAX_TEXT)
     refs: list[str] = Field(..., min_length=1, max_length=MAX_REFS)
-    steps: int = Field(16, ge=4, le=30)
-    cfg: float = Field(1.6, ge=1.0, le=3.0, allow_inf_nan=False)
+    steps: int = Field(10, ge=4, le=30)
+    cfg: float = Field(2.0, ge=1.0, le=3.0, allow_inf_nan=False)
     # GPT-SoVITS-only controls. ``ref_text`` is the transcript of the FIRST
     # selected reference clip; when empty upstream runs in text-free mode.
     ref_text: str = Field("", max_length=600)
     text_lang: str = "auto"
     prompt_lang: str = "auto"
-    speed_factor: float = Field(1.1, ge=0.5, le=2.0, allow_inf_nan=False)
-    temperature: float = Field(0.8, ge=0.1, le=2.0, allow_inf_nan=False)
-    top_k: int = Field(12, ge=1, le=100)
+    speed_factor: float = Field(1.0, ge=0.5, le=2.0, allow_inf_nan=False)
+    temperature: float = Field(1.0, ge=0.1, le=2.0, allow_inf_nan=False)
+    top_k: int = Field(15, ge=1, le=100)
     repetition_penalty: float = Field(1.35, ge=1.0, le=2.0, allow_inf_nan=False)
     seed: int = Field(-1, ge=-1, le=2_147_483_647)
 
@@ -705,14 +705,7 @@ def _clamp_wav_duration(path: Path, min_sec: float, max_sec: float) -> None:
     if len(frames) > max_bytes:
         frames = frames[:max_bytes]
     elif len(frames) < min_bytes:
-        # Repeat the clip with a short 0.18s natural breath pause instead of long dead
-        # silence so GPT-SoVITS keeps a normal speaking pace instead of slowing down.
-        pause = bytes(int(0.18 * params.framerate) * frame_bytes)
-        unit = frames
-        while len(frames) < min_bytes:
-            frames = frames + pause + unit
-        if len(frames) > max_bytes:
-            frames = frames[:max_bytes]
+        frames = frames + bytes(min_bytes - len(frames))
     with wave.open(str(path), "wb") as writer:
         writer.setparams(params)
         writer.writeframes(frames)

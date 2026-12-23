@@ -1197,29 +1197,29 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
             <summary>高级合成参数</summary>
             <div id="audioSovitsAdvanced">
               <div class="field-grid">
-                <label>语速倍率<input id="audioSpeed" type="number" min="0.5" max="2" step="0.05" value="1.1" required></label>
-                <label>温度 temperature<input id="audioTemperature" type="number" min="0.1" max="2" step="0.05" value="0.8" required></label>
-                <label>Top-K 采样<input id="audioTopK" type="number" min="1" max="100" step="1" value="12" required></label>
+                <label>语速倍率<input id="audioSpeed" type="number" min="0.5" max="2" step="0.05" value="1" required></label>
+                <label>温度 temperature<input id="audioTemperature" type="number" min="0.1" max="2" step="0.05" value="1" required></label>
+                <label>Top-K 采样<input id="audioTopK" type="number" min="1" max="100" step="1" value="15" required></label>
                 <label>重复惩罚<input id="audioRepetition" type="number" min="1" max="2" step="0.05" value="1.35" required></label>
                 <label>随机种子<input id="audioSeed" type="number" min="-1" max="2147483647" step="1" value="-1" required></label>
               </div>
-              <p>默认已调为自然日常说话参数（温度 0.8、Top-K 12）；种子填 -1 每次随机。</p>
+              <p>GPT-SoVITS v2 官方默认参数；种子填 -1 每次随机。</p>
             </div>
             <div id="audioQwenAdvanced" hidden>
               <div class="field-grid">
-                <label>温度 temperature<input id="audioQwenTemperature" type="number" min="0.1" max="2" step="0.05" value="0.75" required></label>
-                <label>Top-K 采样<input id="audioQwenTopK" type="number" min="1" max="100" step="1" value="30" required></label>
+                <label>温度 temperature<input id="audioQwenTemperature" type="number" min="0.1" max="2" step="0.05" value="0.9" required></label>
+                <label>Top-K 采样<input id="audioQwenTopK" type="number" min="1" max="100" step="1" value="50" required></label>
                 <label>重复惩罚<input id="audioQwenRepetition" type="number" min="1" max="2" step="0.05" value="1.05" required></label>
                 <label>随机种子<input id="audioQwenSeed" type="number" min="-1" max="2147483647" step="1" value="-1" required></label>
               </div>
-              <p>默认已调为自然平稳说话参数；固定种子可复现同一次合成。</p>
+              <p>Qwen3-TTS 官方 Base 推荐默认值；固定种子可复现同一次合成。</p>
             </div>
             <div id="audioVoxAdvanced" hidden>
               <div class="field-grid">
-                <label>采样步数<input id="audioSteps" type="number" min="4" max="30" step="1" value="16" required></label>
-                <label>引导强度 CFG<input id="audioCfg" type="number" min="1" max="3" step="0.1" value="1.6" required></label>
+                <label>采样步数<input id="audioSteps" type="number" min="4" max="30" step="1" value="10" required></label>
+                <label>引导强度 CFG<input id="audioCfg" type="number" min="1" max="3" step="0.1" value="2" required></label>
               </div>
-              <p>默认 16 步 + CFG 1.6 可减少空旷感与回声、贴近自然干声；如参考音频本身带混响，建议只勾选 1 段最干净的干声。</p>
+              <p>VoxCPM2 官方默认参数（10 步 / CFG 2.0）。</p>
             </div>
           </details>
           <div class="audio-cta-row">
