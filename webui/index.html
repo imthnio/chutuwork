@@ -1234,9 +1234,16 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         <p class="audio-panel-desc">选择一段原声音频与目标 RVC 音色，保留原说话节奏和情绪，仅替换为目标声线。</p>
         <form id="audioVcForm" class="audio-form">
           <div class="field-grid">
-            <label>原声音频<select id="audioVcSource" required><option value="">先上传参考音频</option></select></label>
+            <div>
+              <div class="audio-field-head" style="margin-bottom:0">
+                <label for="audioVcSource">原声音频（要转换的录音 / 歌声）</label>
+                <label class="plain audio-quick-upload" for="audioRefInput"><svg class="ico" aria-hidden="true"><use href="#up"/></svg>上传原声音频</label>
+              </div>
+              <select id="audioVcSource" required><option value="">先上传原声音频</option></select>
+            </div>
             <label>目标音色<select id="audioVcVoice" required><option value="">先上传或训练 .pth 音色</option></select></label>
           </div>
+          <p class="upload-hint" id="audioVcRefMsg" role="status"></p>
           <p class="audio-context-tip" id="audioVoiceMeta"></p>
           <div class="audio-pitch-row">
             <label for="audioPitch">变调（半音）<input id="audioPitch" type="number" min="-24" max="24" step="1" value="0" required></label>
