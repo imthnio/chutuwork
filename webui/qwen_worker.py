@@ -155,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         job = json.loads(args.job.read_text(encoding="utf-8"))
         if not isinstance(job, dict):
-            raise ValueError("任务文件格式错误")
+            raise TypeError("任务文件格式错误")
         run_job(job)
         return 0
     except KeyboardInterrupt:

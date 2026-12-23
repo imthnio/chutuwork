@@ -341,9 +341,7 @@ def sovits_core_assets_ready(work: Path) -> bool:
         if not site:
             return False
         dic = site[0] / "pyopenjtalk" / "open_jtalk_dic_utf_8-1.11" / "sys.dic"
-        if dic.is_symlink() or not dic.is_file() or dic.stat().st_size <= 0:
-            return False
-        return True
+        return not (dic.is_symlink() or not dic.is_file() or dic.stat().st_size <= 0)
     except OSError:
         return False
 
@@ -389,9 +387,10 @@ def qwen_model_bad(work: Path, tag: str, *, full: bool) -> list[str]:
     for name, (size, digest) in spec["files"].items():
         file = directory / name
         try:
-            if file.is_symlink() or not file.is_file() or file.stat().st_size != size:
-                bad.append(name)
-            elif full and _sha256(file) != digest:
+            if (
+                file.is_symlink() or not file.is_file() or file.stat().st_size != size
+                or (full and _sha256(file) != digest)
+            ):
                 bad.append(name)
         except OSError:
             bad.append(name)
@@ -724,7 +723,7 @@ def _sovits_archive(root: Path, work: Path, spec: tuple[str, int, str]) -> Path:
     for endpoint in _hf_endpoints(root):
         try:
             print(f"[语音引擎] 下载 GPT-SoVITS 资源 {name} ({size / 1024**2:.1f} MiB)", flush=True)
-            _download_verified(f"{endpoint}/{SOVITS_HF_REPO}/resolve/main/{name}", archive, size, digest)
+            _download_verified(f"{endpoint}/{SOVITS_HF_REPO}/resolve/{SOVITS_HF_REVISION}/{name}", archive, size, digest)
             return archive
         except (OSError, urllib.error.URLError, RuntimeError) as exc:
             errors.append(str(exc))
@@ -763,10 +762,10 @@ def _install_sovits_lexicons(root: Path, work: Path) -> None:
     # 3) open_jtalk_dic_utf_8-1.11 -> pyopenjtalk package directory
     site = list((venv / "lib").glob("python*/site-packages"))
     package = site[0] / "pyopenjtalk" if site else None
-    dic = package / "open_jtalk_dic_utf_8-1.11" / "sys.dic" if package else None
     if package is None or not package.is_dir():
         raise RuntimeError("未找到隔离环境中的 pyopenjtalk，请重新安装 GPT-SoVITS 运行环境")
-    if dic is None or not dic.is_file() or dic.stat().st_size <= 0:
+    dic = package / "open_jtalk_dic_utf_8-1.11" / "sys.dic"
+    if not dic.is_file() or dic.stat().st_size <= 0:
         archive = _sovits_archive(root, work, SOVITS_OPENJTALK_ARCHIVE)
         progress(78, "正在解压 GPT-SoVITS 日文分词词典 Open JTalk")
         _safe_extract_tar(archive, package)
@@ -782,9 +781,10 @@ def _sovits_pretrained_bad(directory: Path, *, full: bool) -> list[str]:
     for name, (size, digest) in SOVITS_PRETRAINED_FILES.items():
         file = directory / "GPT_SoVITS" / name
         try:
-            if file.is_symlink() or not file.is_file() or file.stat().st_size != size:
-                bad.append(name)
-            elif full and _sha256(file) != digest:
+            if (
+                file.is_symlink() or not file.is_file() or file.stat().st_size != size
+                or (full and _sha256(file) != digest)
+            ):
                 bad.append(name)
         except OSError:
             bad.append(name)

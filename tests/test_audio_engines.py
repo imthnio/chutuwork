@@ -9,7 +9,6 @@ import os
 import sys
 import tarfile
 import tempfile
-import threading
 import types
 import unittest
 import wave
@@ -20,8 +19,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from webui import audio_backend as audio
-from webui import audio_setup
-from webui import qwen_worker, sovits_worker
+from webui import audio_setup, qwen_worker, sovits_worker
 from webui.app import AppState, create_app
 
 
@@ -105,6 +103,7 @@ class EngineTests(unittest.TestCase):
         self.assertIn(str((self.root / "extensions/audio-studio/sovits").resolve()), captured["env"]["PYTHONPATH"])
         self.assertNotIn("TORCH_FORCE_WEIGHTS_ONLY_LOAD", captured["env"])
         job = captured["job"]
+        self.assertEqual(job["checkout"], str((self.root / "extensions/audio-studio/sovits").resolve()))
         self.assertEqual(job["text"], "你好，这是 GPT-SoVITS 克隆语音。")
         self.assertEqual(job["text_lang"], "zh")
         self.assertEqual(job["prompt_text"], "这是第一段参考的台词。")
@@ -609,7 +608,7 @@ class SetupUnitTests(unittest.TestCase):
         self.assertFalse(audio_setup.sovits_runtime_ready(self.work))
 
     def test_qwen_runtime_marker_validation(self):
-        base, python = self._fake_runtime(
+        base, _python = self._fake_runtime(
             "qwen", ".venv/bin/python", "qwen_tts/__init__.py", ".ready",
             {"engine": "qwen", "commit": audio_setup.QWEN_COMMIT},
         )
@@ -756,6 +755,25 @@ class SetupUnitTests(unittest.TestCase):
                 func(folder, self.root)
             self.assertEqual(keep.read_text(), "keep")
 
+    def test_sovits_archive_downloads_pinned_revision(self):
+        data = b"lexicon"
+        spec = ("tiny.zip", len(data), hashlib.sha256(data).hexdigest())
+        urls = []
+
+        def fake_download(url, dest, size, digest):
+            urls.append(url)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+
+        with patch.object(audio_setup, "_hf_endpoints", return_value=["https://hf.example"]), \
+             patch.object(audio_setup, "_download_verified", side_effect=fake_download):
+            archive = audio_setup._sovits_archive(self.root, self.work, spec)
+        self.assertEqual(
+            urls,
+            [f"https://hf.example/{audio_setup.SOVITS_HF_REPO}/resolve/{audio_setup.SOVITS_HF_REVISION}/tiny.zip"],
+        )
+        self.assertEqual(archive.read_bytes(), data)
+
     def test_install_orchestration_runs_all_engines(self):
         with patch("webui.audio_setup.studio_dir", return_value=self.work), \
              patch("webui.audio_setup._ensure_ffmpeg") as ffmpeg, \
@@ -804,9 +822,9 @@ class SetupUnitTests(unittest.TestCase):
              patch("webui.audio_setup._install_sovits_assets") as sovits_assets, \
              patch("webui.audio_setup._install_qwen") as qwen, \
              patch("webui.audio_setup._download_qwen_model") as qwen_model, \
-             contextlib.redirect_stdout(io.StringIO()):
-            with self.assertRaises(RuntimeError) as caught:
-                audio_setup.install(self.root)
+             contextlib.redirect_stdout(io.StringIO()), \
+             self.assertRaises(RuntimeError) as caught:
+            audio_setup.install(self.root)
         message = str(caught.exception)
         self.assertIn("部分语音引擎安装未完成", message)
         self.assertIn("VoxCPM2: tts broken", message)

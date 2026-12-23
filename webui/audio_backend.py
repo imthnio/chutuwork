@@ -1,10 +1,11 @@
 """GPT-SoVITS Voice Studio backend.
 
-Three neural runtimes live in isolated virtual environments under
+Four neural runtimes live in isolated virtual environments under
 ``extensions/audio-studio`` and are always launched as subprocesses, so their
 PyTorch / Transformers versions can never disturb Krea 2, Musubi or the WebUI:
 
 * GPT-SoVITS v2 — primary zero-shot cloning TTS (``sovits_worker.py``).
+* Qwen3-TTS — optional zero-shot cloning TTS (``qwen_worker.py``).
 * VoxCPM2 — optional multilingual cloning TTS.
 * RVC — timbre conversion with self-trained voices.
 """
@@ -43,8 +44,6 @@ if __package__:
         SOVITS_VERSION,
         VOXCPM_MODEL_ID,
         default_model_dir,
-        qwen_assets_ready,
-        qwen_dir,
         qwen_model_dir,
         qwen_model_ready,
         qwen_python,
@@ -73,8 +72,6 @@ else:
         SOVITS_VERSION,
         VOXCPM_MODEL_ID,
         default_model_dir,
-        qwen_assets_ready,
-        qwen_dir,
         qwen_model_dir,
         qwen_model_ready,
         qwen_python,
@@ -703,9 +700,11 @@ def _rvc_command(root: Path, job: VCJob, voice: dict, source: Path, output: Path
     return cmd
 
 
-def _sovits_job_payload(job: TTSJob, reference: Path, output: Path) -> dict:
+def _sovits_job_payload(root: Path, job: TTSJob, reference: Path, output: Path) -> dict:
     """Serialise one GPT-SoVITS request for ``sovits_worker.py``."""
+    checkout = str(sovits_dir(studio_dir(root)))
     return {
+        "checkout": checkout,
         "text": job.text.strip(),
         "text_lang": job.text_lang,
         "reference": str(reference),
@@ -1239,7 +1238,7 @@ def install(app, state) -> None:
                                 raise AudioJobError(explicit or "GPT-SoVITS 模型资源下载或校验失败")
                         job_file = tmp / "sovits-job.json"
                         job_file.write_text(
-                            json.dumps(_sovits_job_payload(job, reference, output), ensure_ascii=False),
+                            json.dumps(_sovits_job_payload(root, job, reference, output), ensure_ascii=False),
                             encoding="utf-8",
                         )
                         cmd = _sovits_command(root, job_file)

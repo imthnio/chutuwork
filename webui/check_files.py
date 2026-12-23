@@ -1,5 +1,7 @@
 """模型下载器和 WebUI 共用的轻量文件完整性检查。"""
 
+from __future__ import annotations
+
 import json
 import sys
 from functools import lru_cache
