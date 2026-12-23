@@ -897,18 +897,23 @@
     if (!file.name.toLowerCase().endsWith(".pth")) return showToast("请选择 RVC 的 .pth 音色模型");
     if (file.size > (ui.data?.limits?.voice_model_limit || 600 * 1024**2)) return showToast("音色模型不能超过 600 MB");
     const msg = el("VoiceMsg");
+    const fileMsg = byId("filesAudioVoiceMsg");
+    const setMsg = text => {
+      msg.textContent = text;
+      if (fileMsg) fileMsg.textContent = text;
+    };
     ui.uploading++;
     updateButtons();
     try {
-      msg.textContent = "正在上传音色模型：" + file.name + " · 0%";
+      setMsg("正在上传音色模型：" + file.name + " · 0%");
       const data = await uploadFile(api + "voices?filename=" + encodeURIComponent(file.name), file, (loaded, total) => {
-        msg.textContent = "正在上传音色模型：" + file.name + " · " + Math.round(loaded * 100 / total) + "%";
+        setMsg("正在上传音色模型：" + file.name + " · " + Math.round(loaded * 100 / total) + "%");
       });
       ui.voiceId = data.voice.id;
-      msg.textContent = "已上传音色：" + data.voice.name + (data.voice.has_index ? "（含索引）" : "（未配索引）");
+      setMsg("已上传音色：" + data.voice.name + (data.voice.has_index ? "（含索引）" : "（未配索引）"));
       showToast("已上传 RVC 音色：" + data.voice.name);
     } catch (error) {
-      msg.textContent = "音色上传失败：" + error.message;
+      setMsg("音色上传失败：" + error.message);
       showToast("音色上传失败：" + error.message);
     } finally {
       ui.uploading = Math.max(0, ui.uploading - 1);
