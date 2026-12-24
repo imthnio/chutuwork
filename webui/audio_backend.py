@@ -1035,8 +1035,10 @@ def _stream_process(state, current: dict, cmd: list[str], env: dict[str, str]) -
         stop_event.set()
         if monitor_thread is not None:
             monitor_thread.join(timeout=1.5)
-        if track_net:
-            with state.lock:
+        with state.lock:
+            if getattr(state, "audio_proc", None) is proc:
+                state.audio_proc = None
+            if track_net:
                 current.pop("net", None)
 
 

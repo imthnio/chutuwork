@@ -1693,12 +1693,6 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   }
 
   byId("transfers").ontoggle = updateTransfers;
-  window.addEventListener("beforeunload", e => {
-    if (activeTransfers.size > 0) {
-      e.preventDefault();
-      e.returnValue = "有正在进行的上传或下载，刷新会中断传输。";
-    }
-  });
 
   class Transfer {
     constructor(title, total = 0) {
@@ -3282,6 +3276,8 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       byId("genMsg").dataset.state = g.state;
       byId("genActivity").hidden = g.state!=="running";
       if(g.state==="running") setText("genActivityText",g.message || "正在生成图片…");
+      setText("trainMeta",t.total_epochs ? "第 " + t.epoch + " / " + t.total_epochs + " 轮" + (t.loss ? " · 训练误差 " + t.loss : "") : "");
+      showTiming(t);
       const kDock = byId("kreaTaskDock");
       if (g.state === "running") {
         kDock.classList.remove("idle");
@@ -3309,8 +3305,6 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       } else {
         kDock.classList.add("idle");
       }
-      setText("trainMeta",t.total_epochs ? "第 " + t.epoch + " / " + t.total_epochs + " 轮" + (t.loss ? " · 训练误差 " + t.loss : "") : "");
-      showTiming(t);
       updateLogBox("trainLogs",t.logs);
       updateLogBox("genLogs",g.logs);
       overview();

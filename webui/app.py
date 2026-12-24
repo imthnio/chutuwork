@@ -924,7 +924,7 @@ class UploadLimit:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["method"] in {"POST", "DELETE"}:
+        if scope["type"] == "http" and scope["method"] in {"POST", "PATCH", "DELETE"}:
             request = Request(scope)
             if request.headers.get("sec-fetch-site") == "cross-site":
                 response = JSONResponse({"detail": "请在工作台页面中执行操作"}, status_code=403)

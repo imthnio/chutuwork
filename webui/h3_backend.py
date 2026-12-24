@@ -303,6 +303,7 @@ def install(app, state):
             state.h3_proc = None
 
         def convert():
+            proc = None
             try:
                 with tempfile.TemporaryDirectory(dir=output) as tmp:
                     temp = Path(tmp) / "held.mp4"
@@ -323,6 +324,10 @@ def install(app, state):
                 with state.lock:
                     if current["state"] == "running":
                         current.update(state="error", message="分拍导出失败，请检查原片或磁盘空间")
+            finally:
+                with state.lock:
+                    if state.h3_proc is proc:
+                        state.h3_proc = None
 
         state.run_worker("h3", convert)
         return {"ok": True}
@@ -481,6 +486,7 @@ def install(app, state):
             error = "生成失败，请查看工作台日志" if not setup else "安装失败，请检查 ComfyUI 环境与网络"
             if training:
                 error = "训练失败，请检查显存、训练环境和日志"
+            proc = None
             try:
                 with tempfile.TemporaryDirectory(dir=root / "config") as tmp:
                     if setup:
@@ -542,8 +548,9 @@ def install(app, state):
                                         current.update(progress=30+int(68*n/total),
                                                        message=f"训练 H3 LoRA · {n} / {total} 步")
                                 elif line.startswith("H3:"):
-                                    _, pct, msg = line.strip().split(":", 2)
-                                    current.update(progress=int(pct), message=msg)
+                                    parts = line.strip().split(":", 2)
+                                    if len(parts) == 3 and parts[1].isdigit():
+                                        current.update(progress=int(parts[1]), message=parts[2])
                                 elif line.startswith("GEM:"):
                                     current.update(message=line[4:].strip())
                                 elif line.startswith("FAIL:"):
@@ -580,6 +587,8 @@ def install(app, state):
                         current.update(state="error", message=error)
             finally:
                 with state.lock:
+                    if state.h3_proc is proc:
+                        state.h3_proc = None
                     if state.h3_status is current:
                         current.pop("preview", None)
                         latest.clear()

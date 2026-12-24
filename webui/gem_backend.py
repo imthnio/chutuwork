@@ -426,6 +426,7 @@ def install(app, state):
         def worker():
             result = None
             error = ""
+            proc = None
             try:
                 with tempfile.NamedTemporaryFile("w", encoding="utf-8") as file:
                     json.dump(job, file)
@@ -518,6 +519,9 @@ def install(app, state):
                             or "任务失败，请检查显卡、磁盘空间和工作台日志后重试",
                         )
             finally:
+                with state.lock:
+                    if state.gem_proc is proc:
+                        state.gem_proc = None
                 for p in paths:
                     p.unlink(missing_ok=True)
 

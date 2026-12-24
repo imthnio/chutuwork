@@ -125,7 +125,7 @@ function previewPrompts() {
   }
   previewTimer = setTimeout(async()=>{
     try {
-      const body = {...promptFields(), project:byId("projectName").value.trim(), trigger_word:byId("triggerWord").value.trim()};
+      const body = {...promptFields(), preset:activePresetKey(), project:byId("projectName").value.trim(), trigger_word:byId("triggerWord").value.trim()};
       const res = await request("/api/prompts/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const data = await res.json();
       if (version !== previewVersion) return;

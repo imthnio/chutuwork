@@ -547,6 +547,8 @@ def _git_checkout_rvc(dest: Path, root: Path) -> None:
             _run(["git", "-C", str(tmp), "checkout", "-q", "--detach", RVC_COMMIT], label="检出 RVC 固定版本")
             if not (tmp / "infer" / "cli.py").is_file():
                 raise RuntimeError("缺少 RVC 推理入口")
+            if dest.exists():
+                dest.rmdir()
             tmp.replace(dest)
             return
         except RuntimeError as exc:

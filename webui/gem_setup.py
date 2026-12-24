@@ -268,7 +268,7 @@ def download(path, kind, name, size, digest):
                         now = time.monotonic()
                         loaded = part.stat().st_size
                         transfer(
-                            name, size, loaded, max(0, loaded - last) / (now - started)
+                            name, size, loaded, max(0, loaded - last) / max(0.001, now - started)
                         )
                         started, last = now, loaded
         progress("正在校验 " + name)

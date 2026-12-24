@@ -551,7 +551,7 @@ T恤|t-shirt
 秋季|autumn
 秋日|autumn
 金秋|autumn
-樱花|crocherry blossoms
+樱花|cherry blossoms
 樱花树|cherry blossoms, cherry tree
 樱花瓣|cherry blossoms, falling petals
 樱花飘落|cherry blossoms, falling petals
@@ -966,18 +966,11 @@ T恤|t-shirt
 床|bed
 枕头|pillow
 窗帘|curtain
-镜子? |mirror
 钢琴|piano
 吉他|guitar
 小提琴|violin
-耳机? |headphones
 """
 )
-
-# Delete typos that intentionally demonstrate tolerant tables? Keep only real keys.
-WORDS.pop("镜子? ", None)
-WORDS.pop("耳机? ", None)
-WORDS["樱花"] = "cherry blossoms"
 
 _CN_DIGITS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
 for _word, _num in _CN_DIGITS.items():
