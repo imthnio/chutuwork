@@ -1,7 +1,53 @@
-"""Resolve trained LoRA triggers and keep reference hints subordinate to the target."""
+"""Resolve trained LoRA triggers, Krea 2 sampling defaults, and reference hints."""
 
 import re
 from pathlib import Path
+
+DEFAULT_KREA_ASPECT = "1024x576"
+DEFAULT_KREA_HIRES_SCALE = 1.5
+DEFAULT_KREA_TURBO_STEPS = 8
+DEFAULT_KREA_TURBO_CFG = 1.0
+DEFAULT_KREA_RAW_STEPS = 28
+DEFAULT_KREA_RAW_CFG = 5.5
+DEFAULT_KREA_TURBO_HIRES_STEPS = 10
+DEFAULT_KREA_TURBO_HIRES_START = 6
+DEFAULT_KREA_RAW_HIRES_STEPS = 25
+DEFAULT_KREA_RAW_HIRES_START = 15
+
+
+def hires_target_size(
+    width: int, height: int, scale: float, *, align: int = 16, max_side: int = 2048
+) -> tuple[int, int]:
+    """Compute aligned second-pass dimensions after Lanczos upscaling."""
+    target_w = max(256, min(max_side, round(width * scale / align) * align))
+    target_h = max(256, min(max_side, round(height * scale / align) * align))
+    return target_w, target_h
+
+
+def resolve_hires_schedule_params(
+    *,
+    is_turbo: bool,
+    enabled: bool,
+    scale: float,
+    hires_steps: int,
+    hires_start_step: int | None,
+) -> tuple[bool, float, int, int]:
+    """Resolve effective second-pass upscale scale, total steps, and start step."""
+    if not enabled or scale <= 1.0:
+        return False, 1.0, 0, 0
+    total = (
+        hires_steps
+        if hires_steps > 0
+        else (DEFAULT_KREA_TURBO_HIRES_STEPS if is_turbo else DEFAULT_KREA_RAW_HIRES_STEPS)
+    )
+    if hires_start_step is None:
+        if hires_steps == 0:
+            start = DEFAULT_KREA_TURBO_HIRES_START if is_turbo else DEFAULT_KREA_RAW_HIRES_START
+        else:
+            start = min(total - 1, max(0, round(total * 0.6)))
+    else:
+        start = hires_start_step
+    return True, round(scale, 4), total, start
 
 
 def trained_triggers(history):

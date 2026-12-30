@@ -630,16 +630,16 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
       <p style="margin-top:8px">上方填写的触发词会自动加入提示词，也可以在这里直接写。</p>
       <label for="genAspect">画幅与尺寸</label>
       <select id="genAspect">
-        <option value="1024x1024">1:1 正方形 / 头像主图 (1024×1024)</option>
-        <option value="896x1152">3:4 竖图 / 小红书人像 (896×1152)</option>
-        <option value="1152x896">4:3 横图 / 常规摄影 (1152×896)</option>
-        <option value="832x1248">2:3 经典竖版写真 / 海报 (832×1248)</option>
-        <option value="1248x832">3:2 相机单反横构图 (1248×832)</option>
-        <option value="896x1120">4:5 社交平台竖图 (896×1120)</option>
-        <option value="1120x896">5:4 横版插画 (1120×896)</option>
-        <option value="768x1344">9:16 手机壁纸 / 抖音竖屏 (768×1344)</option>
-        <option value="1344x768" selected>16:9 电脑壁纸 / B站封面 (1344×768)</option>
-        <option value="1536x640">21:9 电影超宽银幕 (1536×640)</option>
+        <option value="768x768" data-label="1:1 正方形 / 头像主图">1:1 正方形 / 头像主图 (768×768 → 1152×1152)</option>
+        <option value="672x896" data-label="3:4 竖图 / 小红书人像">3:4 竖图 / 小红书人像 (672×896 → 1008×1344)</option>
+        <option value="896x672" data-label="4:3 横图 / 常规摄影">4:3 横图 / 常规摄影 (896×672 → 1344×1008)</option>
+        <option value="640x960" data-label="2:3 经典竖版写真 / 海报">2:3 经典竖版写真 / 海报 (640×960 → 960×1440)</option>
+        <option value="960x640" data-label="3:2 相机单反横构图">3:2 相机单反横构图 (960×640 → 1440×960)</option>
+        <option value="768x960" data-label="4:5 社交平台竖图">4:5 社交平台竖图 (768×960 → 1152×1440)</option>
+        <option value="960x768" data-label="5:4 横版插画">5:4 横版插画 (960×768 → 1440×1152)</option>
+        <option value="576x1024" data-label="9:16 手机壁纸 / 抖音竖屏">9:16 手机壁纸 / 抖音竖屏 (576×1024 → 864×1536)</option>
+        <option value="1024x576" data-label="16:9 电脑壁纸 / B站封面" selected>16:9 电脑壁纸 / B站封面 (1024×576 → 1536×864)</option>
+        <option value="1120x480" data-label="21:9 电影超宽银幕">21:9 电影超宽银幕 (1120×480 → 1680×720)</option>
       </select>
       <div class="field-grid" style="margin-top:12px">
         <div><label for="genNumImages">生成张数</label><select id="genNumImages">
@@ -655,6 +655,31 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         </select></div>
         <div><label for="genSeed">随机种子</label><input type="number" id="genSeed" placeholder="留空随机"></div>
       </div>
+      <details id="genAdvanced"><summary>高级采样与高清放大设置</summary>
+        <label class="chk-label"><input type="checkbox" id="genHiresEnabled" checked> 开启 Lanczos 放大与二次采样精修</label>
+        <div class="field-grid" style="margin-top:10px">
+          <div><label for="genHiresScale">放大倍率</label><select id="genHiresScale">
+            <option value="1.25">1.25× 轻度放大</option>
+            <option value="1.5" selected>1.5× 推荐（1024×576 → 1536×864）</option>
+            <option value="1.75">1.75× 高清放大</option>
+            <option value="2">2× 双倍放大</option>
+          </select></div>
+          <div><label for="genDitMode">底模模式</label><select id="genDitMode">
+            <option value="auto" selected>自动（有 Turbo 优先）</option>
+            <option value="turbo">Turbo 极速</option>
+            <option value="raw">Raw 原版</option>
+          </select></div>
+        </div>
+        <div class="field-grid">
+          <div><label for="genSteps">首轮步数</label><input type="number" id="genSteps" min="1" max="100" placeholder="留空自动（Turbo 8 / Raw 28）"></div>
+          <div><label for="genCfg">提示词引导 CFG</label><input type="number" id="genCfg" min="1" max="20" step="0.1" placeholder="留空自动（Turbo 1.0 / Raw 5.5）"></div>
+        </div>
+        <div class="field-grid">
+          <div><label for="genHiresSteps">二次采样总步数</label><input type="number" id="genHiresSteps" min="1" max="100" placeholder="留空自动（Turbo 10 / Raw 25）"></div>
+          <div><label for="genHiresStartStep">二次采样起始步</label><input type="number" id="genHiresStartStep" min="0" max="99" placeholder="留空自动（Turbo 6 / Raw 15）"></div>
+        </div>
+        <p id="genSamplerNote">默认配方：Euler / Simple · Turbo 首轮 8 步 CFG 1.0 → Lanczos 1.5× → 二次采样 10 步（从第 6 步开始）。留空项按当前底模自动匹配。</p>
+      </details>
       <p>先生成 1 张看看。想对比不同强度，可填同一个整数来固定随机起点。</p>
       <button class="btn btn-primary btn-lg" id="btnGen" onclick="startGenerate()" disabled><svg class="ico" aria-hidden="true"><use href="#spark"/></svg>生成图片</button>
       <button class="btn btn-danger btn-lg" id="btnStopGen" onclick="stopGenerate()" hidden>停止生成</button>
@@ -3019,11 +3044,48 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     if ((await Promise.all(pendingCaptions)).includes(false)) return;
     if (validParams()) return submitTask(byId("btnTrain"),"/api/start_train",collectTrainPayload());
   }
+  function updateGenHiresUi() {
+    const enabledEl = byId("genHiresEnabled");
+    const scaleEl = byId("genHiresScale");
+    if (!enabledEl || !scaleEl) return;
+    const enabled = enabledEl.checked;
+    const scale = Number(scaleEl.value) || 1.5;
+    scaleEl.disabled = !enabled;
+    byId("genHiresSteps").disabled = !enabled;
+    byId("genHiresStartStep").disabled = !enabled;
+    for (const opt of byId("genAspect").options) {
+      const [w, h] = opt.value.split("x").map(Number);
+      const label = opt.dataset.label || opt.textContent.replace(/\s*\(.*\)$/, "");
+      if (enabled && scale > 1) {
+        const tw = Math.max(256, Math.min(2048, Math.round((w * scale) / 16) * 16));
+        const th = Math.max(256, Math.min(2048, Math.round((h * scale) / 16) * 16));
+        opt.textContent = `${label} (${w}×${h} → ${tw}×${th})`;
+      } else {
+        opt.textContent = `${label} (${w}×${h})`;
+      }
+    }
+  }
   function startGenerate() {
     if (readingReference) return showToast("请等参考图载入完成");
     const reference = referencePayload();
     if (reference && !reference.aspects.length) return showToast("请至少选择一项参考内容");
-    if (!byId("genSeed").reportValidity()) return;
+    for (const id of ["genSeed", "genSteps", "genHiresSteps", "genHiresStartStep", "genCfg"]) {
+      if (!byId(id).reportValidity()) return;
+    }
+    const hiresEnabled = byId("genHiresEnabled").checked;
+    const hiresScale = Number(byId("genHiresScale").value) || 1.5;
+    const stepsRaw = byId("genSteps").value;
+    const cfgRaw = byId("genCfg").value;
+    const hiresStepsRaw = byId("genHiresSteps").value;
+    const hiresStartRaw = byId("genHiresStartStep").value;
+    const steps = stepsRaw !== "" ? Number(stepsRaw) : 0;
+    const guidanceScale = cfgRaw !== "" ? Number(cfgRaw) : 0;
+    const hiresSteps = hiresStepsRaw !== "" ? Number(hiresStepsRaw) : 0;
+    const hiresStartStep = hiresStartRaw !== "" ? Number(hiresStartRaw) : null;
+    if (hiresEnabled && hiresSteps > 0 && hiresStartStep !== null && hiresStartStep >= hiresSteps) {
+      byId("genHiresStartStep").focus();
+      return showToast("二次采样起始步必须小于二次采样总步数");
+    }
     const loras = [];
     const prompt = byId("genPrompt").value.trim();
     for (const row of document.querySelectorAll(".mix")) {
@@ -3039,7 +3101,16 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
     }
     return submitTask(byId("btnGen"),"/api/generate",{
       prompt,loras,reference,
-      aspect:byId("genAspect").value,num_images:Number(byId("genNumImages").value),seed:byId("genSeed").value ? Number(byId("genSeed").value) : null
+      aspect:byId("genAspect").value,
+      num_images:Number(byId("genNumImages").value),
+      seed:byId("genSeed").value !== "" ? Number(byId("genSeed").value) : null,
+      steps,
+      guidance_scale:guidanceScale,
+      dit_mode:byId("genDitMode").value,
+      hires_enabled:hiresEnabled,
+      hires_scale:hiresScale,
+      hires_steps:hiresSteps,
+      hires_start_step:hiresStartStep
     });
   }
 
@@ -3283,9 +3354,10 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
         kDock.classList.remove("idle");
         kDock.dataset.state = "running";
         const logsText = (g.logs || []).slice(-12).join("\n");
-        const pm = [...logsText.matchAll(/(\d+)%\|.*?\|\s*(\d+)\/(\d+)/g)].pop();
-        const pct = pm ? Number(pm[1]) : null;
-        const stepTxt = pm ? ` · ${pm[2]} / ${pm[3]} 步` : "";
+        const pm = [...logsText.matchAll(/(?:(sampling|img2img|hires):\s*)?(\d+)%\|.*?\|\s*(\d+)\/(\d+)/g)].pop();
+        const stageLabel = pm?.[1] === "hires" ? "二次精修" : (pm?.[1] === "sampling" || pm?.[1] === "img2img") ? "首轮采样" : "";
+        const pct = pm ? Number(pm[2]) : null;
+        const stepTxt = pm ? ` · ${stageLabel ? stageLabel + " " : ""}${pm[3]} / ${pm[4]} 步` : "";
         const msg = "出图 · " + (g.message || "正在生成图片…") + stepTxt;
         byId("kreaDockMsg").textContent = byId("kreaDockMsg").title = msg;
         byId("kreaDockPct").hidden = pct === null;
@@ -3372,6 +3444,9 @@ try { var __t = localStorage.getItem("studio_theme_v2"); if (__t === "light" || 
   }
   bindFileDrops();
   bindStudio();
+  byId("genHiresEnabled").addEventListener("change", updateGenHiresUi);
+  byId("genHiresScale").addEventListener("change", updateGenHiresUi);
+  updateGenHiresUi();
   addAdapter("character");
   renderTomlPreview();
   refreshStatus(true);

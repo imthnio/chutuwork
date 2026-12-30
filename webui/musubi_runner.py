@@ -90,6 +90,15 @@ def main() -> None:
                     int(os.environ["KREA_STRENGTH"]),
                     os.getenv("KREA_SUBJECT_PRIORITY") == "1",
                 )
+            if os.environ.get("KREA_HIRES_SCALE"):
+                from reference import hires_sampler
+
+                inference.sample = hires_sampler(
+                    inference.sample,
+                    float(os.environ["KREA_HIRES_SCALE"]),
+                    int(os.environ["KREA_HIRES_STEPS"]),
+                    int(os.environ["KREA_HIRES_START_STEP"]),
+                )
             inference.encode = cache_prompt(inference.encode)
             inference.generate = partial(sequential, inference.generate)
             inference.main()

@@ -43,8 +43,16 @@ if TYPE_CHECKING or __package__:
     from .epoch_control import update_progress
     from .gallery import publish_image, read_prompt, remove_image, rename_image
     from .generation import (
+        DEFAULT_KREA_ASPECT,
+        DEFAULT_KREA_HIRES_SCALE,
+        DEFAULT_KREA_RAW_CFG,
+        DEFAULT_KREA_RAW_STEPS,
+        DEFAULT_KREA_TURBO_CFG,
+        DEFAULT_KREA_TURBO_STEPS,
         filter_caption,
+        hires_target_size,
         reference_aspects,
+        resolve_hires_schedule_params,
         trained_triggers,
         trigger_for,
         with_triggers,
@@ -61,8 +69,16 @@ else:
     from epoch_control import update_progress
     from gallery import publish_image, read_prompt, remove_image, rename_image
     from generation import (
+        DEFAULT_KREA_ASPECT,
+        DEFAULT_KREA_HIRES_SCALE,
+        DEFAULT_KREA_RAW_CFG,
+        DEFAULT_KREA_RAW_STEPS,
+        DEFAULT_KREA_TURBO_CFG,
+        DEFAULT_KREA_TURBO_STEPS,
         filter_caption,
+        hires_target_size,
         reference_aspects,
+        resolve_hires_schedule_params,
         trained_triggers,
         trigger_for,
         with_triggers,
@@ -396,12 +412,17 @@ class GeneratePayload(BaseModel):
     negative_prompt: str = ""
     lora_id: str = ""  # "" or "output:name.safetensors" or "uploaded:name.safetensors"
     lora_strength: float = 0.85
-    # 与「图像生成」页面的小白默认值一致：Krea 2 默认 16:9 横图、一次 2 张。
-    aspect: str = "1344x768"
+    # 与「图像生成」页面小白默认一致：首轮 1024×576 (16:9)，默认 Lanczos 1.5× + 二次采样（Turbo 10 步从第 6 步开始）→ 1536×864，一次 2 张。
+    aspect: str = DEFAULT_KREA_ASPECT
     num_images: int = 2
     seed: int | None = None
     steps: int = 0  # 0 = auto (8 for turbo, 28 for raw)
+    guidance_scale: float = Field(default=0.0, ge=0.0, le=20.0)  # 0 = auto (1.0 for turbo, 5.5 for raw)
     dit_mode: str = "auto"  # auto | turbo | raw
+    hires_enabled: bool = True
+    hires_scale: float = Field(default=DEFAULT_KREA_HIRES_SCALE, ge=1.0, le=2.0)
+    hires_steps: int = Field(default=0, ge=0, le=100)  # 0 = auto (10 for turbo, 25 for raw)
+    hires_start_step: int | None = Field(default=None, ge=0, le=99)  # None = auto (6 for turbo, 15 for raw)
 
 
 class AppState:
@@ -1873,6 +1894,10 @@ num_repeats = {plan["num_repeats"]}
         prompt = (payload.prompt or "").strip()
         if not math.isfinite(payload.lora_strength):
             raise HTTPException(400, "请填写有效的 LoRA 强度")
+        if not math.isfinite(payload.guidance_scale) or not math.isfinite(payload.hires_scale):
+            raise HTTPException(400, "请填写有效的采样参数")
+        if payload.dit_mode not in {"auto", "turbo", "raw"}:
+            raise HTTPException(400, "请选择有效的出图底模模式")
         reference = payload.reference
         adapters = payload.loras
         if payload.lora_id and payload.lora_strength and not adapters:
@@ -1915,8 +1940,28 @@ num_repeats = {plan["num_repeats"]}
             width = max(256, min(2048, (width // 16) * 16))
             height = max(256, min(2048, (height // 16) * 16))
 
-            steps = max(1, min(100, payload.steps)) if payload.steps > 0 else (8 if is_turbo else 28)
-            guidance = 1.0 if is_turbo else 5.5
+            steps = (
+                max(1, min(100, payload.steps))
+                if payload.steps > 0
+                else (DEFAULT_KREA_TURBO_STEPS if is_turbo else DEFAULT_KREA_RAW_STEPS)
+            )
+            guidance = (
+                round(float(payload.guidance_scale), 2)
+                if payload.guidance_scale > 0
+                else (DEFAULT_KREA_TURBO_CFG if is_turbo else DEFAULT_KREA_RAW_CFG)
+            )
+            hires_active, hires_scale, hires_steps, hires_start_step = resolve_hires_schedule_params(
+                is_turbo=is_turbo,
+                enabled=payload.hires_enabled,
+                scale=float(payload.hires_scale),
+                hires_steps=int(payload.hires_steps),
+                hires_start_step=payload.hires_start_step,
+            )
+            if hires_active and hires_start_step >= hires_steps:
+                raise HTTPException(400, "二次采样起始步必须小于二次采样总步数")
+            final_w, final_h = (
+                hires_target_size(width, height, hires_scale) if hires_active else (width, height)
+            )
             num_images = max(1, min(20, int(payload.num_images)))
             lora_strength = max(-2.0, min(3.0, float(payload.lora_strength)))
 
@@ -1960,16 +2005,45 @@ num_repeats = {plan["num_repeats"]}
             if state.gen_status["state"] == "stopping":
                 state.gen_status.update(state="stopped", message="任务已停止")
                 return JSONResponse({"ok": True})
+            lora_note = (
+                f", LoRA={lora_path.name}"
+                if lora_path
+                else (f", {len(payload.loras)} 个 LoRA" if payload.loras else "")
+            )
+            hires_msg = (
+                f" → {final_w}x{final_h}（Lanczos {hires_scale:g}×，二次 {hires_steps} 步从第 {hires_start_step} 步开始）"
+                if hires_active
+                else ""
+            )
+            hires_log = (
+                f", Hires=Lanczos {hires_scale:g}x -> {final_w}x{final_h}, "
+                f"二次步数={hires_steps}, 起始步={hires_start_step}"
+                if hires_active
+                else ", Hires=关"
+            )
             state.gen_status = {
                 "state": "running",
-                "message": f"正在出图（{width}x{height}, {steps}步" + (f", LoRA={lora_path.name}" if lora_path else (f", {len(payload.loras)} 个 LoRA" if payload.loras else "")) + "）...",
+                "message": f"正在出图（{width}x{height}{hires_msg}, {steps}步, CFG {guidance:g}{lora_note}）...",
                 "effective_prompt": prompt,
                 "reference_mode": reference.mode if reference else None,
                 "reference_strength": reference.strength if reference else None,
                 "reference_aspects": selected,
                 "subject_priority": priority,
                 "steps": steps,
-                "logs": [f"[出图] DiT={Path(dit_path).name}, 步数={steps}, CFG={guidance}"],
+                "guidance_scale": guidance,
+                "sampler": "Euler / Simple",
+                "base_size": f"{width}×{height}",
+                "final_size": f"{final_w}×{final_h}",
+                "hires_enabled": hires_active,
+                "hires_scale": hires_scale if hires_active else 1.0,
+                "hires_steps": hires_steps if hires_active else 0,
+                "hires_start_step": hires_start_step if hires_active else 0,
+                "logs": [
+                    (
+                        f"[出图] DiT={Path(dit_path).name}, 采样器=Euler/Simple, "
+                        f"首轮={width}x{height}, 步数={steps}, CFG={guidance:g}{hires_log}"
+                    )
+                ],
             }
 
         def analyze(path, env):
@@ -2017,7 +2091,13 @@ num_repeats = {plan["num_repeats"]}
             env["HF_HUB_OFFLINE"] = "1"
             env["PYTHONPATH"] = str(state.musubi_dir / "src")
             proc: subprocess.Popen | None = None
-            for key in ("KREA_REFERENCE", "KREA_SUBJECT_PRIORITY"):
+            for key in (
+                "KREA_REFERENCE",
+                "KREA_SUBJECT_PRIORITY",
+                "KREA_HIRES_SCALE",
+                "KREA_HIRES_STEPS",
+                "KREA_HIRES_START_STEP",
+            ):
                 env.pop(key, None)
             staging = None
             try:
@@ -2032,6 +2112,12 @@ num_repeats = {plan["num_repeats"]}
                     if reference.mode == "deep":
                         env.update(KREA_REFERENCE=str(path), KREA_STRENGTH=str(reference.strength),
                                    KREA_SUBJECT_PRIORITY="1" if priority else "0")
+                if hires_active:
+                    env.update(
+                        KREA_HIRES_SCALE=str(hires_scale),
+                        KREA_HIRES_STEPS=str(hires_steps),
+                        KREA_HIRES_START_STEP=str(hires_start_step),
+                    )
                 if "--text_encoder_cpu" in cmd:
                     env["OMP_NUM_THREADS"] = str(min(6, os.cpu_count() or 1))
                 cmd.extend(["--save_path", staging.name, "--", prompt])

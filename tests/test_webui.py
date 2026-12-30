@@ -12,14 +12,16 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from webui.app import AppState, GeneratePayload, TrainPayload, create_app
 from webui.check_files import complete
+from webui.generation import hires_target_size, resolve_hires_schedule_params
 from webui.musubi_runner import local_tokenizer, sequential
+from webui.reference import hires_schedule
 
 
 def tensor():
@@ -170,14 +172,132 @@ class WebTests(unittest.TestCase):
 
     def test_generation_api_defaults_match_page(self):
         payload = GeneratePayload(prompt="1girl, blue sky")
-        self.assertEqual((payload.aspect, payload.num_images, payload.steps, payload.dit_mode), ("1344x768", 2, 0, "auto"))
+        self.assertEqual(
+            (payload.aspect, payload.num_images, payload.steps, payload.guidance_scale, payload.dit_mode),
+            ("1024x576", 2, 0, 0.0, "auto"),
+        )
+        self.assertEqual(
+            (payload.hires_enabled, payload.hires_scale, payload.hires_steps, payload.hires_start_step),
+            (True, 1.5, 0, None),
+        )
         self.assertEqual((payload.lora_strength, payload.negative_prompt), (0.85, ""))
         html = self.client.get("/").text
         for pattern in (
-            r'<option value="1344x768" selected>',
+            r'<option value="1024x576"[^>]*selected>',
             r'<option value="2" selected>2 张</option>',
+            r'id="genHiresEnabled" checked',
+            r'<option value="1\.5" selected>',
         ):
             self.assertRegex(html, pattern)
+        aspect_select = html.split('id="genAspect"')[1].split("</select>")[0]
+        options = re.findall(r'<option value="(\d+)x(\d+)"', aspect_select)
+        self.assertEqual(len(options), 10)
+        for w_str, h_str in options:
+            w, h = int(w_str), int(h_str)
+            tw, th = hires_target_size(w, h, 1.5)
+            self.assertEqual((tw % 16, th % 16), (0, 0))
+            self.assertEqual((tw, th), (round(w * 1.5), round(h * 1.5)))
+            self.assertLessEqual(max(tw, th), 2048)
+
+    def test_hires_helpers_and_schedule_math(self):
+        import math
+
+        self.assertEqual(hires_target_size(1024, 576, 1.5), (1536, 864))
+        self.assertEqual(
+            resolve_hires_schedule_params(is_turbo=True, enabled=True, scale=1.5, hires_steps=0, hires_start_step=None),
+            (True, 1.5, 10, 6),
+        )
+        self.assertEqual(
+            resolve_hires_schedule_params(is_turbo=False, enabled=True, scale=1.5, hires_steps=0, hires_start_step=None),
+            (True, 1.5, 25, 15),
+        )
+        self.assertEqual(
+            resolve_hires_schedule_params(is_turbo=True, enabled=False, scale=1.5, hires_steps=0, hires_start_step=None),
+            (False, 1.0, 0, 0),
+        )
+        self.assertEqual(
+            resolve_hires_schedule_params(is_turbo=True, enabled=True, scale=1.5, hires_steps=20, hires_start_step=None),
+            (True, 1.5, 20, 12),
+        )
+        # 与 Musubi / ComfyUI ModelSamplingFlux(mu=1.15) 10 步 schedule 对齐：索引 6 起始，后 4 步精修。
+        full = [
+            0.0 if i == 10 else math.exp(1.15) / (math.exp(1.15) + (1.0 / (1.0 - i / 10.0) - 1.0))
+            for i in range(11)
+        ]
+        tail = hires_schedule(full, 6)
+        self.assertEqual(len(tail), 5)
+        self.assertAlmostEqual(tail[0], 0.6779867, places=6)
+        self.assertEqual(tail[-1], 0.0)
+
+    def test_generate_endpoint_hires_modes_and_validation(self):
+        def make_models(has_turbo: bool):
+            models = AppState(self.root).check_models()
+            models["shared_ready"] = True
+            models["dit_bf16"]["exists"] = True
+            models["turbo_bf16"]["exists"] = has_turbo
+            return models
+
+        def run_gen(has_turbo: bool, **kwargs):
+            proc = MagicMock(stdout=[])
+            proc.wait.return_value = 0
+            with (
+                patch.object(AppState, "check_models", return_value=make_models(has_turbo)),
+                patch.object(AppState, "missing_runtime", return_value=[]),
+                patch.object(AppState, "run_worker", lambda _, kind, run: run()),
+                patch.object(AppState, "launch", return_value=proc) as launch,
+            ):
+                res = self.post("generate", prompt="1girl, soft light", **kwargs)
+            return res, launch
+
+        # 1. Turbo 默认：1024x576, 8步, CFG 1.0, mu=1.15 + Lanczos 1.5x 二次 10 步从第 6 步开始。
+        res, launch = run_gen(True)
+        self.assertEqual(res.status_code, 200, res.text)
+        cmd, env = launch.call_args.args[1], launch.call_args.args[2]
+        for flag, val in (("--width", "1024"), ("--height", "576"), ("--steps", "8"), ("--guidance_scale", "1.0"), ("--mu", "1.15")):
+            self.assertEqual(cmd[cmd.index(flag) + 1], val)
+        self.assertEqual(
+            (env["KREA_HIRES_SCALE"], env["KREA_HIRES_STEPS"], env["KREA_HIRES_START_STEP"]),
+            ("1.5", "10", "6"),
+        )
+        gen_status = self.status()["generate"]
+        self.assertEqual(
+            (gen_status["sampler"], gen_status["base_size"], gen_status["final_size"], gen_status["steps"], gen_status["guidance_scale"]),
+            ("Euler / Simple", "1024×576", "1536×864", 8, 1.0),
+        )
+        self.assertEqual(
+            (gen_status["hires_enabled"], gen_status["hires_scale"], gen_status["hires_steps"], gen_status["hires_start_step"]),
+            (True, 1.5, 10, 6),
+        )
+
+        # 2. Raw 默认（无 Turbo）：28步, CFG 5.5, 无 --mu + 二次 25 步从第 15 步开始。
+        res, launch = run_gen(False)
+        self.assertEqual(res.status_code, 200, res.text)
+        cmd, env = launch.call_args.args[1], launch.call_args.args[2]
+        self.assertEqual(cmd[cmd.index("--steps") + 1], "28")
+        self.assertEqual(cmd[cmd.index("--guidance_scale") + 1], "5.5")
+        self.assertNotIn("--mu", cmd)
+        self.assertEqual(
+            (env["KREA_HIRES_SCALE"], env["KREA_HIRES_STEPS"], env["KREA_HIRES_START_STEP"]),
+            ("1.5", "25", "15"),
+        )
+
+        # 3. 关闭高清放大：不传 KREA_HIRES_*，final_size == base_size。
+        res, launch = run_gen(True, hires_enabled=False)
+        self.assertEqual(res.status_code, 200, res.text)
+        env = launch.call_args.args[2]
+        for key in ("KREA_HIRES_SCALE", "KREA_HIRES_STEPS", "KREA_HIRES_START_STEP"):
+            self.assertNotIn(key, env)
+        self.assertEqual(self.status()["generate"]["final_size"], "1024×576")
+
+        # 4. 边界校验与自定义步数/CFG 透传。
+        self.assertEqual(run_gen(True, hires_steps=10, hires_start_step=10)[0].status_code, 400)
+        self.assertEqual(run_gen(True, dit_mode="invalid")[0].status_code, 400)
+        res, launch = run_gen(True, steps=12, guidance_scale=2.5, hires_steps=16, hires_start_step=10)
+        self.assertEqual(res.status_code, 200, res.text)
+        cmd, env = launch.call_args.args[1], launch.call_args.args[2]
+        self.assertEqual(cmd[cmd.index("--steps") + 1], "12")
+        self.assertEqual(cmd[cmd.index("--guidance_scale") + 1], "2.5")
+        self.assertEqual((env["KREA_HIRES_STEPS"], env["KREA_HIRES_START_STEP"]), ("16", "10"))
 
     def test_file_manager_upload_buttons_and_shared_media_preview(self):
         html = self.client.get("/").text

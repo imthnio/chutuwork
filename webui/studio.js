@@ -162,7 +162,16 @@ function renderStudioResults(data) {
   setText("lastRef",gen.reference_caption ? "本次采用的参考描述 · " + gen.reference_caption : "");
   byId("promptDetails").hidden = !gen.effective_prompt;
   setText("effectivePrompt",gen.effective_prompt || "");
-  const settings = [gen.steps && gen.steps+" 步"];
+  const sizeLabel = gen.base_size
+    ? (gen.hires_enabled && gen.final_size ? `${gen.base_size} → ${gen.final_size}` : gen.base_size)
+    : "";
+  const settings = [
+    gen.sampler,
+    sizeLabel,
+    gen.steps && `${gen.steps} 步`,
+    gen.guidance_scale != null && `CFG ${gen.guidance_scale}`,
+    gen.hires_enabled && `Lanczos ${gen.hires_scale}× · 二次采样 ${gen.hires_steps} 步（从第 ${gen.hires_start_step} 步开始）`,
+  ];
   if (gen.reference_mode) {
     settings.push((gen.reference_mode==="deep" ? "深度参考 " : "普通参考 ")+gen.reference_strength+"%");
     if (gen.subject_priority) settings.push("人物与提示词优先");
